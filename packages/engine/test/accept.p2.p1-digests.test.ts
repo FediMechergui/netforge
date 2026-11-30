@@ -51,7 +51,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { assert, beforeAll, describe, expect, it } from 'vitest';
-import { CAPABILITIES, CAPABILITY_PROCESSES, GUI_PANELS, PORT_ROLES, PROCESS_ORDER } from '../src/contracts/catalog.js';
+import { BUILD_STAGES, CAPABILITIES, CAPABILITY_PROCESSES, GUI_PANELS, PORT_ROLES, PROCESS_ORDER } from '../src/contracts/catalog.js';
 import type { BuildStage } from '../src/contracts/catalog.js';
 import type { DeviceId, SessionId } from '../src/contracts/ids.js';
 import type { ScenarioInfo } from '../src/contracts/scenario.js';
@@ -267,9 +267,8 @@ function recordOf(value: unknown): Record<string, unknown> {
 
 /** The stages the P1 golden's engine had (the golden's stage is P1). */
 const P1_STAGES: readonly BuildStage[] = ['P0', 'P0.5', 'P1'];
-/** The stages after P1 (ARCHITECTURE-P3 §9.2 W0 item 3: P2 or P3). */
-// ARCHITECTURE-P3C §9.2 W0 item 2: the build stages after P1, 'P3c' appended last
-const LATER_STAGES: readonly string[] = ['P2', 'P3', 'P3c'];
+/** Only registered build stages after the frozen P1 boundary can introduce a new daemon or table. */
+const LATER_STAGES: readonly string[] = BUILD_STAGES.slice(BUILD_STAGES.indexOf('P1') + 1);
 
 /**
  * THE fixed rule (ARCHITECTURE-P2 §10.1, per device since ARCHITECTURE-P3 §4.6 item 2): a JSON copy of `snapshot` where
@@ -629,12 +628,12 @@ describe('accept P2: the P1-profile digests', () => {
       expect(now[key].filter((x) => p1[key].includes(x)), key).toEqual(p1[key]);
     }
     // Every daemon outside the P1 list is a later-stage daemon: each of its CAPABILITY_PROCESSES rows is `since` a
-    // stage after P1 (P2 or P3; ARCHITECTURE-P3 §9.2 W0 item 3).
+    // registered stage after P1 (ARCHITECTURE-P3 §9.2 W0 item 3).
     const rows = Object.values(CAPABILITY_PROCESSES).flat();
     for (const name of now.processes.filter((x) => !p1.processes.includes(x))) {
       expect(rows.filter((r) => r.process === name).map((r) => r.since as string).filter((s) => !LATER_STAGES.includes(s)), name).toEqual([]);
     }
-    // Every table outside the P1 list has a descriptor `since` P2 or P3.
+    // Every table outside the P1 list has a later-stage descriptor.
     const descriptors: Readonly<Record<string, { readonly since: string }>> = TABLE_DESCRIPTORS;
     for (const name of now.tables.filter((x) => !p1.tables.includes(x))) expect(LATER_STAGES, name).toContain(descriptors[name]?.since);
   });

@@ -82,6 +82,8 @@ export const REPLAY_EXACT_SHARD_OF_CATEGORY: Readonly<Record<string, string>> = 
   'ccna1-lab': 'accept.p2.replay-exact-ccna1.test.ts',
   'ccna2-lab': 'accept.p2.replay-exact-ccna2.test.ts',
   'ccna3-lab': 'accept.p3.replay-exact-ccna3.test.ts',
+  'security-lab': 'accept.p4.replay-exact-advanced.test.ts',
+  'ccnp-lab': 'accept.p4.replay-exact-advanced.test.ts',
 });
 
 /** The shard file of a category, or undefined when no shard takes it. */
@@ -405,17 +407,15 @@ function expectSameSnapshot(what: string, actual: string, expected: string): voi
 export function expectCatalogueCovered(): void {
   const categories = new Set(SCENARIOS.map((s) => s.category));
   expect(SCENARIOS.length).toBeGreaterThanOrEqual(43);
-  for (const c of ['template', 'ccna1-lab', 'ccna2-lab']) expect(categories.has(c as never), c).toBe(true);
+  for (const category of Object.keys(REPLAY_EXACT_SHARD_OF_CATEGORY)) expect(categories.has(category), category).toBe(true);
   expect(new Set(SCENARIOS.map((s) => s.name)).size).toBe(SCENARIOS.length);
 }
 
 /** The per-scenario case: to position(), to every entry, and interleaved. */
 export function replayExactCase(sc: ScenarioInfo): void {
   const live = runLive(sc);
-  const { journal, sim } = live;
+  const { journal } = live;
   const origin = journal.origin;
-  const end = sim.position();
-  const n = journal.entries.length;
 
   // the script really exercised what the row names
   expect(origin.topology).not.toBeNull();
@@ -429,7 +429,17 @@ export function replayExactCase(sc: ScenarioInfo): void {
   expect(live.runs.firstStop.stopped, 'the boot breakpoint stopped the run').toBe(true);
   expect(live.runs.firstStop.at).toBeLessThan(BOOT_NS);
   expect(live.runs.pinged, 'a ping was typed').toBe(true);
+  expectReplayHistory(sc, live);
+}
+
+/** Compare both replay strategies to the recorded live history. */
+function expectReplayHistory(sc: ScenarioInfo, live: Pick<LiveRun, 'sim' | 'journal' | 'afterEntry'>): void {
+  const { sim, journal } = live;
+  const { origin } = journal;
+  const end = sim.position();
+  const n = journal.entries.length;
   expect(live.afterEntry).toHaveLength(n);
+  expect(n).toBeGreaterThan(0);
   expect(end.dispatched).toBeGreaterThan(0);
 
   // (1) one replay straight to position(): byte-identical trace JSON from the origin head, and snapshot JSON
@@ -480,4 +490,51 @@ export function replayExactCase(sc: ScenarioInfo): void {
   // replays journal nothing of their own
   expect(whole.sim.journal().entries).toEqual([]);
   expect(twin.sim.journal().entries).toEqual([]);
+}
+
+/** Exercise each advanced lab in its authored topology, including isolated evidence workstations. */
+export function replayAdvancedCase(sc: ScenarioInfo): void {
+  const sim = createSimulation({ seed: sc.seed ?? SCENARIO_SEED, traceCapacity: TRACE_CAPACITY });
+  const topology = labTopology(sc);
+  sim.loadTopology(topology);
+  const afterEntry: string[] = [];
+  function record<T>(operation: () => T): T {
+    const result = operation();
+    afterEntry.push(snap(sim));
+    expect(sim.journal().entries.length).toBe(afterEntry.length);
+    return result;
+  }
+  for (const fault of sc.faults ?? []) record(() => sim.injectFault(fault.at, fault.fault));
+  sim.runFor(BOOT_NS);
+  const saved = topology.security?.range;
+  const scope = saved?.format === 'netforge.range-state/1' ? saved.definition : saved;
+  if (scope !== undefined) {
+    expect(record(() => sim.securityCommand({ kind: 'range.accept', actor: scope.learnerActor, version: scope.scopeVersion, confirmation: true })).ok).toBe(true);
+  }
+  for (const [name, lines] of Object.entries(sc.solution ?? {})) {
+    const result = record(() => sim.configure(idOf(sim, name), lines));
+    expect(result.lines.filter(line => !line.ok), name).toEqual([]);
+  }
+  for (const device of sim.devices()) {
+    const user = sim.endpointState(device.id)?.fixture.users.find(account => !account.disabled);
+    if (scope !== undefined && user !== undefined) {
+      const actor = scope.learnerActor;
+      const source = scope.actors.find(account => account.id === actor)?.devices[0];
+      const allowed = scope.targets.find(target => target.device === device.id && target.actions.includes('endpoint-command'));
+      if (source !== undefined && allowed !== undefined) {
+        const result = record(() => sim.securityCommand({ kind: 'range.start', actor, source, target: device.id, family: 'endpoint-command', input: { command: 'whoami' } }));
+        expect(result.ok).toBe(true);
+        expect(sim.rangeState(actor)?.actions.at(-1)?.status).toBe('succeeded');
+      }
+    } else if (user !== undefined) {
+      const result = record(() => sim.securityCommand({ kind: 'endpoint-command', device: device.id, principal: user.id, command: 'whoami' }));
+      expect(result).toMatchObject({ ok: true, output: user.id });
+    } else if (sim.cli.canOpen(device.id, 'console').ok) {
+      const session = record(() => sim.cli.open(device.id, 'console'));
+      record(() => sim.cli.exec(session, showLine(sim, device.id)));
+      record(() => sim.cli.close(session));
+    }
+  }
+  sim.runFor(90 * SEC);
+  expectReplayHistory(sc, { sim, journal: sim.journal(), afterEntry });
 }

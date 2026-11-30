@@ -528,7 +528,12 @@ export function createHsrp(): Process {
         g.effectivePriority = priorityOf(ctx, c);
         if (rearm && SPEAKING.includes(g.state)) out.push(timer(tkey('hello', g), c.helloMs * (SEC / 1000), true));
         if (priorityChanged || preemptChanged) {
-          debug(ctx, `${subject(g)}: priority ${g.effectivePriority} (configured ${c.priority}), preempt ${c.preempt ? 'on' : 'off'}`, { iface: g.cfg.iface, group: g.cfg.group, priority: g.effectivePriority, configuredPriority: c.priority, preempt: c.preempt });
+          const tracked = c.tracks.length > 0;
+          const detail = tracked ? ` (configured ${c.priority})` : '';
+          debug(ctx, `${subject(g)}: priority ${g.effectivePriority}${detail}, preempt ${c.preempt ? 'on' : 'off'}`, {
+            iface: c.iface, group: c.group, priority: g.effectivePriority,
+            ...(tracked ? { configuredPriority: c.priority } : {}), preempt: c.preempt,
+          });
           out.push(...tryPreempt(ctx, g));
         }
         writeRow(ctx, g);

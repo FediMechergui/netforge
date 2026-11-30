@@ -64,6 +64,8 @@ describe('P5 ENARSI EIGRP stub', () => {
     const r3Peer = world.sim.device(R1)!.tables.get<EigrpNeighborRow>('eigrp-neighbors')!.rows()
       .find((row) => row.address === '10.0.13.3');
     expect(r3Peer).toMatchObject({ stub: true });
+    const neighbors = world.sim.snapshot().devices.find(device => device.id === R1)?.tables.extra?.find(table => table.name === 'eigrp-neighbors');
+    expect(neighbors?.columns.find(column => column.key === 'stub')).toMatchObject({ format: 'bool' });
     const r3Hello = eigrpCreated(world.sim.trace(0).events, R3)
       .find((created) => eigrpFields(world.sim, created).opcode === EIGRP_OPCODE.hello && eigrpFields(world.sim, created).stubFlags !== undefined);
     expect(r3Hello).toBeDefined();

@@ -483,8 +483,11 @@ function extraTables(dev: DeviceRuntime): TableSnapshot[] | undefined {
     const descriptor = Object.prototype.hasOwnProperty.call(TABLE_DESCRIPTORS, name)
       ? TABLE_DESCRIPTORS[name as keyof typeof TABLE_DESCRIPTORS]
       : undefined;
-    const rows=table.rows().map(r=>({...r}) as Record<string,unknown>);
-    const columns=descriptor===undefined?[]:descriptor.columns.map(c=>({...c}));
+    const rows = table.rows().map(row => ({ ...row }) as Record<string, unknown>);
+    const columns = descriptor?.columns.map(column => ({ ...column })) ?? [];
+    if (name === 'eigrp-neighbors' && rows.some(row => row.stub === true)) {
+      columns.push({ key: 'stub', title: 'Stub', format: 'bool' });
+    }
     if(name==='vlans'&&rows.some(r=>r.privateVlan!==undefined)){
       columns.push({key:'privateRole',title:'Private role',format:'text'},{key:'privateDomain',title:'Private domain',format:'text'});
       for(const row of rows){const pv=row.privateVlan as VlanRow['privateVlan'];if(!pv)continue;

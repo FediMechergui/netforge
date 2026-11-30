@@ -1490,7 +1490,6 @@ export const TABLE_DESCRIPTORS: Readonly<Record<'cam' | 'arp' | 'rib' | ExtraTab
     columns: [
       { key: 'address', title: 'Address', format: 'ipv4' }, { key: 'iface', title: 'Interface', format: 'port' },
       { key: 'as', title: 'AS', format: 'number' }, { key: 'state', title: 'State', format: 'state' },
-      { key: 'stub', title: 'Stub', format: 'bool' },
       { key: 'holdS', title: 'Hold (s)', format: 'number' }, { key: 'srttMs', title: 'SRTT (ms)', format: 'number' },
       { key: 'rtoMs', title: 'RTO (ms)', format: 'number' },
     ],
