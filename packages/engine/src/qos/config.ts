@@ -1,3 +1,4 @@
+import { readTimeRanges, type TimeRange } from '../core/time-range.js';
 /**
  * qos/config.ts — the pure MQC reader (ARCHITECTURE-P3 D16, §3.5 step 1, §3.11 step 1, §5.4; §7 W2 qos).
  *
@@ -475,6 +476,7 @@ export interface QosPolicy {
   readonly classes: readonly QosPolicyClass[];
   /** The access lists the class-maps name (`match access-group`), read through `core/acl.ts`; absent = undefined list. */
   readonly acls: ReadonlyMap<string, AclList>;
+  readonly timeRanges?: ReadonlyMap<string, TimeRange>;
   /** Some class has a `set` action. */
   readonly marks: boolean;
   /** [S21] Some class has a `police` action. */
@@ -528,6 +530,7 @@ export function compileQosPolicy(config: Pick<ConfigAst, 'root'>, name: string, 
     name,
     classes,
     acls,
+    ...([...acls.values()].some(list => list.entries.some(row => row.entry.kind === 'extended' && row.entry.timeRange !== undefined)) ? { timeRanges: readTimeRanges(config) } : {}),
     marks: classes.some((c) => c.sets.length > 0),
     polices: classes.some((c) => c.police !== undefined),
     queueing: classes.some(qosClassQueues),
@@ -761,6 +764,7 @@ export function compileEgressScheduler(
  * line; [S20]/[S21] an interface `bandwidth` or `fair-queue` line; the creation or removal of an interface section.
  */
 export function isQosConfigDelta(delta: Pick<ConfigDelta, 'context' | 'line'>): boolean {
+  if (delta.line[0] === 'time-range' || delta.context.some(c => c[0] === 'time-range')) return true;
   const top = delta.context.length > 0 ? delta.context[0]! : delta.line;
   const k = top[0];
   if (k === 'class-map' || k === 'policy-map' || k === 'access-list') return true;

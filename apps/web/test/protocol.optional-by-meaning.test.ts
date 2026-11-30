@@ -47,9 +47,9 @@ const DROP_RULE_OPTIONAL: IsOptional<DropMarker, 'rule'> = true;
 const RUN_STOPPED_OPTIONAL: IsOptional<RunToIdleSnapshot, 'runStopped'> = true;
 // P3c (ARCHITECTURE-P3C §2.12): the [S39] value; and the transition members of §2.13 / §2.12 (W3b removes each `?`)
 const RUN_STOPPED_QUIET: NonNullable<RunToIdleSnapshot['runStopped']> = 'quiet';
-const SEND_BREAK_TRANSITION: IsOptional<EngineApi, 'sendBreak'> = true;
-const ACL_LISTS_TRANSITION: IsOptional<EngineApi, 'aclLists'> = true;
-const ACL_EVALUATE_TRANSITION: IsOptional<EngineApi, 'aclEvaluate'> = true;
+const SEND_BREAK_REQUIRED: IsOptional<EngineApi, 'sendBreak'> = false;
+const ACL_LISTS_REQUIRED: IsOptional<EngineApi, 'aclLists'> = false;
+const ACL_EVALUATE_REQUIRED: IsOptional<EngineApi, 'aclEvaluate'> = false;
 
 // required since the W8 exit gate: each line stops compiling if the member regains a `?`
 const SEEK_REQUIRED: IsOptional<EngineApi, 'seek'> = false;
@@ -177,7 +177,7 @@ describe('web members that stay optional since P3 (optional by meaning, ARCHITEC
 describe('web members of P3c (ARCHITECTURE-P3C §2.12, §2.13, §9.2 W0 item 3)', () => {
   it('the type-level checks hold', () => {
     expect(RUN_STOPPED_QUIET).toBe('quiet');
-    expect([SEND_BREAK_TRANSITION, ACL_LISTS_TRANSITION, ACL_EVALUATE_TRANSITION]).toEqual([true, true, true]);
+    expect([SEND_BREAK_REQUIRED, ACL_LISTS_REQUIRED, ACL_EVALUATE_REQUIRED]).toEqual([false, false, false]);
   });
 
   it("RunToIdleSnapshot.runStopped takes 'quiet', keeps its ? and its JSDoc tags the value @since P3c, optional by meaning", () => {
@@ -187,11 +187,11 @@ describe('web members of P3c (ARCHITECTURE-P3C §2.12, §2.13, §9.2 W0 item 3)'
     expect(doc).toContain("'quiet' @since P3c (optional by meaning)");
   });
 
-  it.each(['sendBreak', 'aclLists', 'aclEvaluate'])('EngineApi.%s keeps its transition ? and its JSDoc says so', (name) => {
+  it.each(['sendBreak', 'aclLists', 'aclEvaluate'])('EngineApi.%s is required after W3b integration', (name) => {
     const { line, doc } = declaration(PROTOCOL, 'EngineApi', name);
-    expect(line).toMatch(new RegExp(`^\\s*${name}\\?\\(`));
+    expect(line).toMatch(new RegExp(`^\\s*${name}\\(`));
     expect(doc).toMatch(/@since P3c\b/);
-    expect(doc.replace(/\s*\n\s*\*\s*/g, ' ')).toMatch(/[Tt]ransition `\?`/);
+    expect(doc.replace(/\s*\n\s*\*\s*/g, ' ')).toMatch(/[Rr]equired since W3b/);
     expect(doc).not.toContain('optional by meaning');
   });
 });

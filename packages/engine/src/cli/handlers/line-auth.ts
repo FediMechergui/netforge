@@ -1,3 +1,4 @@
+import { configTextLinesOf } from '../config-text.js';
 /**
  * cli/handlers/line-auth.ts — passwords, user names and terminal lines (ARCHITECTURE-P1 §4.10, §6 P1 table).
  *
@@ -46,11 +47,12 @@ export function enableSecretOf(running: CommandCtx['running']): string | undefin
 
 /** Tokens of a secret stored one-way (`nf1 <hash>`). */
 function hashedTokens(ctx: CommandCtx, plain: string): string[] {
-  return secretTokens(ctx.secrets.hash(plain));
+  return secretTokens(ctx.headless && isTaggedSecret(plain) ? plain : ctx.secrets.hash(plain));
 }
 
 /** Tokens of a password stored recoverably: `nf7 <hex>` under `service password-encryption`, else the plain text. */
 function passwordTokens(ctx: CommandCtx, plain: string): string[] {
+  if (ctx.headless && isTaggedSecret(plain)) return secretTokens(plain);
   return passwordEncryptionOn(ctx.running) ? secretTokens(encodeReversibleSecret(plain)) : [plain];
 }
 
@@ -66,7 +68,7 @@ const enablePassword: CommandHandler = (ctx, args, negate) => {
 const username: CommandHandler = (ctx, args, negate) => {
   const name = args['name'] ?? '';
   if (name === '') return { error: '% Give the user name.' };
-  if (negate) return outcomeOf(ctx.config(['username', name, 'secret'], true, globalContext()));
+  if (negate) return outcomeOf(ctx.config(['username', name], true, globalContext()));
   const plain = args['secret'] ?? '';
   if (plain === '') return { error: MSG_SECRET_EMPTY };
   return outcomeOf(ctx.config(['username', name, 'secret', ...hashedTokens(ctx, plain)], false, globalContext()));
@@ -85,6 +87,12 @@ function storedPasswords(root: ConfigNode): { context: string[][]; line: string[
     if (pw === undefined || pw.args.length === 0) continue;
     out.push({ context: [['line', ...node.args]], line: ['password'], value: pw.args.join(' ') });
   }
+  for (const entry of configTextLinesOf(root)) {
+    const t = entry.tokens;
+    if (entry.negate || entry.context.at(-1)?.[0] !== 'interface' || t[0] !== 'ip' || t[1] !== 'ospf') continue;
+    const at = t[2] === 'authentication-key' ? 3 : t[2] === 'message-digest-key' && t[4] === 'md5' ? 5 : undefined;
+    if (at !== undefined && t.length > at) out.push({ context: entry.context.map((c) => [...c]), line: t.slice(0, at), value: t.slice(at).join(' ') });
+  }
   return out;
 }
 
@@ -99,6 +107,16 @@ const passwordEncryption: CommandHandler = (ctx, _args, negate) => {
     const e = ctx.config([...p.line, ...secretTokens(encodeReversibleSecret(p.value))], false, p.context);
     if (e !== undefined) return { error: e };
     changed++;
+  }
+  for (const entry of configTextLinesOf(ctx.running.root)) {
+    const t = entry.tokens;
+    if (entry.negate || entry.context.length !== 0 || t[0] !== 'snmp-server') continue;
+    const indexes = t[1] === 'community' ? [2] : t[1] === 'host' && t.includes('2c') ? [t.indexOf('2c') + 1] : t[1] === 'user' && t[5] === 'auth' ? (t[8] === 'priv' ? [7, 11] : [7]) : [];
+    const line = [...t]; let updated = false;
+    for (const i of indexes) if (line[i] !== undefined && !isTaggedSecret(line[i]!)) { line[i] = encodeReversibleSecret(line[i]!); changed++; updated = true; }
+    if (!updated) continue;
+    if (t[1] === 'community') { const e = ctx.config([...t], true, []); if (e !== undefined) return { error: e }; }
+    const e = ctx.config(line, false, []); if (e !== undefined) return { error: e };
   }
   return changed === 0 ? {} : { output: `Scrambled ${changed} stored password${changed === 1 ? '' : 's'}.` };
 };

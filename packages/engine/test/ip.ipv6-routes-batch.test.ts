@@ -74,6 +74,11 @@ describe('ipv6.routes: one batch replaces the owner set (P3a D8 mirrored)', () =
   it('installs O rows with AD 110 and the owner stamped, in ascending (network, length) order, one write each', () => {
     const rec = recorder('ospfv3');
     const w = lan(rec);
+    // Interface setup notifies OSPFv3 of its usable addresses; the batch itself must not notify its owner.
+    expect(rec.evs.length).toBeGreaterThan(0);
+    expect(rec.evs.every((e) => e.kind === 'ext.ospf6.addressesChanged')).toBe(true);
+    rec.evs.length = 0;
+    rec.requests.length = 0;
     const nh = ll(w, 'r2', G0);
     const from = w.events.length;
     const seen = mark(w, 'r1');

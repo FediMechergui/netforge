@@ -13,10 +13,13 @@
  *   eigrp.passive-interface-default `passive-interface default`; its `no` form also drops every stored exception
  *   eigrp.metric-weights           `metric weights 0 k1 k2 k3 k4 k5` / `no metric weights` (the defaults 1 0 1 0 0)
  *   eigrp.maximum-paths            `maximum-paths <1-4>` / its `no` form
+ *   eigrp.variance                 (P4 deferred P5) `variance <1-128>` / its `no` form
+ *   eigrp.stub                     (P4 deferred P5) `eigrp stub [connected static summary redistributed | receive-only]`
  *   eigrp.auto-summary             `auto-summary` refused (`eigrpAutoSummary`); `no auto-summary` accepted, not stored
  *   if.delay                       `delay <n>` / `no delay`
  *   if.ip-hello-interval-eigrp     `ip hello-interval eigrp <as> <s>` / `no ip hello-interval eigrp <as>`
  *   if.ip-hold-time-eigrp          `ip hold-time eigrp <as> <s>` / `no ip hold-time eigrp <as>`
+ *   if.ip-summary-address-eigrp    (P5) `ip summary-address eigrp <as> <network> <mask> [<ad>]` / its prefix-scoped `no` form
  *   show.ip-eigrp-neighbors        (W3 cli) `show ip eigrp neighbors [<if>]`: the `eigrp-neighbors` rows with the hold
  *                                  countdown, queue and sequence of the eigrp StateView
  *   show.ip-eigrp-topology         (W3 cli) `show ip eigrp topology [all-links | <prefix>]` (§3.12, the §5.8 example)
@@ -29,7 +32,7 @@
  */
 import type { CommandCtx, CommandHandler, CommandOutcome } from '../../contracts/cli.js';
 import { CLI_MESSAGES } from '../../contracts/cli.js';
-import { ipv4ToU32, isIpv4, networkOf, parseIpv4, u32ToIpv4 } from '../../contracts/addr.js';
+import { ipv4ToU32, isIpv4, maskToPrefixLen, networkOf, parseIpv4, prefixLenToMask, u32ToIpv4 } from '../../contracts/addr.js';
 import { ROLE_TRAITS } from '../../contracts/catalog.js';
 import type { PortId } from '../../contracts/ids.js';
 import { EIGRP_HELLO_S, EIGRP_HOLD_S, EIGRP_INFINITY } from '../../contracts/pdu.js';
@@ -204,6 +207,31 @@ const maximumPaths: CommandHandler = (ctx, args, negate) => {
   return outcomeOf(ctx.config(['maximum-paths', String(Number(args['paths'] ?? ''))], false));
 };
 
+/** `variance <1-128>` / `no variance`. */
+const variance: CommandHandler = (ctx, args, negate) => {
+  if (eigrpEntry(ctx) === undefined) return { error: MSG_NO_EIGRP_PROCESS };
+  if (negate) return outcomeOf(ctx.config(['variance'], true));
+  return outcomeOf(ctx.config(['variance', String(Number(args['multiplier'] ?? ''))], false));
+};
+
+/** `eigrp stub` route categories / `eigrp stub receive-only` / `no eigrp stub`. */
+const eigrpStub: CommandHandler = (ctx, args, negate) => {
+  if (eigrpEntry(ctx) === undefined) return { error: MSG_NO_EIGRP_PROCESS };
+  if (negate) return outcomeOf(ctx.config(['eigrp', 'stub'], true));
+  const raw = String(args['options'] ?? '').trim();
+  const options = raw === '' ? [] : raw.split(/\s+/);
+  if (options.includes('receive-only')) {
+    if (options.length !== 1) return { error: '% receive-only cannot be combined with route types.' };
+    return outcomeOf(ctx.config(['eigrp', 'stub', 'receive-only'], false));
+  }
+  const allowed = ['connected', 'static', 'summary', 'redistributed'] as const;
+  if (options.some((option) => !allowed.includes(option as (typeof allowed)[number])) || new Set(options).size !== options.length) {
+    return { error: '% Choose each of connected, static, summary and redistributed at most once; receive-only stands alone.' };
+  }
+  const selected = options.length === 0 ? ['connected', 'summary'] : allowed.filter((option) => options.includes(option));
+  return outcomeOf(ctx.config(['eigrp', 'stub', ...selected], false));
+};
+
 /** `auto-summary` (refused) / `no auto-summary` (the default: accepted, nothing stored). */
 const autoSummary: CommandHandler = (ctx, _args, negate) => {
   if (eigrpEntry(ctx) === undefined) return { error: MSG_NO_EIGRP_PROCESS };
@@ -215,6 +243,21 @@ const delay: CommandHandler = (ctx, args, negate) => {
   if (selectedInterface(ctx) === undefined) return { error: MSG_NO_INTERFACE_SELECTED };
   if (negate) return outcomeOf(ctx.config(['delay'], true));
   return outcomeOf(ctx.config(['delay', String(Number(args['tens-of-us'] ?? ''))], false));
+};
+
+/** `ip summary-address eigrp <as> <network> <mask> [admin-distance]` / its prefix-scoped `no` form. */
+const ifIpSummaryAddressEigrp: CommandHandler = (ctx, args, negate) => {
+  if (selectedInterface(ctx) === undefined) return { error: MSG_NO_INTERFACE_SELECTED };
+  const as = args['as'];
+  const address = args['address'] ?? '';
+  const mask = args['mask'] ?? '';
+  if (as === undefined || !isIpv4(address)) return { error: '% Give a valid EIGRP autonomous system and IPv4 summary address.' };
+  const prefixLen = maskToPrefixLen(mask);
+  if (prefixLen === null) return { error: '% Expected a contiguous summary mask such as 255.255.252.0.' };
+  const head = ['ip', 'summary-address', 'eigrp', String(Number(as)), networkOf(address, prefixLen), prefixLenToMask(prefixLen)];
+  if (negate) return outcomeOf(ctx.config(head, true));
+  const distance = args['admin-distance'];
+  return outcomeOf(ctx.config(distance === undefined ? head : [...head, String(Number(distance))], false));
 };
 
 /** `ip hello-interval|hold-time eigrp <as> <s>` and their `no` forms. */
@@ -292,7 +335,7 @@ const showIpEigrpNeighbors: CommandHandler = (ctx, args) => {
   }
   const header = `EIGRP neighbours, AS ${as}`;
   if (rows.length === 0) return { output: `${header}\n${MSG_NO_EIGRP_NEIGHBOR}` };
-  const out: string[][] = [['H', 'Address', 'Interface', 'Hold (s)', 'Up for', 'SRTT (ms)', 'RTO (ms)', 'Queue', 'Seq']];
+  const out: string[][] = [['H', 'Address', 'Interface', 'Hold (s)', 'Up for', 'SRTT (ms)', 'RTO (ms)', 'Queue', 'Seq', 'Stub']];
   rows.forEach((r, i) => {
     const live = sv?.neighbors.find((n) => n.iface === r.iface && n.address === r.address);
     const hold = live !== undefined ? Math.max(0, Math.floor((live.holdUntil - ctx.now) / SEC)) : r.holdS;
@@ -306,6 +349,7 @@ const showIpEigrpNeighbors: CommandHandler = (ctx, args) => {
       String(r.rtoMs),
       String(live?.queue ?? 0),
       String(live?.lastSeq ?? 0),
+      r.stub === true ? 'yes' : 'no',
     ]);
   });
   return { output: `${header}\n${table(out)}` };
@@ -417,10 +461,13 @@ export const eigrpHandlers: Readonly<Record<string, CommandHandler>> = {
   [EIGRP_HANDLERS.eigrpPassiveDefault]: passiveDefault,
   [EIGRP_HANDLERS.eigrpMetricWeights]: metricWeights,
   [EIGRP_HANDLERS.eigrpMaximumPaths]: maximumPaths,
+  [EIGRP_HANDLERS.eigrpVariance]: variance,
+  [EIGRP_HANDLERS.eigrpStub]: eigrpStub,
   [EIGRP_HANDLERS.eigrpAutoSummary]: autoSummary,
   [EIGRP_HANDLERS.ifDelay]: delay,
   [EIGRP_HANDLERS.ifIpHelloEigrp]: eigrpTimer('hello-interval'),
   [EIGRP_HANDLERS.ifIpHoldEigrp]: eigrpTimer('hold-time'),
+  [EIGRP_HANDLERS.ifIpSummaryAddressEigrp]: ifIpSummaryAddressEigrp,
   [EIGRP_HANDLERS.showIpEigrpNeighbors]: showIpEigrpNeighbors,
   [EIGRP_HANDLERS.showIpEigrpTopology]: showIpEigrpTopology,
   [EIGRP_HANDLERS.showIpEigrpInterfaces]: showIpEigrpInterfaces,

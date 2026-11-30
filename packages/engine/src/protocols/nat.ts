@@ -1,3 +1,4 @@
+import { readTimeRanges, type TimeRange } from '../core/time-range.js';
 /**
  * protocols/nat.ts — the NAT daemon (ARCHITECTURE-P2 D14, §2.4, §2.6 NatRow, §3.9, §4.1–§4.3, §5.2; [S9] port
  * forwarding, ICMP-error translation and the timeout lines).
@@ -17,7 +18,7 @@
  *              `ip nat inside source static <il> <ig>`
  *              `ip nat inside source static tcp|udp <il> <lp> <ig>|interface <if> <gp>`                      [S9]
  *              `ip nat translation timeout|udp-timeout|tcp-timeout|icmp-timeout <s>`                        [S9]
- *              `access-list <n> permit|deny …` / `ip access-list standard <name>` (core/acl.ts, matching only)
+ *              `access-list <n> permit|deny …` / `ip access-list standard|extended <name>` (core/acl.ts, matching only)
  *
  * Rows (`nat` table, key = natKey(proto, insideGlobal, insideGlobalPort)):
  *   static   address-only (`proto 'any'`) or a port forward ([S9], proto tcp|udp with both ports); written by the
@@ -47,6 +48,12 @@
  * and goes without the flag. A deny leaves the row to age out (§3.3 step 7). Without `filterOut`, P2's seam byte for
  * byte; a `nat-exhausted` drop never reaches acl.
  *
+ * P3c [S12] (ARCHITECTURE-P3C §7 W2b nat; ruling A-5) — the list of a `source list` rule may be standard or extended,
+ * numbered or named. Lists are read with `readAcls` and a packet is judged by `evaluateAcl` over its full tuple
+ * (`tupleOf(pdu, { dscp: true })`, RC5 (c)): protocol, both addresses, ports, flags, ICMP type and DSCP. A standard
+ * list reads the source only, so every P2 world (lists 1, 2, NAT-LANS) decides exactly as before. An undefined list
+ * still permits nothing, and NAT's use of a list is never counted. `readStandardAcls` stays exported in core/acl.ts.
+ *
  * Determinism (§4.1): no randomness; ports and pool addresses come from fixed walks; rows are read in insertion order.
  * Silence (§4.3): the daemon never originates a PDU; with no `ip nat` line it writes no row, arms no timer and emits
  * no debug line. Debug category `ip nat` (§5.4); state-machine transitions (`FsmMachine 'nat'`) report a row's life:
@@ -61,11 +68,11 @@ import type { ConfigAst, ConfigDelta } from '../contracts/config.js';
 import type { PortId, ProcessName } from '../contracts/ids.js';
 import { ICMP_DEST_UNREACHABLE, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, ICMP_TIME_EXCEEDED, IPPROTO_ICMP, IPPROTO_TCP, IPPROTO_UDP } from '../contracts/pdu.js';
 import type { FieldValue, LayerView, Pdu } from '../contracts/pdu.js';
-import type { Action, DebugEvent, FsmTransition, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
+import type { Action, DebugEvent, FsmTransition, PacketTuple, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
 import { natKey, type NatRow, type SocketRow, type Table } from '../contracts/tables.js';
 import { SEC, type SimTime } from '../contracts/time.js';
 import { configTextLinesOf } from '../cli/config-text.js';
-import { aclPermits, isStandardAclNumber, readStandardAcls, type StandardAcl } from '../core/acl.js';
+import { aclTypeOfNumber, evaluateAcl, readAcls, tupleOf, type AclList } from '../core/acl.js';
 
 /** Process name (`PROCESS_ORDER` position after `ipv4`, §2.1). */
 export const NAT_PROCESS: ProcessName = 'nat';
@@ -171,18 +178,23 @@ function startsWith(line: readonly string[], head: readonly string[]): boolean {
   return head.every((t, i) => line[i] === t);
 }
 
+/** @since P3c [S12] The section types of an IPv4 list NAT can name: `standard` and `extended`. */
+function isIpv4ListType(token: string | undefined): boolean {
+  return token === 'standard' || token === 'extended';
+}
+
 /** Does the delta name a NAT concern: an `ip nat` line anywhere, an access list, or an interface address (§5.2)? */
 export function isNatDelta(delta: Pick<ConfigDelta, 'context' | 'line'>): boolean {
   const { context, line } = delta;
   if (context.length === 0) {
     if (line[0] === 'ip' && line[1] === 'nat') return true;
     if (line[0] === 'access-list') return true;
-    if (line[0] === 'ip' && line[1] === 'access-list' && line[2] === 'standard') return true;
+    if (line[0] === 'ip' && line[1] === 'access-list' && isIpv4ListType(line[2])) return true;
     return false;
   }
   const head = context[0];
   if (head === undefined) return false;
-  if (context.length === 1 && head[0] === 'ip' && head[1] === 'access-list' && head[2] === 'standard') return true;
+  if (context.length === 1 && head[0] === 'ip' && head[1] === 'access-list' && isIpv4ListType(head[2])) return true;
   if (context.length === 1 && head[0] === 'interface') return line[0] === 'ip' && (line[1] === 'nat' || line[1] === 'address');
   return false;
 }
@@ -259,7 +271,8 @@ export function readNatConfig(config: Pick<ConfigAst, 'root'>): NatConfig {
       continue;
     }
     if (t[4] === 'list' && t[5] !== undefined) {
-      const acl = isStandardAclNumber(t[5]) ? String(Number(t[5])) : t[5];
+      // a number of either list type as plain decimal text, as readAcls keys it ([S12]: extended numbers too)
+      const acl = aclTypeOfNumber(t[5]) !== undefined ? String(Number(t[5])) : t[5];
       if (t[6] === 'pool' && t[7] !== undefined && (t[8] === undefined || (t[8] === 'overload' && t[9] === undefined))) {
         dynamics.push({ acl, pool: t[7], overload: t[8] === 'overload', line });
       } else if (t[6] === 'interface' && t[7] !== undefined && t[8] === 'overload' && t[9] === undefined) {
@@ -439,7 +452,8 @@ class NatDaemon implements Process {
 
   private readonly ring = new DebugRing(NAT_DEBUG_RING);
   private cfg: NatConfig = EMPTY_CONFIG;
-  private acls: ReadonlyMap<string, StandardAcl> = new Map();
+  private acls: ReadonlyMap<string, AclList> = new Map();
+  private timeRanges: ReadonlyMap<string, TimeRange> = new Map();
   /** Virtual addresses nat has asked ipv4 to answer: address → outside ports. */
   private readonly virtuals = new Map<Ipv4Address, Set<PortId>>();
   /** TCP close tracking by row key. */
@@ -481,6 +495,7 @@ class NatDaemon implements Process {
   }
 
   onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
+    if (delta.line[0] === 'time-range' || delta.context.some(c => c[0] === 'time-range')) this.timeRanges = readTimeRanges(ctx.config);
     if (!isNatDelta(delta)) return [];
     return this.reconcile(ctx);
   }
@@ -538,9 +553,10 @@ class NatDaemon implements Process {
 
   /** Re-read the config; reconcile the static rows, drop dynamic rows whose rule is gone, then the virtual addresses. */
   private reconcile(ctx: ProcessCtx): Action[] {
+    this.timeRanges = readTimeRanges(ctx.config);
     const cfg = readNatConfig(ctx.config);
     this.cfg = cfg;
-    this.acls = readStandardAcls(ctx.config);
+    this.acls = readAcls(ctx.config);
     const table = this.table(ctx);
     if (table === undefined) return [];
     const wanted = new Map<string, NatRow>();
@@ -654,6 +670,18 @@ class NatDaemon implements Process {
       this.transition(ctx, row, 'active', 'cleared', 'clear ip nat translation *');
     }
     return [...this.reconcileVirtuals(ctx), ...this.sweepArming(ctx)];
+  }
+
+  /**
+   * [S12] Does the list `name` permit this packet? `evaluateAcl` over the full tuple with its DSCP (RC5 (c)); a list
+   * that does not exist permits nothing (§3.9 step 3). A packet whose IPv4 fields `tupleOf` cannot read is judged on
+   * the addresses nat itself read (a standard list needs nothing more).
+   */
+  private permits(ctx: ProcessCtx, name: string, pdu: Pdu, flow: Flow): boolean {
+    const list = this.acls.get(name);
+    if (list === undefined) return false;
+    const tuple: PacketTuple = tupleOf(pdu, { dscp: true }) ?? { family: 4, proto: flow.protocolNumber, src: flow.src, dst: flow.dst };
+    return evaluateAcl(list, tuple, this.timeRanges.size ? { timeRanges: this.timeRanges, clock: ctx.clock() } : undefined).action === 'permit';
   }
 
   // ── rows ─────────────────────────────────────────────────────────────────
@@ -781,7 +809,7 @@ class NatDaemon implements Process {
     }
     // 4. the first dynamic rule whose list permits the source
     for (const rule of this.cfg.dynamics) {
-      if (!aclPermits(this.acls.get(rule.acl), flow.src)) continue;
+      if (!this.permits(ctx, rule.acl, pdu, flow)) continue;
       const made = this.allocate(ctx, table, rule, flow, port, pdu);
       if (made === undefined) return send();
       if (typeof made === 'string') {

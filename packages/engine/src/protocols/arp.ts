@@ -27,6 +27,15 @@
  *                 on the tunnel port (the runtime hands it to the tunnel owner's egress); an IPv4 multicast next hop
  *                 (D7) → never resolved, framed to `01:00:5e` + the low 23 bits of the group (RFC 1112) — before the
  *                 broadcast rule and resolution.
+ *  • @since P3c [S17a] The MTU check (ARCHITECTURE-P3C §3.8), first after the link-down test, before any framing or
+ *    resolution, on every port but a tunnel (gre keeps its own D15 check): the egress MTU is the interface's `ip mtu`
+ *    when one is stored (the physical read, cached from the configuration), else the port MTU (a subinterface carries
+ *    its parent's; serial and PPP ports their own). A datagram whose IPv4 total length fits takes the path below
+ *    unchanged: one comparison, no event, no counter, no new PDU or IPv4 id. One above it is dropped
+ *    `mtu-exceeded`: with DF set, detail "larger than the MTU of <if> (<n> bytes) and Don't Fragment is set" plus
+ *    `icmp.error {3, 4, param: <n>}` back to the source (RFC 1191), except for a datagram this device originated (it
+ *    fails locally, no ICMP); with DF clear, "…; fragmentation is not simulated" and no ICMP (a listed deviation
+ *    until [S17b]). `arp.sendVia` carries no ingress port, so icmpv4 sources that error by its usual rule.
  *  • `arp.gratuitous` request / `garp:<iface>` timer: announce an interface address (never on HDLC ports). P2
  *    (ARCHITECTURE-P2 §2.4, D15): with `address`/`mac` the request announces a VIRTUAL address from its MAC (sha and
  *    the Ethernet source are that MAC), as ipv4 asks after an `ipv4.virtual` add with `local` true.
@@ -64,13 +73,27 @@
  * Debug category: `arp`.
  */
 import { IPV4_ANY, MAC_BROADCAST, MAC_ZERO, broadcastOf, inSubnet, isIpv4, isIpv4Broadcast, isIpv4Multicast, normalizeMac } from '../contracts/addr.js';
+import { emitIpv4Fragments, fragmentSettings } from './ip-fragments.js';
 import type { Ipv4Address, MacAddress } from '../contracts/addr.js';
 import { KIND_ENCAP, L3_ROLES, ROLE_TRAITS, defaultRoleFor, ipDefaultsFor, profileIncludes } from '../contracts/catalog.js';
 import type { PortEncap, PortRole } from '../contracts/catalog.js';
 import type { ConfigDelta } from '../contracts/config.js';
 import type { PortId, ProcessName } from '../contracts/ids.js';
-import { ARP_OP_REPLY, ARP_OP_REQUEST, ETHERTYPE_ARP, ETHERTYPE_IPV4, HDLC_ADDRESS_UNICAST, HDLC_PROTO_IPV4, PPP_ADDRESS, PPP_CONTROL, PPP_PROTO } from '../contracts/pdu.js';
-import type { LayerSpec, Pdu, RewrapOp } from '../contracts/pdu.js';
+import {
+  ARP_OP_REPLY,
+  ARP_OP_REQUEST,
+  ETHERTYPE_ARP,
+  ETHERTYPE_IPV4,
+  HDLC_ADDRESS_UNICAST,
+  HDLC_PROTO_IPV4,
+  ICMP_DEST_UNREACHABLE,
+  ICMP_UNREACH_FRAG_NEEDED,
+  PPP_ADDRESS,
+  PPP_CONTROL,
+  PPP_PROTO,
+} from '../contracts/pdu.js';
+import type { ConfigAst } from '../contracts/config.js';
+import type { LayerSpec, LayerView, Pdu, RewrapOp } from '../contracts/pdu.js';
 import type { PortView } from '../contracts/port.js';
 import type { Action, DebugEvent, DemuxSelector, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
 import { ARP_REQUEST_RETRIES, ARP_REQUEST_RETRY_NS } from '../contracts/tables.js';
@@ -102,6 +125,41 @@ const TIMER_RETRY_PREFIX = 'arp-retry:';
 const TIMER_GARP_PREFIX = 'garp:';
 const TIMER_PROBE_PREFIX = 'arp-probe:';
 const CATEGORY = 'arp';
+/** @since P3c [S17a] The Don't Fragment bit of the IPv4 `flags` field (as the codec reads the three flag bits). */
+export const IPV4_FLAG_DF = 0x2;
+/** @since P3c [S17a] The smallest `ip mtu` the physical read takes (the IPv4 minimum, RFC 791). */
+export const IP_MTU_MIN = 68;
+/** @since P3c [S17a] The largest `ip mtu` the physical read takes (a jumbo port; the CLI enforces the per-port range). */
+export const IP_MTU_MAX = 9216;
+
+/** @since P3c [S17a] The drop detail of an oversize datagram (original wording, §3.8 steps 3 and 4). */
+export function mtuExceededDetail(iface: PortId, mtu: number, df: boolean): string {
+  return df
+    ? `larger than the MTU of ${iface} (${mtu} bytes) and Don't Fragment is set`
+    : `larger than the MTU of ${iface} (${mtu} bytes); fragmentation is not simulated`;
+}
+
+/**
+ * @since P3c [S17a] The physical `ip mtu <bytes>` read (§3.8 step 2): interface name as stored → the value, for every
+ * interface section that stores one in range (`IP_MTU_MIN`–`IP_MTU_MAX`; the later line wins). Tunnel sections are
+ * read too; arp never applies them (gre owns a tunnel's MTU). Pure.
+ */
+export function readIpMtus(config: Pick<ConfigAst, 'root'>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const section of config.root.children) {
+    if (section.key !== 'interface' || section.args[0] === undefined) continue;
+    for (const child of section.children) {
+      if (child.key !== 'ip') continue;
+      const lines = child.args.length === 0 ? child.children.map((l) => [l.key, ...l.args]) : [child.args];
+      for (const l of lines) {
+        if (l[0] !== 'mtu' || l.length !== 2 || !/^\d{1,5}$/.test(l[1]!)) continue;
+        const v = Number(l[1]);
+        if (v >= IP_MTU_MIN && v <= IP_MTU_MAX) out.set(section.args[0], v);
+      }
+    }
+  }
+  return out;
+}
 
 /** A packet waiting for a resolution, with the cause its sender gave (matched route line). */
 interface Queued {
@@ -145,6 +203,14 @@ const garpKey = (iface: PortId): string => `${TIMER_GARP_PREFIX}${iface}`;
 /** Effective encapsulation of a port: live encap, else the spec default for its kind. */
 function encapOf(view: PortView): PortEncap {
   return view.encap ?? view.spec.encap ?? KIND_ENCAP[view.spec.kind];
+}
+
+/** [S17a] A stored interface name as the device's port id (exact first, then case-insensitive; else as stored). */
+function resolvePort(ctx: Pick<ProcessCtx, 'ports'>, name: string): PortId {
+  if (ctx.ports.has(name)) return name;
+  const lower = name.toLowerCase();
+  for (const id of ctx.ports.keys()) if (id.toLowerCase() === lower) return id;
+  return name;
 }
 
 /** [S18] A tunnel interface (role or encapsulation `tunnel`): the owner frames what leaves it (ARCHITECTURE-P3 D17). */
@@ -227,6 +293,34 @@ export function createArp(): Process {
   let failed = 0;
   /** [S7] Proxy replies sent (shown only once non-zero). */
   let proxyRepliesSent = 0;
+  /** @since P3c [S17a] `ip mtu` by port id (`readIpMtus`, resolved); empty in every world without the line. */
+  let ipMtus: ReadonlyMap<PortId, number> = new Map();
+  let fragmentation = false;
+  const deferredFragments = new WeakSet<Pdu>();
+
+  /** [S17a] Re-read every `ip mtu` line (at init, and after a delta that can change one). */
+  function syncIpMtus(ctx: ProcessCtx): void {
+    const next = new Map<PortId, number>();
+    for (const [name, v] of readIpMtus(ctx.config)) next.set(resolvePort(ctx, name), v);
+    ipMtus = next;
+  }
+
+  /**
+   * [S17a] The slow path of the MTU check (§3.8 steps 3 and 4): `ip` does not fit `mtu` on `iface`. DF set → the
+   * drop plus ICMP 3/4 with the next-hop MTU (not for a datagram this device originated); DF clear → the drop alone.
+   */
+  function tooBig(ctx: ProcessCtx, pdu: Pdu, ip: LayerView, size: number, mtu: number, nextHop: Ipv4Address, iface: PortId): Action[] {
+    const flags = typeof ip.fields.flags === 'number' ? ip.fields.flags : 0;
+    const df = (flags & IPV4_FLAG_DF) !== 0;
+    const detail = mtuExceededDetail(iface, mtu, df);
+    const local = ctx.ownAddress(String(ip.fields.src)) !== undefined;
+    debug(ctx, `cannot send a ${size}-byte packet to ${nextHop} on ${iface}: ${detail}`, { ip: nextHop, iface, pdu: pdu.id, size, mtu, df });
+    const out: Action[] = [{ type: 'drop', pdu, reason: 'mtu-exceeded', detail, port: iface }];
+    if (df && !local) {
+      out.push({ type: 'request', to: 'icmpv4', req: { kind: 'icmp.error', original: pdu, type: ICMP_DEST_UNREACHABLE, code: ICMP_UNREACH_FRAG_NEEDED, param: mtu } });
+    }
+    return out;
+  }
 
   function debug(ctx: ProcessCtx, message: string, data?: Record<string, unknown>): void {
     const ev: DebugEvent = data
@@ -319,6 +413,11 @@ export function createArp(): Process {
     debug(ctx, `releasing ${p.queue.length} packet(s) waiting for ${ip} on ${iface}`, { ip, iface, count: p.queue.length });
     for (let i = 0; i < p.queue.length; i++) {
       const q = p.queue[i]!;
+      if (fragmentation || deferredFragments.has(q.pdu)) {
+        deferredFragments.delete(q.pdu);
+        out.push(...sendVia(ctx, q.pdu, ip, iface, q.cause));
+        continue;
+      }
       frameEthernet(ctx, q.pdu, mac, iface, q.cause);
       out.push({ type: 'send', port: iface, pdu: q.pdu });
     }
@@ -363,6 +462,31 @@ export function createArp(): Process {
       debug(ctx, `cannot reach ${nextHop}: ${iface} is down`, { ip: nextHop, iface, pdu: pdu.id });
       out.push({ type: 'drop', pdu, reason: 'link-down', detail: `${iface} is down`, port: iface });
       return out;
+    }
+    // P3c [S17a]: the egress MTU check, before framing and resolution; a datagram that fits pays one comparison
+    const ip = pdu.layer('ipv4');
+    if (ip !== undefined) {
+      const size = typeof ip.fields.totalLength === 'number' ? ip.fields.totalLength : ip.length;
+      const mtu = ipMtus.size === 0 ? port.mtu : (ipMtus.get(iface) ?? port.mtu);
+      if (size > mtu && !isTunnelPort(ctx, port)) {
+        if (fragmentation && (Number(ip.fields.flags) & IPV4_FLAG_DF) === 0) {
+          const encap = encapOf(port), l3 = port.l3.ipv4, cached = ctx.tables.arp.get(nextHop);
+          const unresolved = encap !== 'hdlc' && encap !== 'ppp' && !isIpv4Multicast(nextHop) && !isIpv4Broadcast(nextHop)
+            && !(l3 !== undefined && l3.prefixLen < 31 && nextHop === broadcastOf(l3.address, l3.prefixLen))
+            && (cached === undefined || cached.incomplete || cached.mac === MAC_ZERO);
+          if (unresolved) {
+            // Resolve once per datagram. Fragmenting before ARP would exhaust the five-packet queue with one datagram.
+            deferredFragments.add(pdu);
+          } else {
+            try {
+              const fragments = emitIpv4Fragments(ctx, pdu, mtu);
+              return [{ type: 'consume', pdu }, ...fragments.flatMap(piece => sendVia(ctx, piece, nextHop, iface, cause))];
+            } catch (error) {
+              return [{ type: 'drop', pdu, reason: 'mtu-exceeded', port: iface, detail: `Cannot fragment this datagram: ${error instanceof Error ? error.message : 'invalid fragment'}` }];
+            }
+          }
+        } else return tooBig(ctx, pdu, ip, size, mtu, nextHop, iface);
+      }
     }
     // Serial point-to-point: the far end is the only station, nothing to resolve.
     if (encapOf(port) === 'hdlc') {
@@ -773,6 +897,8 @@ export function createArp(): Process {
     handles: ARP_HANDLES,
 
     init(ctx: ProcessCtx): Action[] {
+      syncIpMtus(ctx);
+      fragmentation = fragmentSettings(ctx.config, 4).enabled;
       const timeout = arpCacheTimeout(ctx);
       debug(ctx, `cache ageing every ${ARP_SWEEP_NS / SEC} s, entries live ${timeout / SEC} s`, {
         sweepNs: ARP_SWEEP_NS, timeoutNs: timeout,
@@ -798,8 +924,12 @@ export function createArp(): Process {
     },
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
+      if (delta.context.length === 0) fragmentation = fragmentSettings(ctx.config, 4).enabled;
       const out: Action[] = [];
       const section = delta.context[0];
+      // [S17a] `ip mtu` under an interface, or the removal of an interface section that carried one
+      if (delta.context.length === 1 && section?.[0] === 'interface' && delta.line[0] === 'ip' && delta.line[1] === 'mtu') syncIpMtus(ctx);
+      else if (delta.context.length === 0 && delta.op === 'unset' && delta.line[0] === 'interface' && ipMtus.size > 0) syncIpMtus(ctx);
       if (delta.context.length !== 1 || section === undefined || section[0] !== 'interface') return out;
       const iface = section[1];
       if (iface === undefined || delta.line[0] !== 'ip' || delta.line[1] !== 'address') return out;

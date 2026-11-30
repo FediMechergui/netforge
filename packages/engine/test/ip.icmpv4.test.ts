@@ -116,6 +116,28 @@ describe('icmpv4 echo responder', () => {
 });
 
 describe('icmpv4 ping job', () => {
+  it.each(['new.lab.nf', 'old.lab.nf'])('ignores a cancelled name lookup after starting %s in the same session', (target) => {
+    const { fake, icmp, arp } = pc(), dns = makeSink('dns-client');
+    fake.register(dns);
+    fake.run(icmp.onRequest!(fake.ctx, { kind: 'icmp.ping', session: S, target: 'old.lab.nf', count: 1, timeoutNs: SEC, sizeBytes: 1200 }));
+    const old = dns.requests[0];
+    if (old?.kind !== 'dns.resolve') throw new Error('missing first lookup');
+    fake.run(icmp.onRequest!(fake.ctx, { kind: 'icmp.abort', session: S }));
+    fake.run(icmp.onRequest!(fake.ctx, { kind: 'icmp.ping', session: S, target, count: 1, timeoutNs: SEC, sizeBytes: 1400, df: true }));
+    const next = dns.requests[1];
+    if (next?.kind !== 'dns.resolve') throw new Error('missing second lookup');
+    expect(next.token).not.toBe(old.token);
+    const answer = { kind: 'dns.result' as const, token: old.token, name: 'old.lab.nf', qtype: 'A' as const, addresses: ['10.0.0.2'], rcode: 'NOERROR' as const, fromCache: false };
+    expect(icmp.onEvent!(fake.ctx, answer)).toEqual([]);
+    expect(icmp.onEvent!(fake.ctx, { ...answer, token: next.token, name: target, qtype: 'AAAA' })).toEqual([]);
+    expect(arp.requests).toEqual([]);
+    fake.run(icmp.onEvent!(fake.ctx, { ...answer, token: next.token, name: target, addresses: ['10.0.0.3'] }));
+    const packet = arp.requests[0];
+    if (packet?.kind !== 'arp.sendVia') throw new Error('missing echo');
+    expect(packet.pdu.get('ipv4.dst')).toBe('10.0.0.3');
+    expect(packet.pdu.get('ipv4.totalLength')).toBe(1400);
+    expect(packet.pdu.get('ipv4.flags')).toBe(2);
+  });
   it('prints the header, builds the first request from sourceFor and arms the timeout', () => {
     const { fake, icmp, arp } = pc();
     const actions = fake.run(icmp.onRequest!(fake.ctx, { kind: 'icmp.ping', session: S, target: '10.0.0.2', count: 5, timeoutNs: 2 * SEC, sizeBytes: 100 }));
@@ -323,6 +345,50 @@ describe('icmpv4 error generation', () => {
     expect(icmp.onRequest!(noSource.ctx, { kind: 'icmp.error', original: req, type: ICMP_TIME_EXCEEDED, code: 0, inPort: GI })).toEqual([]);
     expect(icmp.stateSnapshot().state).toMatchObject({ errorsSent: 0 });
     expect(fake.debug.filter((d) => d.message.startsWith('suppressed'))).toHaveLength(3);
+  });
+});
+
+describe('icmpv4 [S12] no ip unreachables (ARCHITECTURE-P3C §7 W2b l3, §8.5b A-4)', () => {
+  function router() {
+    const fake = makeFake({ kind: 'router', ports: [{ id: GI0, mac: MAC_PC, ipv4: { address: '10.0.0.1', prefixLen: 24 } }, { id: GI1, mac: MAC_PEER, ipv4: { address: '10.0.1.1', prefixLen: 24 } }], now: T0 });
+    fake.tables.rib.set(connected('10.0.0.0', 24, GI0));
+    fake.tables.rib.set(connected('10.0.1.0', 24, GI1));
+    const icmp = createIcmpv4();
+    const original = fake.build(framed(MAC_PC, MAC_PEER, echoRequest('10.0.0.2', '10.0.9.9', 5, 9, 64)));
+    const error = (code: number, inPort?: string) =>
+      icmp.onRequest!(fake.ctx, inPort === undefined ? { kind: 'icmp.error', original, type: ICMP_DEST_UNREACHABLE, code } : { kind: 'icmp.error', original, type: ICMP_DEST_UNREACHABLE, code, inPort });
+    return { fake, icmp, original, error };
+  }
+
+  it('silences the no-route (0, 1) and ACL (13) codes on the interface the error leaves by; the others still go', () => {
+    const { fake, icmp, error } = router();
+    fake.ctx.config.set([], ['interface', GI0]);
+    fake.ctx.config.unset([['interface', GI0]], ['ip', 'unreachables']);
+    for (const code of [0, 1, 13]) {
+      expect(error(code, GI0)).toEqual([]);
+      expect(fake.debug.at(-1)!.message).toBe(`suppressed error type 3 code ${code} for 10.0.0.2 > 10.0.9.9: no ip unreachables on ${GI0}`);
+    }
+    // port (3), protocol (2) and fragmentation needed (4) are not affected; another interface is not affected
+    for (const code of [2, 3, 4]) expect(error(code, GI0)).toHaveLength(1);
+    expect(error(0, GI1)).toHaveLength(1);
+    expect(error(13, GI1)).toHaveLength(1);
+    // time exceeded on that interface still goes
+    expect(icmp.onRequest!(fake.ctx, { kind: 'icmp.error', original: router().original, type: ICMP_TIME_EXCEEDED, code: 0, inPort: GI0 })).toHaveLength(1);
+    expect(icmp.stateSnapshot().state).toMatchObject({ errorsSent: 6 });
+  });
+
+  it('without an ingress port, or with ip unreachables stored again, the error goes as before', () => {
+    const { fake, error } = router();
+    fake.ctx.config.set([], ['interface', GI0]);
+    fake.ctx.config.unset([['interface', GI0]], ['ip', 'unreachables']);
+    expect(error(0)).toHaveLength(1);
+    fake.ctx.config.set([['interface', GI0]], ['ip', 'unreachables']);
+    expect(error(0, GI0)).toHaveLength(1);
+    expect(error(13, GI0)).toHaveLength(1);
+    // the stored name is matched case-insensitively
+    fake.ctx.config.set([], ['interface', GI0.toLowerCase()]);
+    fake.ctx.config.unset([['interface', GI0.toLowerCase()]], ['ip', 'unreachables']);
+    expect(error(1, GI0)).toEqual([]);
   });
 });
 

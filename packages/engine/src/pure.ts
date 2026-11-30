@@ -37,6 +37,8 @@ export type { FieldValue, LayerView, ProtoName } from './contracts/pdu.js';
 export * from './core/acl.js';
 export * from './core/ospf-lsa.js';
 export * from './core/ospf-spf.js';
+export * from './core/ospf6-lsa.js';
+export * from './core/ospf6-spf.js';
 export * from './core/queueing.js';
 export type { OspfLsaRow, OspfRouterLink, SpfTree, SpfVertex } from './contracts/tables.js';
 export type { PacketTuple } from './contracts/process.js';
@@ -63,6 +65,7 @@ export * from './automation/py/parser.js';
 // P3c W1b [S33] the MIB subset and [C22] the playbook model (pure data and planners)
 export * from './automation/mib/model.js';
 export * from './automation/playbook/model.js';
+export { readSpanLines, spanPlan } from './core/span.js';
 
 // ── formatters ──────────────────────────────────────────────────────────────
 export { HOUR, MIN, MS, NS, SEC, US, formatSimTime, type SimTime } from './contracts/time.js';
@@ -78,3 +81,5 @@ export {
   table,
   type TableOptions as TextTableOptions,
 } from './cli/format.js';
+
+export * from './core/time-range.js';

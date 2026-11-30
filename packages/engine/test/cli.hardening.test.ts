@@ -55,12 +55,12 @@ describe('parsing and scope', () => {
   });
 
   it('appends the two causes before all (§9.2 W2 item 24)', () => {
-    expect(ERRDISABLE_RECOVERY_CAUSES).toEqual(['psecure-violation', 'bpduguard', 'channel-misconfig', 'dhcp-rate-limit', 'arp-inspection', 'all']);
+    expect(ERRDISABLE_RECOVERY_CAUSES).toEqual(['psecure-violation', 'bpduguard', 'channel-misconfig', 'dhcp-rate-limit', 'arp-inspection', 'storm-control', 'all']);
     const r = commandCtxFor(SWITCH, { mode: 'config' });
     expect(run(r, P2_HANDLERS.configErrdisableRecoveryCause, { cause: 'arp-inspection' })).toEqual({});
     expect(r.running.render()).toContain('errdisable recovery cause arp-inspection\n');
     expect(run(r, P2_HANDLERS.configErrdisableRecoveryCause, { cause: 'storm' })).toEqual({
-      error: '% Give the cause: psecure-violation, bpduguard, channel-misconfig, dhcp-rate-limit, arp-inspection, all.',
+      error: '% Give the cause: psecure-violation, bpduguard, channel-misconfig, dhcp-rate-limit, arp-inspection, storm-control, all.',
     });
   });
 });

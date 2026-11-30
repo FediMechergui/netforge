@@ -51,6 +51,8 @@ interface LabOptions {
   /** No standby lines at all (silence). */
   silent?: boolean;
   profile?: 'P1' | 'P2';
+  /** R1 tracks Gi0/1 and R2 preempts when the tracked uplink fails. */
+  trackingUplink?: boolean;
 }
 
 function routerConfig(name: string, ip: string, o: LabOptions, extra: readonly string[]): string {
@@ -60,7 +62,13 @@ function routerConfig(name: string, ip: string, o: LabOptions, extra: readonly s
     lines.push(`standby 1 ip ${VIP}`, ...extra);
   }
   lines.push('no shutdown');
-  return configText([[`hostname ${name}`], section(`interface ${G0}`, lines)]);
+  const tracking = o.trackingUplink === true && name === 'R1';
+  return configText([
+    [`hostname ${name}`],
+    ...(tracking ? [['track 1 interface GigabitEthernet0/1 line-protocol']] : []),
+    section(`interface ${G0}`, lines),
+    ...(tracking ? [section('interface GigabitEthernet0/1', ['no shutdown'])] : []),
+  ]);
 }
 
 /** R1, R2 and PC1 (192.168.1.10, gateway .1) on SW1, booted and, unless `settle` is false, past the election. */
@@ -68,13 +76,15 @@ function lab(o: LabOptions = {}, settle = true): Simulation {
   const sim = createP2Simulation({ seed: o.seed ?? 21, profile: o.profile ?? 'P2', factories: hsrpOnly() });
   const r1Extra = ['standby 1 priority 110'];
   if (o.preempt !== false) r1Extra.push('standby 1 preempt');
+  if (o.trackingUplink) r1Extra.push('standby 1 track 1 decrement 30');
   sim.addDevice({ id: 'r1', type: 'router.nf2911', name: 'R1', startupConfig: routerConfig('R1', R1_IP, o, r1Extra) });
-  sim.addDevice({ id: 'r2', type: 'router.nf2911', name: 'R2', startupConfig: routerConfig('R2', R2_IP, o, []) });
+  sim.addDevice({ id: 'r2', type: 'router.nf2911', name: 'R2', startupConfig: routerConfig('R2', R2_IP, o, o.trackingUplink ? ['standby 1 preempt'] : []) });
   sim.addDevice({ id: 'sw1', type: 'switch.nfc2960', name: 'SW1' });
   sim.addDevice({ id: 'pc1', type: 'pc.nfpc', name: 'PC1', startupConfig: pcConfig('PC1', '192.168.1.10', '255.255.255.0', VIP) });
   sim.addLink({ id: 'l_r1', a: { device: 'r1', port: G0 }, b: { device: 'sw1', port: FA1 } });
   sim.addLink({ id: 'l_r2', a: { device: 'r2', port: G0 }, b: { device: 'sw1', port: FA2 } });
   sim.addLink({ id: 'l_pc1', a: { device: 'pc1', port: PC }, b: { device: 'sw1', port: FA3 } });
+  if (o.trackingUplink) sim.addLink({ id: 'l_track', a: { device: 'r1', port: 'GigabitEthernet0/1' }, b: { device: 'sw1', port: 'FastEthernet0/4' } });
   if (settle) sim.runFor(SETTLED);
   return sim;
 }
@@ -92,11 +102,15 @@ const created = (sim: Simulation, dev: string, tag: string) => ofKind(events(sim
 const camPortOf = (sim: Simulation, mac: string): string | undefined => sim.device('sw1')!.tables.cam.rows().find((r) => r.mac === mac)?.port;
 /** Apply one interface line through the runtime (the W3 cli grammar of the standby lines is a parallel item). */
 function line(sim: Simulation, device: string, text: string): void {
+  interfaceLine(sim, device, G0, text);
+}
+
+function interfaceLine(sim: Simulation, device: string, iface: string, text: string): void {
   const toks = text.split(' ');
   const negate = toks[0] === 'no';
   const dev = sim.device(device)!;
   dev.applyActions('cli', [], sim.now);
-  const r = dev.applyConfigLine([['interface', G0]], negate ? toks.slice(1) : toks, negate);
+  const r = dev.applyConfigLine([['interface', iface]], negate ? toks.slice(1) : toks, negate);
   if (!r.ok) throw new Error(`${text} on ${device}: ${r.error ?? 'failed'}`);
 }
 
@@ -286,6 +300,27 @@ describe('fhrp.hsrp failover and preemption', () => {
     sim.runFor(30 * SEC);
     expect(row(sim, 'r1')!.state).toBe('active');
     expect(row(sim, 'r2')!.state).toBe('standby');
+  });
+});
+
+describe('fhrp.hsrp interface tracking', () => {
+  it('decrements priority on tracked line-protocol loss and restores preemption after the uplink returns', () => {
+    const sim = lab({ trackingUplink: true });
+    expect(sim.device('r1')!.port('GigabitEthernet0/1')!.operUp).toBe(true);
+    expect(row(sim, 'r1')).toMatchObject({ state: 'active', priority: 110 });
+
+    interfaceLine(sim, 'r1', 'GigabitEthernet0/1', 'shutdown');
+    expect(row(sim, 'r1')).toMatchObject({ state: 'active', priority: 80 });
+    sim.runFor(5 * SEC);
+    expect(row(sim, 'r2')).toMatchObject({ state: 'active', priority: 100 });
+    const failed = ping(sim, 'pc1', VIP);
+    expect(failed.text).toMatch(/Sent 5, received 5, lost 0/);
+
+    interfaceLine(sim, 'r1', 'GigabitEthernet0/1', 'no shutdown');
+    expect(row(sim, 'r1')).toMatchObject({ priority: 110 });
+    sim.runFor(12 * SEC);
+    expect(row(sim, 'r1')).toMatchObject({ state: 'active', priority: 110 });
+    expect(row(sim, 'r2')).toMatchObject({ state: 'standby', priority: 100 });
   });
 });
 

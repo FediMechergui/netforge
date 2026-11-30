@@ -13,6 +13,21 @@ import type { EngineApi, EngineBatch } from './protocol';
 
 let worker: Worker | undefined;
 let remote: EngineApi | undefined;
+let shared:EngineApi|undefined,localEpoch=0,localEpochOffset=0,sharedEpoch=0;
+type LocalCommandObserver=(method:string,args:unknown[])=>((result:unknown)=>void)|undefined;
+const commandObservers=new Set<LocalCommandObserver>();
+/** Optional observers cannot interrupt simulator commands and never see shared commands twice. */
+export function observeLocalCommands(observer:LocalCommandObserver){commandObservers.add(observer);return()=>{commandObservers.delete(observer);};}
+
+/** The personal worker stays paused and intact while a server owns the active classroom canvas. */
+export async function enterSharedEngine(api:EngineApi,batch:EngineBatch):Promise<void>{
+  await initEngine();await connect().pause();shared=api;sharedEpoch=store.getState().epoch+1;applySharedBatch(batch);
+}
+export function applySharedBatch(batch:EngineBatch):void{if(shared)store.getState().applyBatch({...batch,epoch:sharedEpoch});}
+export async function leaveSharedEngine():Promise<void>{
+  if(!shared)return;shared=undefined;localEpochOffset=store.getState().epoch+1-localEpoch;
+  const snapshot=await connect().snapshot();store.getState().applyBatch({epoch:localEpoch+localEpochOffset,now:snapshot.now,events:[],snapshot,playing:false,rate:1,effectiveRate:1e6,dropped:0,lab:null,review:null});
+}
 
 function connect(): EngineApi {
   if (!remote) {
@@ -32,7 +47,14 @@ function connect(): EngineApi {
  */
 export const engine: EngineApi = new Proxy({} as EngineApi, {
   get(_target, prop) {
-    const r = connect() as unknown as Record<string | symbol, unknown>;
+    const r = (shared??connect()) as unknown as Record<string | symbol, unknown>;
+    if(!shared&&commandObservers.size&&(prop==='cliExec'||prop==='configure'))return async(...args:unknown[])=>{
+      const callbacks:Array<(result:unknown)=>void>=[];
+      for(const observer of commandObservers)try{const callback=observer(prop,args);if(callback)callbacks.push(callback);}catch{/* Analytics never blocks a command. */}
+      const result=await (r[prop] as (...args:unknown[])=>Promise<unknown>)(...args);
+      for(const callback of callbacks)try{callback(result);}catch{/* Analytics never changes simulator results. */}
+      return result;
+    };
     return r[prop];
   },
 });
@@ -93,9 +115,9 @@ export function initEngine(seed = defaultSeed(), profile?: DefaultsProfile): Pro
       const api = connect();
       const startProfile = profile ?? (await courseProfile(store.getState().learn.lastCourse));
       const onBatch = (batch: EngineBatch): void => {
-        store.getState().applyBatch(batch);
+        localEpoch=batch.epoch;if(!shared)store.getState().applyBatch(localEpochOffset?{...batch,epoch:batch.epoch+localEpochOffset}:batch);
       };
-      setResyncHandler(() => void resync(api));
+      setResyncHandler(() => void resync(engine));
       await api.subscribe(Comlink.proxy(onBatch), { watchDevices: watchedDevicesOf(store.getState()) });
       const init = await api.init({ seed, profile: startProfile });
       store.getState().setReady(init);
@@ -107,7 +129,7 @@ export function initEngine(seed = defaultSeed(), profile?: DefaultsProfile): Pro
         const nextBg = state.overlays.backgroundFrames;
         if (nextBg === bg) return;
         bg = nextBg;
-        void api.setClockPolicy({ ignoreBackground: !nextBg }).catch(() => undefined);
+        void engine.setClockPolicy({ ignoreBackground: !nextBg }).catch(() => undefined);
       });
 
       let watched = watchedDevicesOf(store.getState()).join('\n');
@@ -116,7 +138,7 @@ export function initEngine(seed = defaultSeed(), profile?: DefaultsProfile): Pro
         const key = ids.join('\n');
         if (key === watched) return;
         watched = key;
-        void api.setWatchedDevices(ids).catch(() => undefined);
+        void engine.setWatchedDevices(ids).catch(() => undefined);
       });
     })().catch((err: unknown) => {
       initPromise = undefined;

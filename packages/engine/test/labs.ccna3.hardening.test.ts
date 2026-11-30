@@ -552,9 +552,11 @@ describe('CCNA3 lab ccna3-dhcp-snooping-dai: wrong answers', () => {
     const binding = SW.find((l) => l.startsWith('ip source binding'))!;
     solveWith(sim, [...SW.filter((l) => l !== binding), 'interface FastEthernet0/2', 'ip arp inspection trust', 'exit']);
     const fails = taskFailures(sim, lab, 'static-server');
-    expect(fails).toHaveLength(2);
+    expect(fails).toHaveLength(3);
     expect(fails[0]).toContain('The dhcp-snooping table of SW1 has no row with kind=static');
     expect(fails[1]).toBe('SW1 dai.trusted of FastEthernet0/2 is true, expected false.');
+    // ARP trust alone does not bypass the newly enabled IP source guard: the static binding is still required.
+    expect(fails[2]).toContain('SRV1 got no reply');
   }, LAB_TEST_TIMEOUT_MS);
 
   it('inspection without SRV1\'s binding cuts SRV1 off: the static-server task fails on its ping too', () => {

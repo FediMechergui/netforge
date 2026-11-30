@@ -1,3 +1,4 @@
+import { recoverablePasswordTokens } from './wan.js';
 /**
  * cli/handlers/ospf.ts — OSPFv2 configuration lines and the W2 shows (ARCHITECTURE-P3 §5.1, §5.8, D7, D9, D11; §7 W2
  * cli part 1).
@@ -55,6 +56,7 @@ import { lsaAgeAt } from '../../core/ospf-lsa.js';
 import { readEigrpProcess, type EigrpProcessConfig } from '../../protocols/eigrp/config.js';
 import { readOspfConfig, type OspfConfig, type OspfProcessConfig } from '../../protocols/ospf/config.js';
 import { compareLsdbRows } from '../../protocols/ospf/lsdb.js';
+import { computeOspfRoutes } from '../../protocols/ospf/routes.js';
 import { fmtDuration, fmtSince, table } from '../format.js';
 import { OSPF_DB_SELF_ARG, OSPF_DB_TYPE_ARG, OSPF_HANDLERS, OSPF_PASSIVE_DEFAULT_ARG, OSPF_SHOW_BRIEF_ARG, OSPF_SHOW_DETAIL_ARG } from '../grammar/ospf.js';
 import { enterMode, fillTemplate, globalContext, MSG_NO_INTERFACE_SELECTED, outcomeOf, selectedInterface } from './common.js';
@@ -273,6 +275,34 @@ const ifIpOspf: CommandHandler = (ctx, args, negate) => {
   return outcomeOf(ctx.config(['ip', 'ospf', setting, value], false));
 };
 
+const areaAuthentication: CommandHandler = (ctx, args, negate) => {
+  const context = ospfContext(ctx);
+  if (context === undefined) return { error: MSG_NO_OSPF_SELECTED };
+  const area = areaDotted(args['area'] ?? '');
+  if (area === undefined) return { error: '% Supply a valid area ID.' };
+  const section = ospfSections(ctx).find((n) => n.args[1] === context[2]);
+  for (const node of [...(section?.children ?? [])]) {
+    if (node.key !== 'area' || areaDotted(node.args[0] ?? '') !== area || node.args[1] !== 'authentication') continue;
+    const error = ctx.config([node.key, ...node.args], true);
+    if (error !== undefined) return { error };
+  }
+  return negate ? {} : outcomeOf(ctx.config(['area', area, 'authentication', ...(args['type'] === undefined ? [] : [args['type']])], false));
+};
+
+const ifAuthentication: CommandHandler = (ctx, args, negate) => {
+  if (selectedInterface(ctx) === undefined) return { error: MSG_NO_INTERFACE_SELECTED };
+  const setting = args['setting']!;
+  const head = ['ip', 'ospf', setting];
+  if (setting === 'message-digest-key') {
+    if (args['id'] === undefined) return { error: '% Supply the key identifier to change or remove.' };
+    if (!negate && args['key'] === undefined) return { error: '% Supply md5 and the shared key.' };
+    head.push(args['id']);
+    return outcomeOf(ctx.config(negate ? head : [...head, 'md5', ...recoverablePasswordTokens(ctx, args['key']!)], negate));
+  }
+  const value = setting === 'authentication' ? args['type'] : setting === 'authentication-key' ? args['key'] : undefined;
+  return outcomeOf(ctx.config(negate || value === undefined ? head : [...head, ...(setting === 'authentication-key' ? recoverablePasswordTokens(ctx, value) : [value])], negate));
+};
+
 // ── shows ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Rows of a table this device may not declare (read as empty). */
@@ -489,8 +519,8 @@ export function lsaChecksumHex(checksum: number): string {
   return `0x${(checksum & 0xffff).toString(16).padStart(4, '0')}`;
 }
 
-const LSA_TYPE_WORD: Readonly<Record<number, string>> = Object.freeze({ 1: 'router', 2: 'network', 5: 'external' });
-const LSA_TYPE_OF_WORD: Readonly<Record<string, number>> = Object.freeze({ router: 1, network: 2, external: 5 });
+const LSA_TYPE_WORD: Readonly<Record<number, string>> = Object.freeze({ 1: 'router', 2: 'network', 3: 'summary', 4: 'ASBR summary', 5: 'external' });
+const LSA_TYPE_OF_WORD: Readonly<Record<string, number>> = Object.freeze({ router: 1, network: 2, summary: 3, 'asbr-summary': 4, external: 5 });
 
 /** The heading of one database section: `Router LSAs, area 0.0.0.0 (type 1)`, `External LSAs (type 5)`. */
 function sectionTitle(scope: string, type: number): string {
@@ -522,6 +552,7 @@ function routerLinkText(l: OspfRouterLink): string {
 function lsaSummaryRow(r: OspfLsaRow, now: SimTime): string[] {
   const row = [r.lsid, r.advRouter, String(lsaAgeAt(r, now)), lsaSeqHex(r.seq), lsaChecksumHex(r.checksum)];
   if (r.type === 1) row.push(String(r.links?.length ?? 0));
+  if (r.type === 3 || r.type === 4) row.push(String(r.metric ?? 0));
   if (r.type === 5) row.push(`${r.external?.e2 === false ? 'E1' : 'E2'} ${r.metric ?? 0}`);
   return row;
 }
@@ -541,6 +572,10 @@ function lsaBlock(r: OspfLsaRow, now: SimTime): string {
     lines.push(`    Mask ${maskText(r.mask)}`);
     const attached = r.attached ?? [];
     lines.push(`    Attached routers: ${attached.length === 0 ? 'none' : attached.join(', ')}`);
+  } else if (r.type === 3) {
+    lines.push(`    Mask ${maskText(r.mask)}, inter-area metric ${r.metric ?? 0}`);
+  } else if (r.type === 4) {
+    lines.push(`    AS boundary router ${r.lsid}, inter-area metric ${r.metric ?? 0}`);
   } else if (r.type === 5) {
     lines.push(`    Mask ${maskText(r.mask)}, metric type ${r.external?.e2 === false ? 1 : 2}, metric ${r.metric ?? 0}`);
     lines.push(`    Forwarding address ${r.external?.forward ?? '0.0.0.0'}, tag ${r.external?.tag ?? 0}`);
@@ -576,10 +611,22 @@ const showIpOspfDatabase: CommandHandler = (ctx, args) => {
     }
     const head = ['Link ID', 'Advertised by', 'Age', 'Sequence', 'Checksum'];
     if (sec.type === 1) head.push('Links');
-    if (sec.type === 5) head.push('Metric');
+    if (sec.type === 3 || sec.type === 4 || sec.type === 5) head.push('Metric');
     out.push(table([head, ...sec.rows.map((r) => lsaSummaryRow(r, ctx.now))], { gap: 2, minWidths: [15, 15, 4, 10, 8] }));
   }
   return { output: out.join('\n') };
+};
+
+const showBorderRouters: CommandHandler = (ctx) => {
+  const cfg = readOspfConfig(ctx.running), process = cfg.process;
+  if (process === undefined) return { output: MSG_NO_OSPF };
+  const rid = routerIdShown(ctx, process, ospfStateView(ctx));
+  if (parseIpv4(rid) === null) return { output: 'The OSPF router ID has not been selected yet.' };
+  const interfaces = rowsOf<OspfInterfaceRow>(ctx, 'ospf-interfaces').filter((i) => i.address !== undefined && i.state !== 'down');
+  const areas = [...new Set(interfaces.map((i) => i.area))].map((area) => ({ area, rootIfaces: interfaces.filter((i) => i.area === area).map((i) => ({ port: i.port, address: i.address! })) }));
+  const result = computeOspfRoutes(rowsOf<OspfLsaRow>(ctx, 'ospf-lsdb'), rid, areas, { now: ctx.now, maximumPaths: process.maximumPaths });
+  if (result.borderRouters.length === 0) return { output: 'No reachable OSPF border routers.' };
+  return { output: table([['Router ID', 'Role', 'Area', 'Path', 'Cost', 'Next hops'], ...result.borderRouters.map((b) => [b.routerId, [b.abr ? 'ABR' : '', b.asbr ? 'ASBR' : ''].filter(Boolean).join('/'), b.area, b.inter ? 'inter-area' : 'intra-area', String(b.cost), b.nextHops.map((h) => `${h.nextHop ?? 'on-link'} (${h.iface})`).join(', ')])], { gap: 2 }) };
 };
 
 // ── show ip protocols (W3) ─────────────────────────────────────────────────────────────────────────────────────
@@ -685,6 +732,9 @@ const clearIpOspf: CommandHandler = (ctx) => {
 
 /** @since P3 Registry fragment: the OSPF lines and shows (`OSPF_HANDLERS` ids). */
 export const ospfHandlers: Readonly<Record<string, CommandHandler>> = {
+  [OSPF_HANDLERS.ospfAreaAuthentication]: areaAuthentication,
+  [OSPF_HANDLERS.ifOspfAuthentication]: ifAuthentication,
+  [OSPF_HANDLERS.showIpOspfBorderRouters]: showBorderRouters,
   [OSPF_HANDLERS.configRouterOspf]: routerOspf,
   [OSPF_HANDLERS.ospfRouterId]: routerId,
   [OSPF_HANDLERS.ospfNetwork]: network,

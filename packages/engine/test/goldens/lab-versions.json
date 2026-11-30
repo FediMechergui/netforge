@@ -154,12 +154,20 @@
       "sha256": "84bc282e7e07d8de0d047aa7c6c51d7a79ed6480cf6ee97161c7dabccf6ff5e3"
     },
     "ccna3-ospf-default-route": {
-      "version": 1,
-      "sha256": "c3728fe778db66da6c2de41827c3044d976b52ad076643a82c730cb1fdcb34f0"
+      "version": 2,
+      "sha256": "12f24b79d291d5a1ac50700d763a9608953694c8558981408dcad656876ccfba"
     },
     "ccna3-troubleshoot-ospf": {
+      "version": 2,
+      "sha256": "866d3e077ebe7df76e1c2a1731a76d9477699b5b964d5a528c593221c0ba75e7"
+    },
+    "ccna3-ospf-multi-area": {
       "version": 1,
-      "sha256": "687e5d015882678041f28ae257eb43f84c3023105500c8edad50f961775a3042"
+      "sha256": "a1cf3ca565de0174142f4060e0783b5cd2aa62dc4305a3e737a5d8f809fcb37e"
+    },
+    "ccna3-ospf-ipv6": {
+      "version": 1,
+      "sha256": "3932587cea54c0748af6a5e136a0c99dbb30121b6efa77afefc1312a8600522c"
     },
     "ccna3-eigrp-feasible-successor": {
       "version": 1,
@@ -174,16 +182,16 @@
       "sha256": "f5a131ce06590d5efaa15e3fd2640a373c2f465e11b711014365497b8aa88113"
     },
     "ccna3-acl-edit-verify": {
-      "version": 1,
-      "sha256": "dc34d41ca36b8faa076f56eed86ff6172857adb7d556c8e4ce6d94d02307e08f"
+      "version": 2,
+      "sha256": "8cd70896bdade313979b217db6bb1a99eed317b58e20a741fbba3bff565adcf8"
     },
     "ccna3-secure-device-access": {
       "version": 1,
       "sha256": "eda89231c4e8416134972534a7d6bd0a5213a55279c49fb9b6f8d1af464bb39c"
     },
     "ccna3-dhcp-snooping-dai": {
-      "version": 1,
-      "sha256": "3e9ba125499d33ec6c57374a1d0fac61763b8d63472e6e1ebf3bbadd40adc2a2"
+      "version": 2,
+      "sha256": "1c0a2afab34ddb15fd02688725df83cd8a34c8914488d65b6497e5f2f96bc945"
     },
     "ccna3-serial-links": {
       "version": 1,
@@ -209,6 +217,14 @@
       "version": 1,
       "sha256": "f53fb5b91c7d8e1e684ce8077de7ea8806ef62604931f2a93d35708ffb391faf"
     },
+    "ccna3-watch-the-network": {
+      "version": 1,
+      "sha256": "a801ca4019a282ff7060195be6cc91b03f86cf11843cc2d0ea7a620704c361c1"
+    },
+    "ccna3-backup-and-upgrade": {
+      "version": 1,
+      "sha256": "13c53168d50f27fe4daa66ad905cbe40a7dfd30a477831847bdd65c3f53d5f0d"
+    },
     "ccna3-troubleshoot-eigrp": {
       "version": 1,
       "sha256": "e97f72df1dff7c8fe6c79418ed1eee735eba4024179bc8e6d81a3015ae511b9f"
@@ -220,6 +236,10 @@
     "ccna3-restconf-change": {
       "version": 1,
       "sha256": "f12a7ba1c02865d3c521ce8cf36ded07b73a693ee41381782b38e7ef73af4c4a"
+    },
+    "ccna3-playbook-vlans": {
+      "version": 1,
+      "sha256": "f5ec8664a9ed197c2c5d593fa267c1c28d4d64a2a1e9efcc1b4aad8be6803c69"
     },
     "ccna3-script-inventory": {
       "version": 1,

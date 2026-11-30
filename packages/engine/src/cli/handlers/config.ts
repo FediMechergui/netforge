@@ -37,7 +37,7 @@ import {
 import { parseVirtualPortName, VIRTUAL_PORT_MESSAGES } from '../../device/ports.js';
 import { BANNER_TYPE_ARG, HANDLERS, MSG_INTERFACE_NOT_CONFIGURABLE, ROUTE_TAIL_ARG } from '../grammar/index.js';
 import { isSubinterfaceName } from '../modes.js';
-import { secretTokens } from '../secrets.js';
+import { isTaggedSecret, secretTokens } from '../secrets.js';
 import {
   cliError,
   enterMode,
@@ -285,7 +285,7 @@ const enableSecret: CommandHandler = (ctx, args, negate) => {
   if (negate) return outcomeOf(ctx.config(['enable', 'secret'], true, globalContext()));
   const secret = args['secret'] ?? '';
   if (secret === '') return { error: MSG_BAD_SECRET };
-  return outcomeOf(ctx.config(['enable', 'secret', ...secretTokens(ctx.secrets.hash(secret))], false, globalContext()));
+  return outcomeOf(ctx.config(['enable', 'secret', ...secretTokens(ctx.headless && isTaggedSecret(secret) ? secret : ctx.secrets.hash(secret))], false, globalContext()));
 };
 
 // ── interface configuration ───────────────────────────────────────────────────

@@ -30,7 +30,7 @@ import type { PlaybackMode } from '../bridge/protocol';
 import { ROUTING_OVERLAY_MODULES, SWITCHING_OVERLAY_MODULES, VLAN_OVERLAY, type OverlayId, type RoutingOverlayToggle } from '../canvas/overlays/registry';
 import { eigrpPrefixesOf } from '../canvas/overlays/eigrp-model';
 import { routeDestinationsOf } from '../canvas/overlays/route-path-model';
-import { ospfAreasOf } from '../canvas/overlays/ospf-model';
+import { ospfAreasOf, deriveDeviceOspf6 } from '../canvas/overlays/ospf-model';
 import { CONCEPT_TOOLS, isConceptToolBuilt } from '../concept/ConceptView';
 import { DOCK_MIN_HEIGHT, DOCK_OPEN_HEIGHT, DOCK_TABS, INSPECTOR_HIDDEN_BELOW, INSPECTOR_OPEN_WIDTH } from '../dock/registry';
 import { courseProfile } from '../learn/course-profile';
@@ -39,6 +39,7 @@ import { store, useStore } from '../store/store';
 import type { ConceptTool, TopoOverlayState, WirelessOverlayState } from '../store/types';
 import { LAB_CHECK_ANNOUNCEMENT } from '../labs/LabBrowser';
 import { FileMenu } from './FileMenu';
+import { navigateClassroom } from '../classroom/navigation';
 import { HOTKEYS } from './hotkeys';
 import { Menu, MenuHeading, MenuItem, MenuSeparator } from './Menu';
 import { PlaybackControls, reportError, runToIdle, stepEvent, stepOneMs, togglePlay } from './PlaybackControls';
@@ -514,12 +515,16 @@ function ViewMenu() {
           {ROUTING_OVERLAY_MENU.map((o) => (
             <CheckItem key={o.id} id={o.id} checked={topo[o.key]} label={o.label} hint={o.hint} onToggle={() => setTopoOverlay(o.key, !topo[o.key])} />
           ))}
+          {topo.ospf && <>
+            <MenuHeading>OSPF address family</MenuHeading>
+            {([4, 6] as const).map((family) => <RadioItem key={family} id={`ospf-family-${family}`} checked={topo.ospfFamily === family} label={family === 4 ? 'IPv4 · OSPFv2' : 'IPv6 · OSPFv3'} onPick={() => { setTopoOverlay('ospfFamily', family); setTopoOverlay('ospfArea', null); }} />)}
+          </>}
           {ROUTING_SELECTOR_MENU.filter((sel) => topo[sel.shows]).map((sel) => (
             <RoutingSelector
               key={sel.id}
               entry={sel}
               value={topo[sel.key]}
-              choices={routingChoices(sel, snapshot, topo[sel.key])}
+              choices={routingChoices(sel.key === 'ospfArea' && topo.ospfFamily === 6 ? { ...sel, values: (snap) => ospfAreasOf(snap, deriveDeviceOspf6) } : sel, snapshot, topo[sel.key])}
               onPick={(v) => setTopoOverlay(sel.key, v)}
             />
           ))}
@@ -741,6 +746,7 @@ export function TopBar() {
     <header className="topbar app-top">
       <Brand />
       <CoursesButton />
+      <button type="button" className="btn btn-ghost" onClick={()=>navigateClassroom(true)}>Classroom</button>
       <FileMenu />
       <ViewMenu />
       <SimulateMenu />

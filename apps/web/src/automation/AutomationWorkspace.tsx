@@ -32,6 +32,8 @@ import type { DesktopAppProps } from '../desktop/shared.js';
 import { clampWindowRect } from '../desktop/WindowLayer';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor';
 import { pySyntaxMarks } from './py-highlight';
+import { yamlSyntaxMarks } from './yaml-highlight';
+import { isReviewing } from '../timeline/timeline-client';
 import {
   chooseRun,
   contentProblem,
@@ -50,6 +52,7 @@ import {
   runDetails,
   runHeadline,
   runHostScript,
+  runHostPlaybook,
   runStateText,
   runsScriptHost,
   saveHostFile,
@@ -192,7 +195,8 @@ export function AutomationWorkspace({ device, initialLoaded, initialToken, initi
   const files = hostFiles(device);
   const view = scriptHostView(device);
   const history = scriptRunRows(device);
-  const blocked = deviceBusyReason(device);
+  const reviewing = useStore((s) => isReviewing(s.timeline?.review));
+  const blocked = reviewing ? 'Return to now to save or run files.' : deviceBusyReason(device);
   const hasHost = runsScriptHost(device);
 
   const [selected, setSelected] = useState<string | null>(() => initialFile(files));
@@ -208,6 +212,8 @@ export function AutomationWorkspace({ device, initialLoaded, initialToken, initi
   const [follow, setFollow] = useState<Follow | null>(() => (initialToken !== undefined && selected !== null ? { token: initialToken, file: selected, seen: false } : null));
   const [pinned, setPinned] = useState<string | null>(null);
   const [args, setArgs] = useState('');
+  const [inventory, setInventory] = useState('inventory.yaml');
+  const [languages, setLanguages] = useState<Readonly<Record<string, 'python' | 'yaml'>>>({});
   const [newName, setNewName] = useState('');
   const [newNameError, setNewNameError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete === true);
@@ -280,7 +286,8 @@ export function AutomationWorkspace({ device, initialLoaded, initialToken, initi
   const draft = selected === null ? undefined : drafts[selected];
   const text = draft ?? saved ?? '';
   const dirty = draft !== undefined && draft !== saved;
-  const marks = useMemo(() => pySyntaxMarks(text), [text]);
+  const language = selected === null ? 'python' : languages[selected] ?? (/\.ya?ml$/i.test(selected) ? 'yaml' : 'python');
+  const marks = useMemo(() => language === 'yaml' ? yamlSyntaxMarks(text) : pySyntaxMarks(text), [text, language]);
 
   const { run, refusal, starting } = runPanelChoice(view, { pinned, follow, file: selected });
   // once the StateView has listed the followed run, its later absence means the host no longer keeps it
@@ -352,8 +359,17 @@ export function AutomationWorkspace({ device, initialLoaded, initialToken, initi
     setBusy('run');
     say(null);
     try {
-      if (!(await save())) return;
-      const token = await runHostScript(device.id, path, parseScriptArgs(args));
+      let token: string;
+      if (language === 'yaml') {
+        const edits: Record<string, string> = {};
+        for (const name of [path, inventory]) if (drafts[name] !== undefined && drafts[name] !== loaded[name]?.content) edits[name] = drafts[name]!;
+        token = await runHostPlaybook(device.id, path, inventory, edits);
+        setLoaded((current) => { const next = { ...current }; for (const [name, content] of Object.entries(edits)) next[name] = { content, modifiedAt: current[name]?.modifiedAt ?? 0 }; return next; });
+        setDrafts((current) => { const next = { ...current }; for (const [name, content] of Object.entries(edits)) if (next[name] === content) delete next[name]; return next; });
+      } else {
+        if (!(await save())) return;
+        token = await runHostScript(device.id, path, parseScriptArgs(args));
+      }
       setFollow({ token, file: path, seen: false });
       setPinned(null);
       say(dirty ? `Saved ${path} and asked ${device.name} to run it.` : `Asked ${device.name} to run ${path}.`);
@@ -543,7 +559,7 @@ export function AutomationWorkspace({ device, initialLoaded, initialToken, initi
             </button>
             <button type="button" className="btn btn-primary" disabled={!canAct || saved === undefined || run?.state === 'running'} onClick={() => void onRun()} title="Ctrl+Enter in the editor">
               <span aria-hidden="true">▶ </span>
-              {dirty ? 'Save and run' : 'Run'}
+              {language === 'yaml' ? 'Run playbook' : dirty ? 'Save and run' : 'Run'}
             </button>
             <button type="button" className="btn" disabled={run?.state !== 'running' || blocked !== undefined || busy === 'stop'} onClick={() => void onStop()}>
               <span aria-hidden="true">■ </span>Stop
@@ -564,7 +580,8 @@ export function AutomationWorkspace({ device, initialLoaded, initialToken, initi
               </span>
             )}
           </div>
-          <div className="auto-args">
+          <label className="desk-field">Run as<select className="select" aria-label="Run as" value={language} onChange={(e) => setLanguages((current) => ({ ...current, [selected]: e.target.value as 'python' | 'yaml' }))}><option value="python">Python script</option><option value="yaml">NetForge playbook (YAML)</option></select></label>
+          {language === 'yaml' ? <label className="desk-field">Inventory file<input className="input desk-mono" aria-label="Inventory file" value={inventory} onChange={(e) => setInventory(e.target.value)} placeholder="inventory.yaml" /><span className="desk-hint">The playbook and inventory are saved before running. Modules change devices through their RESTCONF APIs.</span></label> : <div className="auto-args">
             <label htmlFor={ids.args}>Arguments</label>
             <input
               id={ids.args}
@@ -579,14 +596,15 @@ export function AutomationWorkspace({ device, initialLoaded, initialToken, initi
             <span id={`${ids.args}-hint`} className="desk-hint">
               What the script finds in sys.argv after its own name; double quotes keep words together.
             </span>
-          </div>
+          </div>}
           <CodeEditor
+            language={language}
             value={text}
             onChange={edit}
-            label={`Script ${selected}`}
+            label={`${language === 'yaml' ? 'YAML' : 'Script'} ${selected}`}
             describedBy={ids.syntax}
             marks={marks}
-            readOnly={saved === undefined}
+            readOnly={saved === undefined || blocked !== undefined}
             {...(failedHere?.line !== undefined ? { failedLine: failedHere.line, failedText: failedHere.last } : {})}
             onSave={() => void onSave()}
             onRun={() => void onRun()}
@@ -740,6 +758,7 @@ export function RunView({ run, outputId, onShowLine, showLine }: { run: ScriptRu
         </>
       )}
 
+      {run.kind === 'playbook' && run.recap !== undefined && <section aria-label="Playbook recap"><h4 className="auto-subheading">Host results</h4><table className="desk-table"><thead><tr><th scope="col">Host</th><th scope="col">OK</th><th scope="col">Changed</th><th scope="col">Failed</th><th scope="col">Unreachable</th></tr></thead><tbody>{run.recap.map((entry) => <tr key={entry.host}><th scope="row">{entry.host}</th><td>{entry.ok}</td><td>{entry.changed}</td><td>{entry.failed}</td><td>{entry.unreachable}</td></tr>)}</tbody></table></section>}
       <h4 className="auto-subheading">Requests ({run.requests.length})</h4>
       {run.requests.length === 0 ? (
         <p className="desk-empty">{run.state === 'running' ? 'No request sent yet.' : 'This run sent no request.'}</p>

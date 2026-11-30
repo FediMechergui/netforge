@@ -1,3 +1,6 @@
+import { ACL_DYNAMIC_GRAMMAR, ACL_DYNAMIC_HANDLERS } from './acl-dynamic.js';
+import {PRIVATE_VLAN_GRAMMAR,PRIVATE_VLAN_HANDLERS} from './private-vlan.js';
+import { ND_INSPECTION_GRAMMAR, ND_INSPECTION_HANDLERS } from './nd-inspection.js';
 /**
  * cli/grammar/index.ts — the full built-in command table assembled from its fragments (spec §7.2, §7.3, §7.6;
  * ARCHITECTURE-P1 D2, §3.13, §8.1 W3, §8.2 W5).
@@ -17,6 +20,8 @@
  * `HANDLERS` is the union of every fragment's handler ids (frozen names shared with the runtime and handler
  * owners), `DEBUG_CATEGORY_DEFS` the debug category registry. Every string is original wording (spec §1.6).
  */
+import { IPV6_GUARD_GRAMMAR, IPV6_GUARD_HANDLERS } from './ipv6-guard.js';
+import { FRAGMENT_GRAMMAR, FRAGMENT_HANDLERS } from './ip-fragments.js';
 import type { CommandSpec } from '../../contracts/cli.js';
 import { CORE_DEBUG_CATEGORIES, CORE_EXEC_GRAMMAR, CORE_EXEC_HANDLERS, debugSpecs, type GrammarDebugCategory } from './core-exec.js';
 import { SHOW_GRAMMAR, SHOW_HANDLERS } from './show.js';
@@ -345,7 +350,16 @@ export const HANDLERS = Object.freeze({
   ...P3_APPROVED_HANDLER_IDS,
   // P3c (ARCHITECTURE-P3C §7 W0)
   ...P3C_HANDLER_IDS,
+  ...FRAGMENT_HANDLERS,
+  ...IPV6_GUARD_HANDLERS,
+  ...ND_INSPECTION_HANDLERS,
+  ...PRIVATE_VLAN_HANDLERS,
+  ...ACL_DYNAMIC_HANDLERS,
 });
+
+/** P4 commands are appended without changing earlier fragments or stage defaults. */
+export const P4_GRAMMAR_FRAGMENTS=Object.freeze({'ip-fragments':FRAGMENT_GRAMMAR,'ipv6-guard':IPV6_GUARD_GRAMMAR,'nd-inspection':ND_INSPECTION_GRAMMAR,'private-vlan':PRIVATE_VLAN_GRAMMAR,'acl-dynamic':ACL_DYNAMIC_GRAMMAR});
+export const P4_GRAMMAR:readonly CommandSpec[]=Object.freeze(Object.values(P4_GRAMMAR_FRAGMENTS).flat());
 
 /** Union of every handler id in `HANDLERS`. */
 export type HandlerId = (typeof HANDLERS)[keyof typeof HANDLERS];
@@ -379,6 +393,7 @@ export const GRAMMAR_FRAGMENTS: Readonly<Record<string, readonly CommandSpec[]>>
   ...P3_APPROVED_GRAMMAR_FRAGMENTS,
   // P3c (ARCHITECTURE-P3C §7 W0): one empty fragment per W3a builder area
   ...P3C_GRAMMAR_FRAGMENTS,
+  ...P4_GRAMMAR_FRAGMENTS,
 });
 
 /** The full built-in command table: every fragment concatenated in `GRAMMAR_FRAGMENTS` order (P1, then P2, then P3). */

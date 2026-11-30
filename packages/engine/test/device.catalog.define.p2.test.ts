@@ -81,7 +81,7 @@ describe('the P2 derivations are made at stage P2 only', () => {
     // (profileConfig: the NF-AP-1832), and no other model gets one.
     // ARCHITECTURE-P3 §9.2 W4 item 34: the P3 flip made the stage 'P3'; this case pins the P2 layer on purpose, so it is
     // computed at stage P2 (the P3 members are pinned in device.catalog.p3.test.ts and device.catalog.define.p3.test.ts).
-    expect(CATALOG_STAGE).toBe('P3');
+    expect(CATALOG_STAGE).toBe('P3c');
     const stage = 'P2';
     for (const input of ALL_MODEL_INPUTS) {
       const model = defineModel(input, stage);

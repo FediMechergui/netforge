@@ -42,6 +42,7 @@ import {
 } from '../src/sim/scenarios/ccna3/index.js';
 import { SCENARIOS } from '../src/sim/scenarios.js';
 import { createSimulation } from '../src/sim/simulation.js';
+import { applyP3cLabActions } from './p3c-lab-actions.js';
 
 /** Long enough for every model of a lab to boot (the router takes 45 s); `runToIdle` then waits out the elections. */
 const BOOT_NS = 90 * SEC;
@@ -53,7 +54,7 @@ const LEARNER_LINE_NS = 5 * SEC;
 const LAB_CASE_TIMEOUT_MS = 300_000;
 
 /** The labs of the approved plan (§8.4, §8.5: 16 MUST labs and the approved items' labs, 38 and 40 included). */
-const APPROVED_LAB_COUNT = 21;
+const APPROVED_LAB_COUNT = 26;
 
 /** One action a lab asks the learner to take before Check: lines typed on a host's console. */
 type LearnerAction = { readonly from: string; readonly lines: readonly string[] };
@@ -101,6 +102,7 @@ function solve(sim: Simulation, lab: ScenarioInfo): void {
     }
     sim.cli.close(s);
   }
+  applyP3cLabActions(sim, lab.name);
   sim.runToIdle();
 }
 

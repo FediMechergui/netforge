@@ -1,0 +1,119 @@
+# P5: enterprise routing, services and CCNP courses
+
+Implementation brief, 2026-11-24; implementation evidence updated 2026-11-26. **In progress; no P5 gate has passed.**
+
+The authorized scope is `netforge-spec.md` section 2.4 and the P5 deferrals in the P3/P3C briefs. It includes the original roadmap's broader enterprise topics even when they exceed a particular exam blueprint. P3c, P3b and P4 remain dependencies for their protocol, classroom and security capabilities.
+
+Deliver two original courses: **Enterprise core** (`encor`) and **Advanced routing and troubleshooting** (`enarsi`). Cisco identifies ENCOR 350-401 as the enterprise core and ENARSI 300-410 as an advanced routing/services concentration. External objective references must be versioned separately from stable NetForge lesson IDs. [ENCOR](https://www.cisco.com/site/us/en/learn/training-certifications/exams/encor.html), [ENARSI](https://www.cisco.com/site/us/en/learn/training-certifications/exams/enarsi.html).
+
+## Implementation decisions
+
+1. Extend the existing route arbiter and protocol daemons. Preserve ownership, deterministic ordering, route withdrawal and provenance. Redistribution consumes selected routes with source metadata; it never re-parses show output or directly edits another daemon's table.
+2. Add a routing context key for VRFs to lookups, neighbors, adjacencies, sockets and route candidates. The default context preserves existing keys/serialization. Cross-context access requires an explicit leak rule. Equal prefixes in different VRFs must never collide.
+3. Use one pure policy evaluator for prefix lists, AS-path filters, communities and route maps. Decisions contain ordered rule trails, matched fields, attribute changes and final action. The CLI, protocol runtime, tester, visualizer and grading adapter share this evaluator. Inbound and outbound policy changes schedule recomputation and withdrawal.
+4. BGP has explicit Idle/Connect/Active/OpenSent/OpenConfirm/Established state, bounded transport/retry timers, negotiated address families, Adj-RIB-In/Loc-RIB/Adj-RIB-Out and message codecs. Best-path comparison is pure and returns each decisive comparison; recursive next-hop reachability is checked before offering a route. Versioned examples document supported attributes and simplifications.
+5. Advanced OSPF stays on the shared SPF architecture. Area types, type-7 translation, summaries, virtual links, NBMA and authentication extend family adapters; OSPFv3 gains the approved authentication/address-family work and LSDB browser. Do not fork a second SPF implementation.
+6. Advanced EIGRP extends the existing reliable transport and DUAL. Add external routes, seed metrics/tags, stub boundaries, summaries, feasible unequal-cost paths, named mode, wide metrics, authentication and IPv6 address families. Metric arithmetic stays deterministic and bounded; poisoned/unreachable values cannot overflow into preferred routes.
+7. Multicast has membership state per group/source, outgoing-interface lists, RPF checks and shared/source trees. Prevent duplicate forwarding across trees and cancel prune/graft/join timers on teardown. RP selection and failure are observable rather than hidden shortcuts.
+8. High availability, IP SLA, tracking, DMVPN and automation all use simulated time and journaled actions. EEM/controller jobs have explicit event, concurrency, step and rate limits. An automation loop cannot make the scheduler non-terminating.
+9. Conceptual features remain interactive models: confederations, StackWise/VSS, NSF/GR, LISP, VXLAN/EVPN and SD-Access. They include scenario controls, animation, state explanation and assessed reasoning. They do not pretend to provide a hardware chassis or a complete production control plane.
+10. Stage new registrations and capabilities. Preserve existing P1/P2/P3 replay and help floors. Validate schema migrations, import bounds and catalog activation independently. No implicit default or public API is added solely to simplify a new test.
+
+## Feature delivery units
+
+| Unit | Required implementation | Acceptance evidence |
+|---|---|---|
+| ENT-01 Policy and RIB | Prefix lists, ordered route maps, AS-path/community filters, tags, source-aware redistribution, seed metrics, distance, loop prevention and suboptimal-path examples | Equal prefixes and identities remain isolated; policy trail parity; denied/withdrawn routes disappear; tagged redistribution does not loop |
+| ENT-02 Advanced OSPF | Stub/totally stubby/NSSA areas, type 7/translation, area ranges/summary-address, type-3 filters/distribute lists, virtual links, NBMA, SHA key chains, v3 auth/address families and v3 LSDB UI | Area boundary and translation cases, incompatible peers, key rollover, unreachable virtual link, dual-family SPF and summary withdrawal |
+| ENT-03 Advanced EIGRP | Stub, summary routes, variance, external metrics/tags, named mode, wide metrics, filters/offsets, authentication and IPv6 | Feasibility and unequal sharing, query boundaries, SIA/recovery, overflow, bad keys, IPv6 neighbors and route lifecycle |
+| ENT-04 BGP | eBGP/iBGP, IPv4/IPv6, peer groups, weight/local-pref/AS path/origin/MED/communities, best path, next-hop processing, route reflection, confederation concept | FSM and message tests, path-comparison matrix, policy refresh, reflection loop prevention, withdrawals and end-to-end reachability |
+| ENT-05 Path control | PBR, IP SLA, tracked routes, VRF-lite and controlled leaks | Probe outcomes change selected paths; unreachable next-hop fallback; no cross-VRF traffic without a leak; restoration after recovery |
+| ENT-06 Multicast | IGMPv2/v3, PIM dense/sparse, static RP, BSR, Auto-RP, shared/source trees and RPF visualization | Join/leave/expiry, source filters, RPF rejection, tree switch, RP loss and no duplicate delivery |
+| ENT-07 Availability | HSRP/VRRP/GLBP full configuration, tracking/preemption, failover animation; StackWise/VSS and NSF/GR concepts | Single active ownership where required, GLBP sharing, failover/recovery timings, split-brain conditions and conceptual assessments |
+| ENT-08 VPN/provider | DMVPN phases 1-3, NHRP, multipoint GRE and IPsec; MPLS label overlay/provider model; PPP multilink | Registration/shortcut/redirect, wrong key and MTU failures, path provenance, label push/swap/pop, bundle ordering/loss/teardown |
+| ENT-09 Campus | L2/L3 boundary designs, MST scenarios, CAPWAP/FlexConnect, SD-Access/LISP/VXLAN/EVPN conceptual animation | Boundary/loop mistakes, local/central switching and controller outage, encapsulation path and tenant isolation assessments |
+| ENT-10 Services | Hierarchical QoS, AutoQoS, WRED, hold-queue, broader traffic recognition, NAT64/DNS64 and NTP authentication | Rate/queue bounds, priority starvation protection, translated return path, DNS negative cases, authenticated time/replay rejection |
+| ENT-11 Automation | NETCONF and XML RESTCONF, EEM applets, on-box Python/Guest Shell concept, controller mock API, configuration archive/replace and USB flash | RPC framing/errors/auth, shared data-model parity, event-loop bounds, idempotent jobs, atomic restore/rollback and persistent files |
+| ENT-12 Troubleshooting | Conditional debug, packet path trace, before/after show diff, fault injection, health/scale scenarios | Specific fault evidence, trace filters preserve causality, restored positive/negative reachability, bounded grading and replay |
+
+The P4 VPN and telemetry implementations are reused, not duplicated. If ENT-08 needs extra IPsec behavior, extend the same tunnel/SA ownership model. The provider label explorer and conceptual overlay models must state their supported depth in the catalog.
+
+## Required lessons and exercises
+
+Each row is a required original lesson and exercise, with full explanations, worked examples, diagnosis, guided practice and assessment. The table defines implementation coverage; it is not a claim that the content already exists. Split lessons that would exceed 45 minutes without dropping their outcomes. Exercises use stable IDs, explicit prerequisites and structured grading rather than expected CLI text. Conceptual exercises assess the learner's saved choices and explanations.
+
+| Course / lesson key | Outcome | Exercise ID and evidence |
+|---|---|---|
+| Core / architecture | Choose campus and WAN failure domains | `encor-campus-design`: meet reachability, redundancy and isolation constraints |
+| Core / virtualization | Separate routing and host contexts | `encor-vrf`: overlapping addresses with permitted and forbidden paths |
+| Core / switching | Diagnose trunks, bundles and spanning-tree instances | `encor-campus-switching`: recover paths without introducing loops |
+| Core / first-hop | Compare and configure gateway redundancy | `encor-first-hop`: HSRP/VRRP/GLBP failover and restoration |
+| Core / availability | Explain chassis and graceful-restart behavior | `encor-availability-model`: select failure/recovery behavior and justify limits |
+| Core / ospf-areas | Configure area types and summaries | `encor-ospf-areas`: correct route visibility and summary withdrawal |
+| Core / ospfv3 | Operate authenticated dual-family routing | `encor-ospfv3`: adjacency, LSDB and forwarding checks |
+| Core / eigrp | Configure named, authenticated EIGRP | `encor-eigrp`: dual-family neighbors and metric decisions |
+| Core / bgp-peering | Establish and inspect external/internal BGP | `encor-bgp-peering`: reachable advertised prefixes and failed-peer diagnosis |
+| Core / bgp-policy | Explain and control best-path selection | `encor-bgp-policy`: attribute changes with an ordered comparison trail |
+| Core / policy-routing | Select paths by policy and tracked health | `encor-pbr`: probe-driven failover with normal-routing fallback |
+| Core / multicast | Build group membership and distribution trees | `encor-multicast`: receivers, RP and RPF checks |
+| Core / tunnels | Explain DMVPN phases and secure paths | `encor-dmvpn`: hub/spoke registration and traffic path observations |
+| Core / provider | Trace labels through a provider | `encor-provider-labels`: correct push/swap/pop and service separation |
+| Core / overlays | Trace tenant traffic through VXLAN/EVPN and LISP models | `encor-overlay-model`: mapping, encapsulation and isolation decisions |
+| Core / fabric | Explain SD-Access roles and policy | `encor-fabric-model`: select control/data/policy paths and diagnose a failure |
+| Core / wireless | Diagnose central/local wireless forwarding | `encor-wireless`: CAPWAP/FlexConnect with controller loss |
+| Core / qos | Apply hierarchical scheduling and congestion avoidance | `encor-qos`: voice deadlines, bulk throughput and bounded queues |
+| Core / translation | Operate IPv6 clients against IPv4 services | `encor-nat64`: DNS64 synthesis, NAT64 flow and return traffic |
+| Core / assurance | Collect evidence with flow, logs and authenticated time | `encor-assurance`: correlate an incident without unsafe clock trust |
+| Core / access-security | Combine AAA, control-plane and segmentation controls | `encor-security`: valid management access and denied unauthorized traffic |
+| Core / data-models | Read and change state through NETCONF/RESTCONF | `encor-model-driven`: XML/JSON parity, valid edit and failed edit |
+| Core / event-automation | React to events with bounded automation | `encor-eem`: idempotent recovery with recursion/rate limits |
+| Core / controller | Use a controller's northbound inventory and intent API | `encor-controller`: deploy, observe partial failure and reconcile |
+| Core / change-safety | Archive, compare and restore configurations | `encor-config-archive`: atomic replace and rollback with durable storage |
+| Core / capstone | Build and validate a resilient enterprise | `encor-capstone`: combined design, operation and evidence rubric |
+| Routing / rib | Diagnose selected, hidden and recursively resolved routes | `enarsi-rib`: correct route owner, distance, next hop and withdrawal |
+| Routing / redistribution | Redistribute between protocols with seed metrics | `enarsi-redistribution`: all required routes and no feedback loop |
+| Routing / tags | Use route tags and policy to prevent reinjection | `enarsi-loop-prevention`: detect and remove a multi-router feedback path |
+| Routing / suboptimal | Explain and repair a valid but undesirable path | `enarsi-suboptimal`: policy repair with no lost alternate route |
+| Routing / ospf-types | Diagnose stub/NSSA and external routing | `enarsi-ospf-nssa`: type-7 translation, default and border behavior |
+| Routing / ospf-summaries | Diagnose filtering and summarization | `enarsi-ospf-summary`: correct coverage, discard and withdrawn component |
+| Routing / ospf-transit | Operate virtual links and NBMA adjacencies | `enarsi-ospf-transit`: neighbor discovery, transit failure and recovery |
+| Routing / ospf-auth | Troubleshoot authentication and key rollover | `enarsi-ospf-auth`: wrong-key refusal and safe rollover |
+| Routing / eigrp-feasibility | Diagnose successors, feasibility and queries | `enarsi-eigrp-dual`: safe alternate paths and bounded query recovery |
+| Routing / eigrp-policy | Combine stubs, summaries, offsets and variance | `enarsi-eigrp-policy`: limited query scope and feasible unequal paths |
+| Routing / eigrp-v6 | Troubleshoot wide metrics and IPv6 routing | `enarsi-eigrp-v6`: arithmetic, identity, auth and reachability |
+| Routing / bgp-state | Diagnose BGP sessions and next-hop reachability | `enarsi-bgp-state`: correct peer states and recursive paths |
+| Routing / bgp-attributes | Troubleshoot policy and received advertisements | `enarsi-bgp-attributes`: exact permitted routes and intended best paths |
+| Routing / bgp-reflection | Scale iBGP and prevent reflection loops | `enarsi-bgp-reflection`: originator/cluster processing and withdrawal |
+| Routing / bgp-v6 | Diagnose address-family mismatches and IPv6 policy | `enarsi-bgp-v6`: negotiated family and end-to-end data plane |
+| Routing / path-control | Troubleshoot PBR, IP SLA and tracking | `enarsi-track`: probe failure, delay, fallback and recovery |
+| Routing / vpn | Diagnose DMVPN/IPsec and MTU problems | `enarsi-dmvpn`: all three phase paths, failed SA and packet sizing |
+| Routing / vrf | Troubleshoot isolation and controlled route leaks | `enarsi-vrf`: separate overlapping prefixes and specific shared services |
+| Routing / multicast | Diagnose membership, RP and reverse paths | `enarsi-multicast`: repair missing/duplicate delivery without bypassing RPF |
+| Routing / services | Diagnose AAA, time, telemetry and forwarding queues | `enarsi-services`: service restoration with maintained controls |
+| Routing / tools | Use conditional debug, trace and configuration diffs | `enarsi-evidence`: identify root cause with a reproducible diagnostic path |
+| Routing / automation | Troubleshoot model-driven and event-driven changes | `enarsi-automation`: failed transaction, reconciliation and rollback |
+| Routing / multilink | Diagnose a bundled serial path | `enarsi-multilink`: ordering, lost member, MTU and restored service |
+| Routing / capstone | Repair a faulted enterprise under assessment constraints | `enarsi-capstone`: seeded faults, positive/negative traffic and evidence rubric |
+
+Every protocol lab must reject at least one plausible wrong answer that preserves superficial connectivity. Examples include excessive route leaks, blanket permit policies, suppressed authentication, wrong metrics hidden by a static route and permanent failover that never restores the intended primary path. Troubleshooting grades state and behavior, while diagnostic-path telemetry is explanatory unless a task explicitly requires evidence.
+
+## Delivery gates
+
+- P5-A: policy/RIB/VRF contracts, pure evaluators, validated schemas and migration; preserve old route digests.
+- P5-B: advanced IGP and BGP runtime, packet codecs, CLI, policy testers and provenance; staged positive/negative acceptance.
+- P5-C: multicast, availability, VPN/provider, services and automation; bounded failure/recovery tests.
+- P5-D: all operational and conceptual interfaces, visualizer export, conditional diagnostics and accessibility.
+- P5-E: both courses fully authored; external blueprint mapping verified against official topics at the pinned version; every lab solved/unsolved/wrong-answer/replay proof; all P3/P4 deferred objective references reconciled.
+- P5-F: six checks, slow/gate, 50-router protocol scale scenarios, resource bounds, platform submissions/gradebook, built-browser walkthrough and release audit.
+
+## Current implementation evidence
+
+The in-progress **Enterprise core** course has four registered lessons and labs. `encor-first-hop` reuses the existing HSRP simulator with original theory and four objective records mapped to group membership, preferred active router, virtual gateway selection and failover reachability. `encor-campus-etherchannel` and `encor-campus-stp` adapt the existing LACP and per-VLAN root-placement simulators into original lessons with eight task-mapped objective records. `encor-hsrp-interface-tracking` adds global line-protocol objects, per-group priority decrements, a live `show track` view, and an assessed uplink-failure/service-continuity lab with restoration and wrong-decrement checks; its objective is task mapped. These slices assess HSRP tracking and preemption, member consistency, a logical trunk, member failure, per-VLAN root selection, blocked paths and backup roots. The existing labs do not cover every planned campus switching design outcome. Gateway redundancy fidelity remains HSRP only: VRRP, GLBP and load sharing remain undelivered.
+
+The in-progress **Advanced routing and services** course has three ENARSI EIGRP lessons: `enarsi-eigrp-variance`, `enarsi-eigrp-stub` and `enarsi-eigrp-summary`. The variance lab measures 3328 and 28672, requires the minimum multiplier 9, rejects 8 as insufficient, checks two installed paths and service reachability, and verifies that variance 128 cannot admit a path whose reported distance fails feasibility. The stub lab checks default connected/summary flags, peer status, connected-only route advertisement, query-boundary behavior and route withdrawal. The summary lab configures matching interface summaries on both core uplinks, checks aggregate advertisement and component suppression, verifies the local discard route and more-specific connected routes, tests both hosts, and rejects a too-narrow summary. All three lessons have stable task-mapped objectives. DUAL excludes stub peers from active query scopes and adapts if a live peer changes that capability. Manual IPv4 summaries use the minimum finite component metric, suppress covered advertisements on the configured interface, and install a local discard route while a more-specific component exists; the local discard distance defaults to 5. Static and redistributed stub origins, external metrics/tags, named mode, wide metrics, route policy, authentication, IPv6 and leak maps remain pending. These are partial ENT-03 slices, not completion of the unit.
+
+Focused evidence (2026-11-27): the EIGRP stub/variance/summary/DUAL/CLI/codec/config/help suite passes **93 tests across eight files**, including solved/unsolved/wrong-mask grading, summary add/remove, connected-component withdrawal, and the existing stub and variance regressions. A dynamic reapplication case exposed that queries could restore more-specific routes the summary had suppressed; update, query, reply and SIA paths now apply the same per-neighbor summary boundary, including the locally originated aggregate. Engine and web TypeScript checks pass. This EIGRP work remains local and does not pass P5-B or any P5 release gate.
+
+No P5 release gate is claimed. The remaining ENCOR inventory, most ENARSI lessons, and all other P5 feature units remain pending.
+
+No P5 gate is currently passed. Course availability and completion language change only with the recorded exit evidence. The complete roadmap is fulfilled only after the platform, P4 and P5 gates as well as P3c are complete.

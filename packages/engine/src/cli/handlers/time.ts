@@ -22,6 +22,7 @@
  * Calendar arithmetic is integer only (days from the civil date, no `Date`, contracts/time.ts); `show clock` renders
  * through the contract's pure `formatClock` (ruling R8). Every string is original wording (spec §1.6).
  */
+import { daysFromCivil, civilFromDays, daysInMonth } from '../../core/calendar.js';
 import type { CommandCtx, CommandHandler } from '../../contracts/cli.js';
 import { formatClock, type DeviceClockView } from '../../contracts/clock.js';
 import type { ClockRow, NtpPeerRow, NtpStateView } from '../../contracts/tables.js';
@@ -43,35 +44,8 @@ export const NTP_ASSOCIATIONS_LEGEND = 'Marks: * the server this clock follows, 
 const NTP_PROCESS = 'ntp';
 const DAY_MS = 86_400_000;
 
-/** Days from 1970-01-01 to a civil date (proleptic Gregorian; month 1-12). Integer arithmetic. */
-export function daysFromCivil(year: number, month: number, day: number): number {
-  const y = month <= 2 ? year - 1 : year;
-  const era = Math.floor(y / 400);
-  const yoe = y - era * 400;
-  const mp = (month + 9) % 12;
-  const doy = Math.floor((153 * mp + 2) / 5) + day - 1;
-  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
-  return era * 146_097 + doe - 719_468;
-}
+export { daysFromCivil, civilFromDays } from '../../core/calendar.js';
 
-/** The civil date of a day count from 1970-01-01. */
-export function civilFromDays(days: number): { year: number; month: number; day: number } {
-  const z = days + 719_468;
-  const era = Math.floor(z / 146_097);
-  const doe = z - era * 146_097;
-  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365);
-  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
-  const mp = Math.floor((5 * doy + 2) / 153);
-  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
-  const month = mp < 10 ? mp + 3 : mp - 9;
-  return { year: era * 400 + yoe + (month <= 2 ? 1 : 0), month, day };
-}
-
-/** Days in a month (1-12) of a year. */
-function daysInMonth(year: number, month: number): number {
-  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] as number;
-}
 
 
 /**

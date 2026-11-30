@@ -4,22 +4,22 @@
  * Fields per the canonical table: version, ihl, dscp, ecn, totalLength, id, flags,
  * fragOffset, ttl, protocol, checksum, checksumValid (decode-only), src, dst.
  *
- *  • `encode` always emits a 20-byte header (ihl 5, no options) and recomputes
+ *  • `encode` emits a 20-byte header unless opaque, padded options are supplied and recomputes
  *    ihl/totalLength/checksum; values passed for derived fields are ignored.
  *    `protocol`, `src` and `dst` are REQUIRED (the registry fills `protocol` from
  *    the inner layer name when the builder omits it).
- *  • `decode` honours `ihl` (options are skipped, not decoded) and sets
+ *  • `decode` honours `ihl` (option bytes are preserved without interpreting their routing semantics) and sets
  *    `length = min(totalLength, bound)`: a header quoted inside an ICMP error
  *    declares its original totalLength, which exceeds what was actually quoted —
  *    we clamp instead of flagging an error. `error` is set only when the header
  *    itself is truncated or malformed.
- *  • `next`: protocol 1 → icmpv4, everything else → payload, at `offset + ihl*4`
+ *  • `next`: the protocol dispatch table on the first fragment, opaque payload on later fragments, at `offset + ihl*4`
  *    with length `length - ihl*4`.
  */
 import type { Codec, DecodedLayer, FieldValue, MutationReason, ProtoName } from '../../contracts/pdu.js';
 import { IPV4_DEFAULT_TTL_HOST } from '../../contracts/pdu.js';
 import { bytesToIpv4, ipv4ToBytes } from '../../contracts/addr.js';
-import { internetChecksum, numField, readU16, strField, writeU16 } from '../checksum.js';
+import { bytesField, internetChecksum, numField, readU16, strField, writeU16 } from '../checksum.js';
 import { keyForProto, nextProto } from './dispatch.js';
 
 const MIN_HEADER = 20;
@@ -99,13 +99,14 @@ function decode(bytes: Uint8Array, offset: number, length: number): DecodedLayer
   }
 
   fields.checksumValid = internetChecksum(bytes, offset, hdrLen) === 0;
+  if(hdrLen>MIN_HEADER){fields.options=bytes.slice(offset+MIN_HEADER,offset+hdrLen);fieldRanges.options=[offset+MIN_HEADER,hdrLen-MIN_HEADER];}
   const layerLen = Math.min(totalLength, avail); // clamp: quoted headers declare more than was quoted
   return {
     fields,
     fieldRanges,
     headerLength: hdrLen,
     length: layerLen,
-    next: { proto: protoForIpProtocol(fields.protocol), offset: offset + hdrLen, length: layerLen - hdrLen },
+    next: { proto: fields.fragOffset===0?protoForIpProtocol(fields.protocol):'payload', offset: offset + hdrLen, length: layerLen - hdrLen },
   };
 }
 
@@ -121,13 +122,16 @@ function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8A
   const src = ipv4ToBytes(strField(p, fields, 'src', null));
   const dst = ipv4ToBytes(strField(p, fields, 'dst', null));
 
-  const totalLength = MIN_HEADER + payload.length;
+  const options=bytesField(p,fields,'options');
+  if(options.length>40||options.length%4)throw new Error('IPv4 options must be padded to a 4-byte boundary and fit within 40 bytes.');
+  const headerLength=MIN_HEADER+options.length;
+  const totalLength = headerLength + payload.length;
   if (totalLength > 0xffff) throw new Error(`ipv4 datagram too large: ${totalLength} bytes`);
   if (ttl < 0 || ttl > 255) throw new Error(`ipv4.ttl out of range: ${ttl}`);
   if (protocol < 0 || protocol > 255) throw new Error(`ipv4.protocol out of range: ${protocol}`);
 
   const out = new Uint8Array(totalLength);
-  out[0] = 0x45; // version 4, ihl 5
+  out[0] = 0x40 | (headerLength/4);
   out[1] = ((dscp & 0x3f) << 2) | (ecn & 0x03);
   writeU16(out, 2, totalLength);
   writeU16(out, 4, id & 0xffff);
@@ -137,8 +141,9 @@ function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8A
   // checksum (bytes 10-11) stays 0 while summing
   out.set(src, 12);
   out.set(dst, 16);
-  writeU16(out, 10, internetChecksum(out, 0, MIN_HEADER));
-  out.set(payload, MIN_HEADER);
+  out.set(options,MIN_HEADER);
+  writeU16(out, 10, internetChecksum(out, 0, headerLength));
+  out.set(payload, headerLength);
   return out;
 }
 

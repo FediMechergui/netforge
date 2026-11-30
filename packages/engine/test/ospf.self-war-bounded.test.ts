@@ -32,6 +32,10 @@ function sharedIdWorld(): Simulation {
     const id = sim.devices().find((d) => d.spec.name === name)!.id;
     expect(sim.configure(id, lab.solution?.[name] ?? []).ok).toBe(true);
   }
+  // W5 adds an independent MTU fault to lab 07. Remove it so the deliberately
+  // duplicated non-neighbour ID still reaches database exchange and starts the LSA war.
+  expect(sim.configure(sim.devices().find((d) => d.spec.name === 'R3')!.id,
+    ['interface GigabitEthernet0/0', 'no ip mtu', 'exit']).ok).toBe(true);
   return sim;
 }
 

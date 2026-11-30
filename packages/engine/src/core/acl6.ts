@@ -39,6 +39,7 @@ import {
 } from './acl.js';
 import { normalizeIpv6, parseCidr6, parseIpv6 } from './addr6.js';
 import { ipv6Words, prefixMatches6 } from './lpm6.js';
+import { aclTimeActive, validAclDynamicName, type AclEvaluationContext } from './time-range.js';
 
 /** @since P3c [S11] An IPv6 address set: a network and its prefix length (`any` = ::/0, `host` = /128). */
 export interface Acl6Address {
@@ -60,6 +61,7 @@ export interface Acl6Entry {
   /** ICMPv6 only: the type, and the code when given. */
   readonly icmp?: { readonly type: number; readonly code?: number };
   readonly log?: true;
+  readonly timeRange?: string;
 }
 
 /** @since P3c [S11] An entry as `readAcls6` returns it: its sequence number and canonical text. */
@@ -248,6 +250,8 @@ export function parseAcl6Entry(tokens: readonly string[]): Acl6Entry | undefined
     icmp = r.value;
     i = r.next;
   }
+  let timeRange: string | undefined;
+  if (body[i] === 'time-range' && validAclDynamicName(body[i + 1] ?? '')) { timeRange = body[i + 1]; i += 2; }
   if (i !== body.length) return undefined;
   const entry: Mutable<Acl6Entry> = { kind: 'ipv6', action, protocol, source: src.value, destination: dst.value };
   if (srcPort.value !== undefined) entry.sourcePort = srcPort.value;
@@ -255,6 +259,7 @@ export function parseAcl6Entry(tokens: readonly string[]): Acl6Entry | undefined
   if (established) entry.established = true;
   if (icmp !== undefined) entry.icmp = icmp;
   if (hasLog) entry.log = true;
+  if (timeRange !== undefined) entry.timeRange = timeRange;
   return entry;
 }
 
@@ -267,6 +272,7 @@ export function acl6EntryText(e: Acl6Entry): string {
   if (e.destinationPort !== undefined) parts.push(aclPortMatchText(portProto, e.destinationPort));
   if (e.established === true) parts.push('established');
   if (e.icmp !== undefined) parts.push(icmp6Text(e.icmp));
+  if (e.timeRange !== undefined) parts.push('time-range', e.timeRange);
   if (e.log === true) parts.push('log');
   return parts.join(' ');
 }
@@ -458,7 +464,8 @@ function hasL4Conditions6(e: Acl6Entry): boolean {
  * @since P3c [S11] The first part of `e` the packet fails (protocol, source, source port, destination, destination
  * port, established, ICMP, then the [S17a] fragment rule), or undefined when the entry matches.
  */
-export function acl6EntryMiss(e: Acl6Entry, t: PacketTuple6): AclMatchField | undefined {
+export function acl6EntryMiss(e: Acl6Entry, t: PacketTuple6, context?: AclEvaluationContext): AclMatchField | undefined {
+  if (e.timeRange !== undefined && !aclTimeActive(e.timeRange, context)) return 'time-range';
   const nonInitial = t.fragment === 'non-initial';
   if (e.protocol !== 'ipv6' && e.protocol !== t.proto) return 'protocol';
   if (!addressMatches6(t.src, e.source)) return 'source';
@@ -481,11 +488,11 @@ export function acl6EntryMiss(e: Acl6Entry, t: PacketTuple6): AclMatchField | un
  * (`nd-na`, `nd-ns`, `deny`); the first match decides. The trail lists every entry examined. (An undefined list bound
  * to an interface permits everything: that rule belongs to the callers, as in IPv4.)
  */
-export function evaluateAcl6(list: Pick<Acl6List, 'entries'>, tuple: PacketTuple6): Acl6Decision {
+export function evaluateAcl6(list: Pick<Acl6List, 'entries'>, tuple: PacketTuple6, context?: AclEvaluationContext): Acl6Decision {
   const trail: Acl6TrailStep[] = [];
   for (let i = 0; i < list.entries.length; i++) {
     const { seq, entry, text } = list.entries[i]!;
-    const failed = acl6EntryMiss(entry, tuple);
+    const failed = acl6EntryMiss(entry, tuple, context);
     if (failed === undefined) {
       trail.push({ seq, text, result: 'match' });
       return { action: entry.action, seq, index: i, trail };
@@ -528,6 +535,7 @@ function addressCovers6(outer: Acl6Address, inner: Acl6Address): boolean {
 }
 
 function entryCovers6(outer: Acl6Entry, inner: Acl6Entry): boolean {
+  if (outer.timeRange !== undefined && inner.timeRange !== outer.timeRange) return false;
   if (outer.protocol !== 'ipv6' && outer.protocol !== inner.protocol) return false;
   if (!addressCovers6(outer.source, inner.source) || !addressCovers6(outer.destination, inner.destination)) return false;
   if (outer.action === 'deny' && hasL4Conditions6(outer) && !hasL4Conditions6(inner)) return false;

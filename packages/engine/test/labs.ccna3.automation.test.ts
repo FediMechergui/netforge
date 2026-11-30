@@ -288,10 +288,11 @@ const VLAN_PATH = '/restconf/data/nf-native:native/vlan/vlan-list=30';
 const INTERFACES_PATH = '/restconf/data/ietf-interfaces:interfaces';
 
 describe('the automation lab file', () => {
-  it('holds the two automation labs of the course, lab 38 then lab 40, and joins the catalogue in course order', () => {
-    expect(CCNA3_AUTOMATION_LABS.map((l) => l.name)).toEqual(['ccna3-restconf-change', 'ccna3-script-inventory']);
+  it('holds the three automation labs of lessons 38–40 and joins the catalogue in course order', () => {
+    expect(CCNA3_AUTOMATION_LABS.map((l) => l.name)).toEqual(['ccna3-restconf-change', 'ccna3-playbook-vlans', 'ccna3-script-inventory']);
     expect(CCNA3_AUTOMATION_LABS[0]).toBe(LAB);
-    expect(CCNA3_AUTOMATION_LABS[1]).toBe(SLAB);
+    expect(CCNA3_AUTOMATION_LABS[1]).toBe(ccna3.ccna3PlaybookVlans);
+    expect(CCNA3_AUTOMATION_LABS[2]).toBe(SLAB);
     expect(ccna3.CCNA3_AUTOMATION_LABS).toBe(CCNA3_AUTOMATION_LABS);
     expect(ccna3.RESTCONF_LAB_REQUESTS).toBe(RESTCONF_LAB_REQUESTS);
     expect(ccna3.SCRIPT_LAB_RUNS).toBe(SCRIPT_LAB_RUNS);
@@ -305,7 +306,8 @@ describe('the automation lab file', () => {
       expect(SCENARIOS.filter((s) => s.name === lab.name).map((s) => s.category)).toEqual(['ccna3-lab']);
     }
     expect(landed.indexOf(LAB.name)).toBeGreaterThan(landed.indexOf('ccna3-troubleshoot-enterprise'));
-    expect(landed.indexOf(SLAB.name)).toBe(landed.indexOf(LAB.name) + 1);
+    expect(landed.indexOf('ccna3-playbook-vlans')).toBe(landed.indexOf(LAB.name) + 1);
+    expect(landed.indexOf(SLAB.name)).toBe(landed.indexOf('ccna3-playbook-vlans') + 1);
     expect(landed.at(-1)).toBe(SLAB.name);
   });
 
@@ -317,7 +319,7 @@ describe('the automation lab file', () => {
     expect(text.match(/export const \w+: readonly ScenarioInfo\[\]/g)).toEqual(['export const CCNA3_AUTOMATION_LABS: readonly ScenarioInfo[]']);
     // every exported name is prefixed, since ccna3/index.ts re-exports the file with `export *`
     const exported = [...text.matchAll(/^export (?:const|function) (\w+)/gm)].map((m) => m[1]!);
-    for (const name of exported) expect(name, name).toMatch(/^(RESTCONF_LAB_|restconfLab|ccna3Restconf|SCRIPT_LAB_|ccna3Script|CCNA3_AUTOMATION_)/);
+    for (const name of exported) expect(name, name).toMatch(/^(RESTCONF_LAB_|restconfLab|ccna3Restconf|SCRIPT_LAB_|ccna3Script|PLAYBOOK_LAB_|ccna3Playbook|CCNA3_AUTOMATION_)/);
     // lab 40's names are exactly these
     expect(exported.filter((n) => /^(SCRIPT_LAB_|ccna3Script)/.test(n)).sort()).toEqual(
       ['SCRIPT_LAB_ADDRESSES', 'SCRIPT_LAB_FAULTY', 'SCRIPT_LAB_FILE', 'SCRIPT_LAB_INVENTORY', 'SCRIPT_LAB_PATH', 'SCRIPT_LAB_RUNS', 'SCRIPT_LAB_SECRET', 'SCRIPT_LAB_USER', 'ccna3ScriptInventory'].sort(),

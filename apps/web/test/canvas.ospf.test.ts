@@ -285,13 +285,13 @@ describe('the text forms (keyboard outline)', () => {
     const model = buildOspfOverlay(world(), { now: U + 20 * SEC });
     expect([...ospfDeviceFacts(model)]).toEqual([
       ['r1', { short: 'Area 0', text: 'OSPF in Area 0' }],
-      ['r2', { short: 'Area 0 · Area 1', text: 'OSPF in Area 0 and Area 1 (area border router)' }],
+      ['r2', { short: 'ABR Area 0 · Area 1', text: 'OSPF in Area 0 and Area 1 (area border router)' }],
       ['r3', { short: 'Area 0 !', text: "OSPF in Area 0, 1 interface refuses a neighbour's hellos" }],
       ['r4', { short: 'Area 1', text: 'OSPF in Area 1' }],
     ]);
     const area1 = buildOspfOverlay(world(), { area: '0.0.0.1', now: U + 20 * SEC });
     expect([...ospfDeviceFacts(area1)]).toEqual([
-      ['r2', { short: 'Area 1', text: 'OSPF in Area 1' }],
+      ['r2', { short: 'ABR Area 1', text: 'OSPF in Area 1 (area border router)' }],
       ['r4', { short: 'Area 1', text: 'OSPF in Area 1' }],
     ]);
   });

@@ -1,0 +1,20 @@
+{$NETFORGE_SITE_ADDRESS:http://:8080} {
+    encode zstd gzip
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy no-referrer
+
+    handle /collaboration/* {
+        reverse_proxy collaboration:4001
+    }
+
+    @api path /api/* /health/*
+    handle @api {
+        reverse_proxy api:4000
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

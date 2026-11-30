@@ -153,6 +153,10 @@ export function matchesTraceFilter(filter: TraceFilter, ev: TraceEvent): boolean
 
   if (filter.kinds !== undefined && !filter.kinds.includes(ev.kind)) return false;
 
+  if (filter.reasons !== undefined && (ev.kind !== 'drop' || !filter.reasons.includes(ev.reason))) return false;
+
+  if (filter.machines !== undefined && (ev.kind !== 'debug' || ev.event.fsm === undefined || !filter.machines.includes(ev.event.fsm.machine))) return false;
+
   if (filter.tables !== undefined) {
     if (ev.kind !== 'tableWrite' && ev.kind !== 'tableExpire') return false;
     if (!filter.tables.includes(ev.table)) return false;

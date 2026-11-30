@@ -211,9 +211,9 @@ function gradePoint(lab: ScenarioInfo, point: Point, sim: Simulation): void {
 
 describe('[S37] every built-in lab round-trips JSON → schema → scenario', () => {
   it('covers the CCNA 1, 2 and 3 labs, each once, in course order', () => {
-    expect(LABS.length).toBe(15 + 20 + 21);
+    expect(LABS.length).toBe(15 + 20 + 26);
     expect(new Set(LABS.map((l) => l.name)).size).toBe(LABS.length);
-    expect(LABS.map((l) => l.category)).toEqual([...Array(15).fill('ccna1-lab'), ...Array(20).fill('ccna2-lab'), ...Array(21).fill('ccna3-lab')]);
+    expect(LABS.map((l) => l.category)).toEqual([...Array(15).fill('ccna1-lab'), ...Array(20).fill('ccna2-lab'), ...Array(26).fill('ccna3-lab')]);
   });
 
   for (const lab of LABS) {

@@ -182,15 +182,16 @@ export function sortedRoute6Rows(ctx: CommandCtx): Route6Row[] {
 
 /** One IPv6 routing-table row, source code in column 1. */
 export function renderRoute6(r: Route6Row): string {
-  const code = padRight(r.source + (r.isDefault === true ? '*' : ''), 5);
+  const code = padRight((r.source === 'O' ? r.routeType ?? 'O' : r.source) + (r.isDefault === true ? '*' : ''), 5);
   const prefix = `${r.network}/${r.prefixLen}`;
   if (r.nextHop !== undefined) return `${code}${prefix}  via ${r.nextHop} [${r.ad}/${r.metric}]${r.iface === undefined ? '' : ` ${r.iface}`}`;
   return `${code}${prefix}  connected  ${r.iface ?? 'unknown interface'}`;
 }
 
-const showIpv6Route: CommandHandler = (ctx) => {
-  const rows = sortedRoute6Rows(ctx);
+const showIpv6Route: CommandHandler = (ctx, args) => {
+  const rows = sortedRoute6Rows(ctx).filter((r) => args.source === undefined || r.source === args.source);
   const lines: string[] = [ROUTE6_CODES_LEGEND, ''];
+  if (ctx.running.root.children.some((n) => n.key === 'ipv6' && n.args[0] === 'router' && n.args[1] === 'ospf')) lines.splice(1, 0, 'OSPFv3 codes: O - intra-area, OI - inter-area, OE2 - external type 2');
   if (rows.length === 0) lines.push('The IPv6 routing table is empty.');
   else for (const r of rows) lines.push(renderRoute6(r));
   return { output: lines.join('\n') };

@@ -57,6 +57,20 @@ describe('EIGRP codec [C1] (RFC 7868)', () => {
     expect(pdu.summary()).toBe('EIGRP hello AS 100, hold 15 s');
   });
 
+  it('encodes and decodes the EIGRP stub hello TLV, including the query-boundary flag', () => {
+    const fields = { opcode: EIGRP_OPCODE.hello, as: 100, kValues: '1,0,1,0,0', holdS: 15, stubFlags: 13 };
+    const b = eigrpCodec.encode({ ...fields }, new Uint8Array(0));
+    expect(Array.from(b.slice(32))).toEqual(hex('0006 0006 000d'));
+    const decoded = eigrpCodec.decode(b, 0, b.length);
+    expect(decoded.error).toBeUndefined();
+    expect(decoded.fields.stubFlags).toBe(13); // connected + summary + query-boundary
+    expect(decoded.fields.checksumValid).toBe(true);
+    expect(Array.from(eigrpCodec.encode({ ...decoded.fields }, new Uint8Array(0)))).toEqual(Array.from(b));
+    const receiveOnly = eigrpCodec.encode({ opcode: EIGRP_OPCODE.hello, as: 100, kValues: '1,0,1,0,0', holdS: 15, stubFlags: 8 }, new Uint8Array(0));
+    expect(Array.from(receiveOnly.slice(32))).toEqual(hex('0006 0006 0008'));
+    expect(eigrpCodec.decode(receiveOnly, 0, receiveOnly.length).fields.stubFlags).toBe(8);
+  });
+
   it('encodes the init update, a two-route update, a query with an infinite route, a reply and an acknowledgement', () => {
     const cases: [string, Record<string, FieldValue>][] = [
       [INIT_UPDATE, { opcode: EIGRP_OPCODE.update, flags: EIGRP_FLAG.init, seq: 1, as: 100 }],

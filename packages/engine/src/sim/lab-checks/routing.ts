@@ -136,7 +136,8 @@ export function checkRoute(sim: Simulation, a: Extract<LabAssertion, { kind: 'ro
   // P3 (R18): the widened members, after the P2 ones
   if (a.metric !== undefined && winner.metric !== a.metric) problems.push(`metric ${a.metric} (it has ${winner.metric})`);
   if (a.routeType !== undefined) {
-    const type = (winner as Partial<RouteRow>).routeType;
+    const raw = winner.routeType;
+    const type = family === 6 ? raw === 'OI' ? 'IA' : raw === 'OE2' ? 'E2' : raw : raw;
     if (type !== a.routeType) problems.push(`route type ${a.routeType} (it is ${type === undefined ? 'not an external route' : type})`);
   }
   if (a.minPaths !== undefined) {

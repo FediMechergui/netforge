@@ -26,7 +26,7 @@ import type { ScenarioInfo } from '../src/contracts/scenario.js';
 import type { Simulation, SimulationOptions } from '../src/contracts/simulation.js';
 import type { Topology } from '../src/contracts/topology.js';
 import { SCENARIO_SEED } from '../src/sim/scenarios.js';
-import { createStagedSimulation } from './staged.world.js';
+import { createSimulation } from '../src/sim/simulation.js';
 
 /** The daemons the silence rows attribute events to (§10.1 `accept.p3.silence` (a)), in that order. Frozen. */
 export const P3_SILENCE_DAEMONS: readonly ProcessName[] = Object.freeze([
@@ -45,6 +45,7 @@ export const P3_SILENCE_DAEMONS: readonly ProcessName[] = Object.freeze([
   'syslog-server', // [S25]
   'eigrp', // [C1]
   'ike', // [C13]
+  'ospfv3', 'tftp', 'snmp-agent', 'snmp-manager', // P3c: the silence proof always uses the real catalog.
 ]);
 
 /** Options of `createP3Simulation`: `SimulationOptions` without `catalog`; `profile` defaults to 'P3'. */
@@ -55,7 +56,7 @@ export interface P3WorldOptions extends Omit<SimulationOptions, 'catalog' | 'pro
 
 /** A world on the real (flipped) P3 catalog: `createStagedSimulation` at stage P3, the profile defaulting to 'P3'. */
 export function createP3Simulation(opts: P3WorldOptions): Simulation {
-  return createStagedSimulation({ ...opts, stage: 'P3' });
+  return createSimulation({ ...opts, profile: opts.profile ?? 'P3' });
 }
 
 /**

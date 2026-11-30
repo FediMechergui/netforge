@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.netforge
+.env
+.env.*
+*.env
+!.env.example
+*.log
+.p3c-*
+coverage
+**/.vite
+*.tsbuildinfo

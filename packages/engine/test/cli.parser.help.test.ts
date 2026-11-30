@@ -62,7 +62,7 @@ describe('help lists', () => {
     // `access-list`, its routed Ethernet port `encapsulation` and `standby`
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:61 and :60): the router's config and routed Ethernet lists of the W2 fold
     const t = tokens(help(GRAMMAR, conf, ''));
-    expect(t).toEqual(['access-list', 'banner', 'cdp', 'class-map', 'clock', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'restconf', 'router', 'service', 'username']);
+    expect(t).toEqual(['access-list', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'restconf', 'router', 'service', 'snmp-server', 'tftp-server', 'username']);
     const tIf = tokens(help(GRAMMAR, confIf, ''));
     expect(tIf).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby']);
   });
@@ -78,13 +78,13 @@ describe('help lists', () => {
     // ARCHITECTURE-P3 §9.2 W2 item 21b (the W2 subset of item 21's show list): `class-map`, `clock` and `policy-map`
     // ARCHITECTURE-P3 §9.2 W3 item 30e: item 21's final router show list (the W3 shows join)
     // ARCHITECTURE-P3 §9.2 W6 item 40h (ruling R56): the bare `show controllers` form is listed
-    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'ssh', 'standby', 'startup-config', 'users', 'version']);
+    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'users', 'version']);
     expect(tokens(help(GRAMMAR, sw, 'show '))).toContain('mac');
     // ARCHITECTURE-P3 §9.2 ruling R58 (d) (W6b cli, item 40n): the bare `show controllers` is listed only on models with
     // the routing capability and on the Internet cloud, so the layer-2 switch does not offer it (it still runs there,
     // unlisted)
     expect(tokens(help(GRAMMAR, sw, 'show '))).not.toContain('controllers');
-    expect(tokens(help(GRAMMAR, pc, 'show '))).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'running-config', 'version']);
+    expect(tokens(help(GRAMMAR, pc, 'show '))).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'running-config', 'version']);
   });
 
   it("'show ip ' lists interface, arp and (routers only) route", () => {
@@ -92,12 +92,12 @@ describe('help lists', () => {
     // ARCHITECTURE-P2 §9.2 W4 item 18: `show ip nat …` joins on a router
     // ARCHITECTURE-P3 §9.2 W2 item 21b: `show ip access-lists` (§5.8) and `show ip ospf …` join on a router
     // ARCHITECTURE-P3 §9.2 W3 item 30e: `show ip eigrp …` [C1], `show ip protocols` and `show ip ssh` join
-    expect(tokens(h)).toEqual(['access-lists', 'arp', 'dhcp', 'eigrp', 'interface', 'nat', 'ospf', 'protocols', 'route', 'sockets', 'ssh']);
+    expect(tokens(h)).toEqual(['access-lists', 'arp', 'dhcp', 'eigrp', 'interface', 'nat', 'ospf', 'protocols', 'reassembly', 'route', 'sockets', 'ssh']);
     expect(h.cr).toBeUndefined();
     expect(h.items.find((i) => i.token === 'interface')?.help).toBe('Interface status and settings');
     expect(h.items.find((i) => i.token === 'route')?.help).toBe('The IPv4 routing table');
-    expect(tokens(help(GRAMMAR, sw, 'show ip '))).toEqual(['arp', 'interface']);
-    expect(tokens(help(GRAMMAR, pc, 'show ip '))).toEqual(['interface']);
+    expect(tokens(help(GRAMMAR, sw, 'show ip '))).toEqual(['arp', 'interface', 'reassembly']);
+    expect(tokens(help(GRAMMAR, pc, 'show ip '))).toEqual(['interface', 'reassembly']);
   });
 
   it("'ping ' shows the address placeholder as a non-completable arg", () => {
@@ -143,7 +143,7 @@ describe('help lists', () => {
   it("'debug ' and 'debug ip ' list the categories", () => {
     // ARCHITECTURE-P2 §9.2 W4 item 18: the routing row's hsrp and nat add `standby` and `ip nat` through the registry
     // ARCHITECTURE-P3 §9.2 W3 item 30e: every §5.8 debug category (the MUST rows and the approved items') joins
-    expect(tokens(help(GRAMMAR, priv, 'debug '))).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'ppp', 'restconf', 'standby', 'tcp', 'telnet', 'traceroute', 'tunnel', 'udp']);
+    expect(tokens(help(GRAMMAR, priv, 'debug '))).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'ppp', 'restconf', 'snmp', 'standby', 'tcp', 'telnet', 'tftp', 'traceroute', 'tunnel', 'udp']);
     expect(tokens(help(GRAMMAR, priv, 'debug ip '))).toEqual(['access-list', 'icmp', 'nat', 'ospf', 'packet', 'routing', 'ssh']);
     expect(tokens(help(GRAMMAR, priv, 'debug ip i'))).toEqual(['icmp']);
   });
@@ -226,7 +226,7 @@ describe('help errors', () => {
     // §9.2: the P1 host shell list gains tracert, nslookup, netstat, ipv6config and the now-listed adapter.
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:63): `flow`, `rest` and the [S13] `ssh` and `telnet`
     expect(tokens(help(GRAMMAR, pc, ''))).toEqual([
-      'adapter', 'arp', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert',
+      'adapter', 'arp', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'service', 'show', 'snmpget', 'snmpset', 'snmpwalk', 'ssh', 'telnet', 'tracert',
     ]);
   });
 

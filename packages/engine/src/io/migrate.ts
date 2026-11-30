@@ -31,6 +31,7 @@ import {
   TOPOLOGY_SCHEMA_ID_1_2,
   TOPOLOGY_SCHEMA_ID_1_3,
   TOPOLOGY_SCHEMA_ID_1_4,
+  TOPOLOGY_SCHEMA_ID_1_5,
   schemaIdFor,
   type Topology,
   type TopologySchemaId,
@@ -66,6 +67,9 @@ function migrate13to14(t: Topology): Topology {
   return { ...t, schema: TOPOLOGY_SCHEMA_ID_1_4 };
 }
 
+/** P4 only adds optional state; legacy documents retain all of their existing content. */
+function migrate14to15(t: Topology): Topology { return { ...t, schema: TOPOLOGY_SCHEMA_ID_1_5 }; }
+
 /**
  * Migration steps keyed by their source schema id. The latest id has no entry. Every other id in
  * `TOPOLOGY_SCHEMA_IDS` has exactly one step, and following the steps from any id reaches the latest id.
@@ -75,6 +79,7 @@ export const TOPOLOGY_MIGRATIONS: Readonly<Partial<Record<TopologySchemaId, Topo
   [TOPOLOGY_SCHEMA_ID_1_1]: Object.freeze({ from: TOPOLOGY_SCHEMA_ID_1_1, to: TOPOLOGY_SCHEMA_ID_1_2, migrate: migrate11to12 }),
   [TOPOLOGY_SCHEMA_ID_1_2]: Object.freeze({ from: TOPOLOGY_SCHEMA_ID_1_2, to: TOPOLOGY_SCHEMA_ID_1_3, migrate: migrate12to13 }),
   [TOPOLOGY_SCHEMA_ID_1_3]: Object.freeze({ from: TOPOLOGY_SCHEMA_ID_1_3, to: TOPOLOGY_SCHEMA_ID_1_4, migrate: migrate13to14 }),
+  [TOPOLOGY_SCHEMA_ID_1_4]: Object.freeze({ from: TOPOLOGY_SCHEMA_ID_1_4, to: TOPOLOGY_SCHEMA_ID_1_5, migrate: migrate14to15 }),
 });
 
 /** True when `id` is a schema id this build can load. */

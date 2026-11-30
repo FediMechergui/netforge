@@ -59,6 +59,12 @@ function Body({ detail }: { detail: LsaDetailModel }) {
           </ul>
         </div>
       );
+    case 'summary':
+      return <div className="ls-body">
+        <p>{b.asbr ? 'AS boundary router' : 'Destination network'}: <span className="mono">{b.destination}</span></p>
+        <p>Advertised by area border router <span className="mono">{b.advertisingRouter}</span>, metric <span className="mono">{b.metric}</span>.</p>
+        <p>{b.asbr ? 'This type 4 LSA provides a route to the ASBR that originates external routes.' : 'This type 3 LSA describes a network reachable through another area; installed routes carry the O IA code.'}</p>
+      </div>;
     case 'external':
       return (
         <div className="ls-body">

@@ -186,6 +186,7 @@ export const GUI_PANEL_VOCAB: Readonly<Record<GuiPanelId, GuiPanelVocab>> = Obje
   // P3c (ARCHITECTURE-P3C §2.1, §9.2 W0 item 1; the apps arrive with the W3b [S33] and W3c [S27] web-desktop items)
   'desktop.snmp-manager': panel('desktop.snmp-manager', 'SNMP manager', 'desktop-app', 'Poll devices for their counters and status and collect the alerts they send.'),
   'desktop.api-client': panel('desktop.api-client', 'API client', 'desktop-app', 'Send requests to a device API and read the answers.'),
+  'desktop.endpoint': panel('desktop.endpoint','Endpoint workspace','desktop-app','Investigate files, processes, services and activity using the assigned simulated account.'),
 });
 
 /** GUI panels in engine display order. */

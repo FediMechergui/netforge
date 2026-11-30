@@ -52,6 +52,7 @@
  *                     managed switches with the NF-OS CLI, and the controller (`deriveProfileConfig`).
  */
 import type { DeviceKind, DeviceModel } from '../../contracts/device.js';
+import { NFOS_STORAGE } from './storage.js';
 import type { PortId, ProcessName } from '../../contracts/ids.js';
 import type { PortKind, PortSpec } from '../../contracts/port.js';
 import { PROCESS_TABLES, STAGED_PROCESS_TABLES, type TableName } from '../../contracts/tables.js';
@@ -174,6 +175,7 @@ export const GUI_PANEL_SINCE: Readonly<Record<GuiPanelId, BuildStage>> = Object.
   // and the [S27] API client desktop apps. Stage P3c only, so no P3-stage derivation changes before the W4b flip.
   'desktop.snmp-manager': 'P3c',
   'desktop.api-client': 'P3c',
+  'desktop.endpoint': 'P4',
 });
 
 /** Loopback family derived for routing devices (except home routers). */
@@ -400,11 +402,11 @@ export function kindOfType(type: string): DeviceKind {
 }
 
 /** Daemons of an EXPANDED capability list for a build stage, in PROCESS_ORDER. */
-export function deriveProcesses(caps: readonly Capability[], stage: BuildStage): readonly ProcessName[] {
+export function deriveProcesses(caps: readonly Capability[], stage: BuildStage, cli?: Pick<CliSpec, 'shell'>): readonly ProcessName[] {
   const wanted = new Set<ProcessName>();
   for (const cap of caps) {
     for (const entry of CAPABILITY_PROCESSES[cap] ?? []) {
-      if (stageIncluded(entry.since, stage)) wanted.add(entry.process);
+      if (stageIncluded(entry.since, stage) && (entry.since !== 'P3c' || (cli ?? deriveCliSpec(caps)).shell !== 'none')) wanted.add(entry.process);
     }
   }
   return PROCESS_ORDER.filter((p) => wanted.has(p));
@@ -481,6 +483,7 @@ export function deriveGui(caps: readonly Capability[], cli: CliSpec, stage: Buil
     // `snmp-manager` rows, §2.1); the [S27] API client on every host that has the web browser.
     'desktop.snmp-manager': has('server') || has('programmable'),
     'desktop.api-client': has('host'),
+    'desktop.endpoint': false, // The simulation adds it only when this device has validated endpoint state.
   };
   return GUI_PANELS.filter((id) => want[id] && stageIncluded(GUI_PANEL_SINCE[id], stage));
 }
@@ -634,11 +637,12 @@ export function moduleReachableProcesses(
   processes: readonly ProcessName[],
   stage: BuildStage,
   modules: readonly ModuleModel[] = MODULE_MODELS,
+  cli?: Pick<CliSpec, 'shell'>,
 ): readonly ProcessName[] {
   const out: ProcessName[] = [];
   for (const m of modulesFitting(slots, modules)) {
     if ((m.capabilitiesAdded ?? []).length === 0) continue;
-    for (const p of deriveProcesses(expandCapabilities([...caps, ...(m.capabilitiesAdded ?? [])]), stage)) {
+    for (const p of deriveProcesses(expandCapabilities([...caps, ...(m.capabilitiesAdded ?? [])]), stage, cli)) {
       if (!processes.includes(p) && !out.includes(p)) out.push(p);
     }
   }
@@ -764,9 +768,10 @@ export function resolvePortSpec(input: PortInput, defaultOrdinal: number, caps: 
  */
 export function defineModel(input: ModelInput, stage: BuildStage, modules: readonly ModuleModel[] = MODULE_MODELS): DeviceModel {
   const kind = kindOfType(input.type);
-  const capabilities = expandCapabilities(input.capabilities);
+  const capabilities = expandCapabilities(input.capabilities.filter((c) => c !== 'voice-endpoint' || stageIncluded('P3c', stage)));
   const has = (c: Capability): boolean => capabilities.includes(c);
-  const processes = deriveProcesses(capabilities, stage);
+  const cli = input.cli ?? deriveCliSpec(capabilities);
+  const processes = deriveProcesses(capabilities, stage, cli);
   const ports = input.ports.map((p, i) => resolvePortSpec(p, i + 1, capabilities));
   const slots: SlotSpec[] = (input.slots ?? []).map((s, i) => ({ ...s, slotIndex: s.slotIndex ?? i }));
   const p2 = stageIncluded('P2', stage);
@@ -775,8 +780,7 @@ export function defineModel(input: ModelInput, stage: BuildStage, modules: reado
   const p2Families = p2 ? withControllerFamilies(capabilities, withManagedSwitchFamilies(capabilities, baseFamilies)) : baseFamilies;
   // P3 [S18]: the Tunnel family of routing models, at stage P3 only
   const virtualFamilies = p3 ? withTunnelFamily(capabilities, p2Families) : p2Families;
-  const moduleProcesses = moduleReachableProcesses(capabilities, slots, processes, stage, modules);
-  const cli = input.cli ?? deriveCliSpec(capabilities);
+  const moduleProcesses = moduleReachableProcesses(capabilities, slots, processes, stage, modules, cli);
   const tags: string[] = [];
   for (const t of input.tags ?? []) {
     const lower = t.trim().toLowerCase();
@@ -829,6 +833,8 @@ export function defineModel(input: ModelInput, stage: BuildStage, modules: reado
   }
   // P3 (D2): the CDP default, added only when it applies, so every other model keeps exactly its P2 keys
   if (p3 && deriveCdpDefault(capabilities, cli)) model.cdpDefault = true;
+  const storage = stageIncluded('P3c', stage) ? NFOS_STORAGE[input.type] : undefined;
+  if (storage !== undefined) model.storage = structuredClone(storage);
   return deepFreeze(model);
 }
 

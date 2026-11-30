@@ -10,7 +10,7 @@
  *
  * `GATE_TESTS` (ARCHITECTURE-P3C §0 rule 25, §9.2 W0 item 5) is an EXPLICIT list of file names, never a glob and never
  * decided by wall time: `accept.p2.loop-storm-bounded` and `accept.p3.ospf-scale` (moved from `SLOW_TESTS`) and the
- * [C8] gate `accept.p3c.ospf-scale-multiarea` (written in W4a). A test seen above 60 s of wall time in a wave report is a
+ * [C8] gate `accept.p3c.ospf-scale-multiarea` (written in W4a), plus `accept.p2.stp-scale` (RC23). A test seen above 60 s of wall time in a wave report is a
  * review trigger for the architect to add it here in a named change. The lead runs `gate` at gates and inside the
  * catalog flip only.
  *
@@ -52,6 +52,7 @@ const SLOW_TESTS = [
  */
 const GATE_TESTS = [
   'test/accept.p2.loop-storm-bounded.test.ts',
+  'test/accept.p2.stp-scale.test.ts',
   'test/accept.p3.ospf-scale.test.ts',
   'test/accept.p3c.ospf-scale-multiarea.test.ts',
 ];

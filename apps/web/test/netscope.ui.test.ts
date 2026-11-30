@@ -281,11 +281,21 @@ describe('detail tree and hex pane', () => {
 
 describe('statistics and follow stream', () => {
   it('writes every share as blocks and as a percentage', () => {
-    const stats = filledStore(4).stats();
+    const stats = {
+      ...filledStore(4).stats(),
+      flows: [{ interface: 0, proto: 'tcp' as const, src: '192.168.1.10', dst: '192.168.1.80', srcPort: 50123, dstPort: 443, packets: 3, bytes: 321, firstNs: 100, lastNs: 400 }],
+    };
     const html = render(createElement(Statistics, { stats, filter: '', note: 'none', onClose: () => undefined }));
     const body = text(html);
     expect(body).toContain('4 frames');
     expect(body).toContain('Protocol hierarchy');
+    expect(body).toContain('Directional flow summaries');
+    expect(body).toContain('not IPFIX exports');
+    expect(body).toContain('192.168.1.10:50123');
+    expect(body).toContain('192.168.1.80:443');
+    expect(body).toContain('321 bytes');
+    const capped = text(render(createElement(Statistics, { stats: { ...stats, flowsTruncated: true }, filter: '', note: 'none', onClose: () => undefined })));
+    expect(capped).toContain('reached its 10,000-record limit');
     expect(body).toContain('Ethernet');
     expect(body).toContain('100%');
     expect(body).toContain('▮');
@@ -323,6 +333,7 @@ describe('statistics and follow stream', () => {
         { from: 1, index: 6, text: 'HTTP/1.1 200 OK\r\n\r\nhello', bytes: 24 },
       ],
       retransmissions: 1,
+      gaps: [],
       http: [
         { kind: 'request', startLine: 'GET / HTTP/1.1', headers: 'Host: www.lab.nf', body: '', index: 4 },
         { kind: 'response', startLine: 'HTTP/1.1 200 OK', headers: 'Content-Length: 5', body: 'hello', index: 6 },
@@ -334,6 +345,14 @@ describe('statistics and follow stream', () => {
     expect(body).toContain('GET / HTTP/1.1');
     expect(body).toContain('HTTP/1.1 200 OK');
     expect(body).toContain('1 repeated segment');
+    expect(body).toContain('does not prove the capture includes bytes sent before it started');
+    const withGap = text(render(createElement(FollowStream, {
+      result: { ...result, gaps: [{ from: 0, start: 18, end: 27, bytes: 9 }] },
+      note: 'none', onClose: () => undefined,
+    })));
+    expect(withGap).toContain('Capture gap detected');
+    expect(withGap).toContain('bytes 18–26 (9 bytes)');
+    expect(withGap).toContain('do not bridge these gaps');
     expect(sideLabel(0, ['a', 'b'])).toContain('A → B');
     expect(sideLabel(1, ['a', 'b'])).toContain('B → A');
     expect(text(render(createElement(FollowStream, { result: undefined, note: 'Select a TCP or UDP frame.', onClose: () => undefined })))).toContain('Select a TCP or UDP frame.');

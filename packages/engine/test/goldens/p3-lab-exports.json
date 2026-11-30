@@ -725,7 +725,7 @@
       "notes": "Neighbours must agree on their hello and dead intervals before anything else happens. A default route learned from outside OSPF enters the area only when the edge router is told to advertise it.",
       "lab": {
         "name": "ccna3-ospf-default-route",
-        "version": 1
+        "version": 2
       },
       "profile": "P3"
     },
@@ -758,7 +758,7 @@
             ]
           },
           "power": true,
-          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname R1\n!\ninterface GigabitEthernet0/0\n ip address 10.1.0.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n ip address 10.0.12.1 255.255.255.252\n ip ospf network point-to-point\n!\nrouter ospf 1\n router-id 1.1.1.1\n passive-interface GigabitEthernet0/0\n network 10.1.0.0 0.0.0.255 area 0\n network 10.0.12.0 0.0.0.3 area 0\n!\nend\n"
+          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname R1\n!\ninterface GigabitEthernet0/0\n ip address 10.1.0.1 255.255.255.0\n!\ninterface GigabitEthernet0/1\n ip address 10.0.12.1 255.255.255.252\n ip ospf network point-to-point\n ip ospf authentication message-digest\n ip ospf message-digest-key 1 md5 AreaKey1\n!\nrouter ospf 1\n router-id 1.1.1.1\n passive-interface GigabitEthernet0/0\n network 10.1.0.0 0.0.0.255 area 0\n network 10.0.12.0 0.0.0.3 area 0\n!\nend\n"
         },
         {
           "id": "r2",
@@ -771,7 +771,7 @@
             ]
           },
           "power": true,
-          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname R2\n!\ninterface GigabitEthernet0/0\n ip address 10.0.12.2 255.255.255.252\n ip ospf network point-to-point\n!\ninterface GigabitEthernet0/1\n ip address 10.0.23.1 255.255.255.252\n ip ospf network point-to-point\n!\nrouter ospf 1\n router-id 2.2.2.2\n network 10.0.12.0 0.0.0.3 area 0\n network 10.0.23.0 0.0.0.3 area 0\n!\nend\n"
+          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname R2\n!\ninterface GigabitEthernet0/0\n ip address 10.0.12.2 255.255.255.252\n ip ospf network point-to-point\n ip ospf authentication message-digest\n ip ospf message-digest-key 1 md5 AreaKey1\n!\ninterface GigabitEthernet0/1\n ip address 10.0.23.1 255.255.255.252\n ip ospf network point-to-point\n!\nrouter ospf 1\n router-id 2.2.2.2\n network 10.0.12.0 0.0.0.3 area 0\n network 10.0.23.0 0.0.0.3 area 0\n!\nend\n"
         },
         {
           "id": "r3",
@@ -864,7 +864,7 @@
       "notes": "Work from the neighbours to the interfaces to the database: routers that are not neighbours exchange nothing, an interface OSPF does not run on is not advertised, and two routers with one ID fight over one advertisement.",
       "lab": {
         "name": "ccna3-troubleshoot-ospf",
-        "version": 1,
+        "version": 2,
         "pendingFaults": [
           {
             "at": 50000000000,
@@ -916,6 +916,40 @@
                   " passive-interface GigabitEthernet0/1",
                   " network 10.0.23.0 0.0.0.3 area 0",
                   " network 10.3.0.0 0.0.0.255 area 0",
+                  "do write memory"
+                ]
+              }
+            }
+          },
+          {
+            "at": 50000000000,
+            "fault": {
+              "id": "config:r2:50000000000",
+              "kind": "config-fragment",
+              "target": {
+                "device": "r2"
+              },
+              "params": {
+                "lines": [
+                  "interface GigabitEthernet0/0",
+                  " ip ospf message-digest-key 1 md5 AreaKye1",
+                  "do write memory"
+                ]
+              }
+            }
+          },
+          {
+            "at": 50000000000,
+            "fault": {
+              "id": "config:r3:50000000000",
+              "kind": "config-fragment",
+              "target": {
+                "device": "r3"
+              },
+              "params": {
+                "lines": [
+                  "interface GigabitEthernet0/0",
+                  " ip mtu 1400",
                   "do write memory"
                 ]
               }
@@ -1455,7 +1489,7 @@
             ]
           },
           "power": true,
-          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname PC1\n!\ninterface GigabitEthernet0\n ip address 192.168.10.10 255.255.255.0\n!\nip default-gateway 192.168.10.1\n!\nend\n",
+          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname PC1\n!\ninterface GigabitEthernet0\n ip address 192.168.10.10 255.255.255.0\n ipv6 address 2001:db8:10::10/64\n!\nip default-gateway 192.168.10.1\n!\nipv6 route ::/0 2001:db8:10::1\n!\nend\n",
           "modules": []
         },
         {
@@ -1469,7 +1503,7 @@
             ]
           },
           "power": true,
-          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname PC2\n!\ninterface GigabitEthernet0\n ip address 192.168.10.11 255.255.255.0\n!\nip default-gateway 192.168.10.1\n!\nend\n",
+          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname PC2\n!\ninterface GigabitEthernet0\n ip address 192.168.10.11 255.255.255.0\n ipv6 address 2001:db8:10::11/64\n!\nip default-gateway 192.168.10.1\n!\nipv6 route ::/0 2001:db8:10::1\n!\nend\n",
           "modules": []
         },
         {
@@ -1483,7 +1517,7 @@
             ]
           },
           "power": true,
-          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname KIOSK\n!\ninterface GigabitEthernet0\n ip address 192.168.10.12 255.255.255.0\n!\nip default-gateway 192.168.10.1\n!\nend\n",
+          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname KIOSK\n!\ninterface GigabitEthernet0\n ip address 192.168.10.12 255.255.255.0\n ipv6 address 2001:db8:10::20/64\n!\nip default-gateway 192.168.10.1\n!\nipv6 route ::/0 2001:db8:10::1\n!\nend\n",
           "modules": []
         },
         {
@@ -1510,7 +1544,7 @@
             ]
           },
           "power": true,
-          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname R1\n!\ninterface GigabitEthernet0/0\n ip address 192.168.10.1 255.255.255.0\n ip access-group SERVERS-IN in\n!\ninterface GigabitEthernet0/1\n ip address 192.168.20.1 255.255.255.0\n!\nip access-list extended SERVERS-IN\n permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.100 eq www\n permit icmp 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255\n!\nend\n"
+          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname R1\n!\nipv6 unicast-routing\n!\ninterface GigabitEthernet0/0\n ip address 192.168.10.1 255.255.255.0\n ip access-group SERVERS-IN in\n ipv6 address 2001:db8:10::1/64\n!\ninterface GigabitEthernet0/1\n ip address 192.168.20.1 255.255.255.0\n ipv6 address 2001:db8:20::1/64\n!\nip access-list extended SERVERS-IN\n permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.100 eq www\n permit icmp 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255\n!\nend\n"
         },
         {
           "id": "srv",
@@ -1523,7 +1557,7 @@
             ]
           },
           "power": true,
-          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname SRV\n!\ninterface GigabitEthernet0\n ip address 192.168.20.100 255.255.255.0\n!\nip default-gateway 192.168.20.1\nip http server\n!\nend\n",
+          "config": "! NetForge NFOS configuration\nversion 1.0\n!\nhostname SRV\n!\ninterface GigabitEthernet0\n ip address 192.168.20.100 255.255.255.0\n ipv6 address 2001:db8:20::10/64\n!\nip default-gateway 192.168.20.1\nip http server\n!\nipv6 route ::/0 2001:db8:20::1\n!\nend\n",
           "modules": []
         }
       ],
@@ -1602,7 +1636,7 @@
       "notes": "A list is read from the lowest number up and stops at the first match; the counters show which entry really decides.",
       "lab": {
         "name": "ccna3-acl-edit-verify",
-        "version": 1,
+        "version": 2,
         "pendingFaults": [
           {
             "at": 50000000000,
@@ -1905,7 +1939,7 @@
       "notes": "DHCP snooping splits ports into trusted ones, where server messages may arrive, and untrusted ones, where only clients may speak; from the exchanges it lets through it records which address each client leased on which port. Dynamic ARP inspection checks every ARP message on an untrusted port against those records.",
       "lab": {
         "name": "ccna3-dhcp-snooping-dai",
-        "version": 1
+        "version": 2
       },
       "profile": "P3"
     },

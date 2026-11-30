@@ -27,6 +27,8 @@ import { devicePortViews, matchContextFor, type MatchContextOptions } from './cl
 /** ARCHITECTURE-P3 §9.2 item 21 (W3): the approved items' modes recorded as new golden entries. */
 const P3_APPROVED_MODES: readonly CliMode[] = ['config-router-eigrp', 'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile'];
 /** The words every configuration mode offers (a mode offering only these is not one the model's grammar reaches). */
+const P3C_APPROVED_MODES: readonly CliMode[] = ['config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'rommon'];
+const P4_MODES: readonly CliMode[] = ['config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection'];
 const NAVIGATION_WORDS: ReadonlySet<string> = new Set(['do', 'end', 'exit', 'no']);
 
 function listing(model: DeviceModel, mode: CliMode, partial: string, opts: MatchContextOptions = {}): string[] {
@@ -60,7 +62,7 @@ function goldenFor(model: DeviceModel): Record<string, string[]> {
     }
   }
   // ARCHITECTURE-P3 §9.2 item 21 (W3): the approved items' modes and the Tunnel interface (file header)
-  for (const mode of P3_APPROVED_MODES) {
+  for (const mode of [...P3_APPROVED_MODES, ...P3C_APPROVED_MODES, ...P4_MODES]) {
     const list = listing(model, mode, '');
     if (list.some((t) => !NAVIGATION_WORDS.has(t))) out[mode] = list;
   }
@@ -91,10 +93,10 @@ describe('help goldens', () => {
     // new lists — `delay` [C1], `fair-queue` [S21], `logging` [S24]/[S25], `crypto` [C13], `router` (also EIGRP [C1]),
     // `ssh` and `telnet` [S13]; OSPF, EIGRP and ACL interface lines sit under the existing `ip`
     expect(goldens['router.nf2911']!['config-if ethernet/routed']).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby']);
-    expect(goldens['router.nf2911']!.config).toEqual(['access-list', 'banner', 'cdp', 'class-map', 'clock', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'restconf', 'router', 'service', 'username']);
+    expect(goldens['router.nf2911']!.config).toEqual(['access-list', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'restconf', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username']);
     expect(goldens['router.nf2911']!['user-exec']).toEqual(['enable', 'exit', 'logout', 'nslookup', 'ping', 'show', 'ssh', 'telnet', 'traceroute']);
     expect(goldens['pc.nfpc']!['user-exec']).toEqual(['adapter', 'arp', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert']);
-    expect(goldens['pc.nfpc']!['user-exec show']).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'running-config', 'version']);
+    expect(goldens['pc.nfpc']!['user-exec show']).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'running-config', 'version']);
     // The L2 switch gained its management SVI (P1 W5 catalog), which takes an address although the switch does not route.
     expect(goldens['switch.nfc2960']!['config-if virtual/svi']).toContain('ip');
   });

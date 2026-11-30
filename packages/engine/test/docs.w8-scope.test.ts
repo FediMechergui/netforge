@@ -58,11 +58,12 @@ const LESSON_19 = CCNA3_THEORY['ccna3-19-locking-down-device-access'] ?? '';
 const LESSON_27 = CCNA3_THEORY['ccna3-27-marking-queuing-and-policing'] ?? '';
 
 describe('README.md describes the shipped stage (W8 review, README finding)', () => {
-  it('states P3a and names the P2 and P3 briefs as the later binding ones', () => {
+  it('states P3c and names the P2, P3 and P3c binding briefs', () => {
     const status = flat(section(README, 'Status:', '\n\n'));
-    expect(status).toContain('P3a');
+    expect(status).toContain('P3c');
     expect(status).toContain('`docs/ARCHITECTURE-P2.md`');
     expect(status).toContain('`docs/ARCHITECTURE-P3.md`');
+    expect(status).toContain('`docs/ARCHITECTURE-P3C.md`');
     expect(status).toContain('the later one wins');
     expect(status).not.toMatch(/P1 — CCNA 1: complete/);
   });

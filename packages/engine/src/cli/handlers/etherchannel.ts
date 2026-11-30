@@ -1,3 +1,4 @@
+import {readSwitchport} from '../../protocols/l2/switchport-config.js';
 /**
  * cli/handlers/etherchannel.ts — `channel-group`, `port-channel load-balance` and the EtherChannel show commands
  * (ARCHITECTURE-P2 §3.7, §5.1, §5.4, D10; §7 W3 cli).
@@ -17,6 +18,8 @@ import { CLI_MESSAGES, type CommandCtx, type CommandHandler } from '../../contra
 import type { PortId } from '../../contracts/ids.js';
 import type { EtherchannelRow } from '../../contracts/tables.js';
 import { LOAD_BALANCE_METHODS, readLoadBalance } from '../../protocols/l2/lag-hash.js';
+import { readIpv6Guards } from '../../protocols/l2/ipv6-guard.js';
+import { readNdInspection } from '../../protocols/l2/nd-inspection.js';
 import { CHANNEL_GROUP_MAX, CHANNEL_GROUP_MIN, CHANNEL_MODES, P2_HANDLERS } from '../grammar/index.js';
 import { table } from '../format.js';
 import { fillTemplate, interfaceSection, MSG_NO_INTERFACE_SELECTED, outcomeOf, roleOf, selectedPort } from './common.js';
@@ -96,6 +99,9 @@ const channelGroup: CommandHandler = (ctx, args, negate) => {
   if (role === 'channel') return { error: MSG_CHANNEL_ON_BUNDLE };
   if (role !== 'switched') return { error: fillTemplate(CLI_MESSAGES.notSwitchport, { port: port.id }) };
   if (negate) return outcomeOf(ctx.config(['channel-group'], true));
+  if (readIpv6Guards(ctx.running).ports.has(port.id) || readNdInspection(ctx.running).ports.has(port.id)) return { error: '% Move IPv6 first-hop security policies to the Port-channel before adding this member.' };
+  const privateMode=readSwitchport(ctx.running,port.id).privateVlan?.mode;
+  if(privateMode&&!privateMode.endsWith('-trunk'))return {error:'% Private-VLAN access ports cannot join an EtherChannel; use a private trunk.'};
   const group = Number(args['group']);
   if (!Number.isInteger(group) || group < CHANNEL_GROUP_MIN || group > CHANNEL_GROUP_MAX) return { error: `% Give a channel group between ${CHANNEL_GROUP_MIN} and ${CHANNEL_GROUP_MAX}.` };
   const mode = args['mode'] ?? '';

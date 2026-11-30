@@ -55,6 +55,7 @@
 import type {
   AclBindingView,
   AclDecision,
+  Acl6Decision,
   AclListView,
   AddDeviceSpec,
   AddLinkSpec,
@@ -83,6 +84,8 @@ import type {
   HostAppTicket,
   Impairments,
   JournalPosition,
+  SimJournal,
+  LabDocument,
   LabStatus,
   LaneBucket,
   LaneId,
@@ -203,7 +206,7 @@ export interface AclListsResult {
 
 /** @since P3c [S10] What `aclEvaluate` resolves to: the configured list's decision for one tuple, and the list. */
 export interface AclEvaluateResult {
-  readonly decision: AclDecision;
+  readonly decision: AclDecision | Acl6Decision;
   readonly list: AclListView | null;
 }
 
@@ -300,6 +303,9 @@ export interface SubscribeOptions {
 export type BatchListener = (batch: EngineBatch) => void;
 
 export interface EngineApi {
+  /** P4 permission-aware metadata and the exercise's assigned actor. */
+  endpointDesktop(device:DeviceId,principal?:string):Promise<import('../security/model').EndpointDesktopView|undefined>;
+  securityCommand(request:import('@netforge/engine/contracts').SecurityCommand):Promise<import('@netforge/engine/contracts').SecurityCommandResult>;
   /**
    * `profile` @since P2 (optional by meaning): absent = 'P1'. The CALLER chooses it from the course context (D2): the
    * web shell passes profileForCourse(lastCourse) (learn/course-profile.ts: 'P1' for CCNA 1, else 'P2').
@@ -313,6 +319,12 @@ export interface EngineApi {
    */
   loadTopology(t: Topology): Promise<SimSnapshot>;
   exportTopology(): Promise<Topology>;
+  /** School authoring preview uses the same engine validation and lab evaluator as built-in scenarios. */
+  loadLabDocument(document:LabDocument):Promise<SimSnapshot>;
+  /** Atomic capture of topology and the inputs needed to reproduce runtime evidence. */
+  captureEvidence():Promise<{journal:SimJournal;at:JournalPosition;topology:Topology}>;
+  /** Restore a saved action history as a live, editable simulation, preserving the original journal. */
+  resumeEvidence(evidence:{journal:SimJournal;at:JournalPosition;topology:Topology}):Promise<SimSnapshot>;
   /** Built-in templates and labs (`scenarioMeta` of the engine's scenario registry). */
   listScenarios(): Promise<ScenarioMeta[]>;
   /**
@@ -353,16 +365,15 @@ export interface EngineApi {
   cliCanOpen(device: DeviceId, via: 'console' | 'vty'): Promise<{ ok: true } | { ok: false; reason: string }>;
   /**
    * @since P3c [S31] The `cliBreak` request (ARCHITECTURE-P3C §2.9, §2.12, §2.13): a break on a console session (the
-   * terminal's "Send break", Ctrl+Break), journaled as the `cliBreak` op. Transition `?` (rule 2): the W3b web-shell item
-   * writes it in the worker, removes the `?` and updates every typed fake in the same change.
+   * terminal's "Send break", Ctrl+Break), journaled as the `cliBreak` op. Required since W3b (rule 2).
    */
-  sendBreak?(session: SessionId): Promise<void>;
+  sendBreak(session: SessionId): Promise<void>;
 
   // acl workbench — P3c [S10] (ARCHITECTURE-P3C §2.12): display only, no event, no state; written by the W3b items
-  /** @since P3c [S10] A device's access lists and their bindings (`Simulation.aclLists`); transition `?` until W3b. */
-  aclLists?(device: DeviceId): Promise<AclListsResult>;
-  /** @since P3c [S10] Evaluate one configured list against a tuple (the pure evaluation); transition `?` until W3b. */
-  aclEvaluate?(device: DeviceId, list: string, tuple: AnyPacketTuple): Promise<AclEvaluateResult>;
+  /** @since P3c [S10] A device's access lists and their bindings (`Simulation.aclLists`); required since W3b. */
+  aclLists(device: DeviceId): Promise<AclListsResult>;
+  /** @since P3c [S10] Evaluate one configured list against a tuple (the pure evaluation); required since W3b. */
+  aclEvaluate(device: DeviceId, list: string, tuple: AnyPacketTuple): Promise<AclEvaluateResult>;
 
   // gui
   /** @since P0.5 D9 headless configure; posts a batch with a delta for `device` afterwards. */

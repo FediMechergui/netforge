@@ -281,7 +281,7 @@ export function ribSourceCode(r: Pick<RouteRow, 'source' | 'routeType' | 'isDefa
 /** @since P3 (R52) The badge's title: what the code means, the OSPF external type included. */
 export function ribSourceTitle(r: Pick<RouteRow, 'source' | 'routeType'>): string {
   const title = SOURCE_TITLE[r.source];
-  return r.source === 'O' && r.routeType === 'E2' ? `${title} (external, type 2)` : title;
+  return r.source === 'O' && r.routeType === 'E2' ? `${title} (external, type 2)` : r.source === 'O' && r.routeType === 'IA' ? `${title} (inter-area)` : title;
 }
 
 function ribColumns(shortOf: (port: string) => string): Column<RouteRow>[] {
@@ -311,13 +311,13 @@ function ribColumns(shortOf: (port: string) => string): Column<RouteRow>[] {
       id: 'nextHop',
       label: 'Next hop',
       sort: (r) => (r.nextHop ? ipNum(r.nextHop) : -1),
-      cell: (r) => (r.nextHop ? <span className="mono">{r.nextHop}</span> : <span className="dim">directly connected</span>),
+      cell: (r) => (r.discard ? <span className="dim" title="EIGRP summary discard route">discard (Null0)</span> : r.nextHop ? <span className="mono">{r.nextHop}</span> : <span className="dim">directly connected</span>),
     },
     {
       id: 'iface',
       label: 'Interface',
       sort: (r) => r.iface ?? '',
-      cell: (r) => (r.iface ? <span title={r.iface}>{shortOf(r.iface)}</span> : <span className="dim">via next hop</span>),
+      cell: (r) => (r.discard ? <span className="dim">local discard</span> : r.iface ? <span title={r.iface}>{shortOf(r.iface)}</span> : <span className="dim">via next hop</span>),
     },
     {
       id: 'ad',
@@ -360,7 +360,7 @@ function sortValue(format: TableColumn['format'], v: unknown): string | number {
 const MONO_FORMATS: ReadonlySet<TableColumn['format']> = new Set(['mac', 'ipv4', 'ipv6', 'ip']);
 
 /** Columns of an extra table from its descriptor; `port` cells show short names, `expiresAt` a countdown ring. */
-export function genericColumns(columns: readonly TableColumn[], shortOf: (port: string) => string): Column<GenericRow>[] {
+export function genericColumns(columns: readonly TableColumn[], shortOf: (port: string) => string, tableName?: string): Column<GenericRow>[] {
   return columns.map((c) => ({
     id: c.key === 'expiresAt' ? 'expires' : c.key,
     label: c.title,
@@ -368,6 +368,11 @@ export function genericColumns(columns: readonly TableColumn[], shortOf: (port: 
     sort: (r: GenericRow) => (c.key === 'expiresAt' ? (r.expiresAt ?? Number.MAX_SAFE_INTEGER) : sortValue(c.format, r.fields[c.key])),
     cell: (r: GenericRow, now: SimTime): ReactNode => {
       const v = r.fields[c.key];
+      if (tableName === 'rib6' && c.key === 'source' && v === 'O') {
+        const routeType = r.fields['routeType'];
+        const suffix = routeType === 'OI' ? ' (inter-area)' : routeType === 'OE2' ? ' (external, type 2)' : '';
+        return <span className="src-badge O" title={`O — route learned through OSPFv3${suffix}`}>{routeType === 'OI' ? 'OI' : routeType === 'OE2' ? 'OE2' : 'O'}</span>;
+      }
       if (c.key === 'expiresAt' && c.format === 'time') return expiryCell(r, now, 'never');
       if (c.format === 'time' && typeof v === 'number') return <span className="mono">{fmtSimTime(v)}</span>;
       if (c.format === 'port' && typeof v === 'string') return <span title={v}>{shortOf(v)}</span>;
@@ -412,7 +417,7 @@ function ExtraTableSection({
   compact: boolean;
 }) {
   const rows = useMemo(() => genericRows(table), [table]);
-  const columns = useMemo(() => genericColumns(table.columns, shortOf), [table.columns, shortOf]);
+  const columns = useMemo(() => genericColumns(table.columns, shortOf, table.name), [table.columns, shortOf, table.name]);
   const wrapped = useMemo(() => wrapGhosts(ghosts), [ghosts]);
   return (
     <TableSection

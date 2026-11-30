@@ -617,8 +617,9 @@ describe('P3 vocabulary', () => {
     const p3: readonly DropReason[] = ['dhcp-snooping', 'arp-inspection', 'mtu-exceeded', 'policed', 'ipsec-no-sa'];
     // ARCHITECTURE-P3C §2.7 (W0): the P3c reasons follow the P3 ones
     const p3c: readonly DropReason[] = ['ip-source-guard', 'storm-control', 'span-destination'];
-    expect(drops.DROP_REASONS.slice(-(p3.length + p3c.length))).toEqual([...p3, ...p3c]);
-    for (const r of [...p3, ...p3c, 'acl-deny' as const]) {
+    const p4: readonly DropReason[] = ['nd-inspection', 'ipv6-ra-guard', 'dhcpv6-guard'];
+    expect(drops.DROP_REASONS.slice(-(p3.length + p3c.length + p4.length))).toEqual([...p3, ...p3c, ...p4]);
+    for (const r of [...p3, ...p3c, ...p4, 'acl-deny' as const]) {
       const v = drops.DROP_VOCAB[r];
       expect(v.tag.length, r).toBeLessThanOrEqual(32);
       expect(v.label.length, r).toBeGreaterThan(20);

@@ -69,6 +69,8 @@ interface Client {
   lease?: Lease;
   /** Bound link-local fallback address. */
   apipa?: Ipv4Address;
+  /** The candidate whose ARP probe is outstanding; a restart invalidates it. */
+  probeAddress?: Ipv4Address;
   session?: SessionId;
 }
 
@@ -278,6 +280,7 @@ export function createDhcpClient(): Process {
     const r = ctx.stream(`apipa:${c.iface}`);
     const v = r.nextInt(0, 254 * 256 - 1); // one draw per pick (§5.1) over 169.254.[1..254].[0..255]
     const address = `169.254.${1 + Math.floor(v / 256)}.${v % 256}`;
+    c.probeAddress = address;
     debug(ctx, `${c.iface}: no DHCP answer, probing link-local ${address}`, { iface: c.iface, address });
     return [{ type: 'request', to: 'arp', req: { kind: 'arp.probe', owner: NAME, token: `apipa:${c.iface}`, iface: c.iface, address } }];
   }
@@ -289,7 +292,8 @@ export function createDhcpClient(): Process {
   }
 
   function apipaResult(ctx: ProcessCtx, c: Client, ev: Extract<ProcessEvent, { kind: 'arp.probeResult' }>): Action[] {
-    if (c.state !== 'APIPA') return [];
+    if (c.state !== 'APIPA' || c.probeAddress !== ev.address) return [];
+    delete c.probeAddress;
     if (ev.conflict) return probeNext(ctx, c);
     c.apipa = ev.address;
     debug(ctx, `${c.iface}: using link-local ${ev.address}/16`, { iface: c.iface, address: ev.address });
@@ -436,6 +440,14 @@ export function createDhcpClient(): Process {
     },
 
     onRequest(ctx: ProcessCtx, req: ProcessRequest): Action[] {
+      if (req.kind === 'dhcp.restart') {
+        const c = clients.get(req.iface);
+        if (c === undefined) return [];
+        delete c.offer;
+        delete c.probeAddress;
+        // Discovery may have just moved the phone to a new VLAN: the old lease cannot be renewed there.
+        return [cancel(`dhcp:${c.iface}`), ...unbind(ctx, c, 'voice VLAN changed'), ...start(ctx, c, 'voice VLAN changed')];
+      }
       if (req.kind === 'job.abort') {
         // ^C on a blocking /renew: end the job now, or its late line and cliDone would land in whatever runs next
         const c = [...clients.values()].find((x) => x.session === req.session);

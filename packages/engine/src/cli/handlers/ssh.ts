@@ -26,7 +26,7 @@
 import { CLI_MESSAGES, type CliInputRequest, type CommandCtx, type CommandHandler, type CommandOutcome } from '../../contracts/cli.js';
 import { aclTypeOfNumber } from '../../core/acl.js';
 import { vtyLineRanges, vtyRangeName, type VtyLineRange } from '../../protocols/vty.js';
-import { secretTokens } from '../secrets.js';
+import { isTaggedSecret, secretTokens } from '../secrets.js';
 import {
   RSA_MODULUS_DEFAULT,
   RSA_MODULUS_MAX,
@@ -137,7 +137,7 @@ const usernamePrivilege: CommandHandler = (ctx, args, negate) => {
   const plain = args['secret'] ?? '';
   if (plain === '') return { error: '% Give the password to set.' };
   const level = String(Number(args['level'] ?? '1'));
-  return outcomeOf(ctx.config(['username', name, 'privilege', level, 'secret', ...secretTokens(ctx.secrets.hash(plain))], false, globalContext()));
+  return outcomeOf(ctx.config(['username', name, 'privilege', level, 'secret', ...secretTokens(ctx.headless && isTaggedSecret(plain) ? plain : ctx.secrets.hash(plain))], false, globalContext()));
 };
 
 /** The `line` context entry of the session when it names the vty lines; an error outcome otherwise. */

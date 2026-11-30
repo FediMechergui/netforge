@@ -14,6 +14,7 @@ import { parseIpv4 } from '../../contracts/addr.js';
 import type { CommandCtx, CommandHandler } from '../../contracts/cli.js';
 import type { PortId } from '../../contracts/ids.js';
 import type { HsrpRow } from '../../contracts/tables.js';
+import { configTextLinesOf } from '../config-text.js';
 import { HSRP_SHOW_BRIEF_ARG, HSRP_V1_GROUP_MAX, HSRP_V2_GROUP_MAX, P2_HANDLERS } from '../grammar/index.js';
 import { table } from '../format.js';
 import { MSG_NO_INTERFACE_SELECTED, outcomeOf, selectedInterface } from './common.js';
@@ -129,6 +130,53 @@ const timers: CommandHandler = (ctx, args, negate) => {
   return outcomeOf(ctx.config([...sel.head, 'timers', String(hello), String(hold)], false));
 };
 
+/** Define or remove a global `track <id> interface <if> line-protocol` object. */
+const trackObject: CommandHandler = (ctx, args, negate) => {
+  const objectId = Number(args['object']);
+  if (!Number.isInteger(objectId) || objectId < 1 || objectId > 500) return { error: '% Track object numbers are 1-500.' };
+  if (negate) return outcomeOf(ctx.config(['track', String(objectId)], true));
+  const rawIface = args['iface'];
+  if (rawIface === undefined || rawIface === '') return { error: '% Give an interface to track.' };
+  const iface = ctx.ports.has(rawIface) ? rawIface : ctx.resolvePort(rawIface);
+  if (iface === undefined) return { error: `% Unknown interface ${rawIface}.` };
+  return outcomeOf(ctx.config(['track', String(objectId), 'interface', iface, 'line-protocol'], false));
+};
+
+/** Set or remove one HSRP priority decrement. */
+const standbyTrack: CommandHandler = (ctx, args, negate) => {
+  const sel = groupHead(ctx, args);
+  if ('error' in sel) return { error: sel.error };
+  const objectId = Number(args['object']);
+  if (!Number.isInteger(objectId) || objectId < 1 || objectId > 500) return { error: '% Track object numbers are 1-500.' };
+  if (negate) return outcomeOf(ctx.config([...sel.head, 'track', String(objectId)], true));
+  const decrement = Number(args['decrement']);
+  if (!Number.isInteger(decrement) || decrement < 1 || decrement > 255) return { error: '% Give a priority decrement between 1 and 255.' };
+  return outcomeOf(ctx.config([...sel.head, 'track', String(objectId), 'decrement', String(decrement)], false));
+};
+
+/** Configured global tracking objects, in object-number order, with current line protocol. */
+export function hsrpTrackObjects(ctx: CommandCtx): { objectId: number; iface: PortId; up: boolean }[] {
+  const objects = new Map<number, PortId>();
+  for (const line of configTextLinesOf(ctx.running.root)) {
+    const t = line.tokens;
+    if (line.negate || line.context.length !== 0 || t[0] !== 'track' || t[2] !== 'interface' || t[4] !== 'line-protocol') continue;
+    const objectId = Number(t[1]);
+    const iface = t[3];
+    if (Number.isInteger(objectId) && iface !== undefined && ctx.ports.has(iface)) objects.set(objectId, iface);
+  }
+  return [...objects].map(([objectId, iface]) => ({ objectId, iface, up: ctx.ports.get(iface)?.operUp === true })).sort((a, b) => a.objectId - b.objectId);
+}
+
+/** `show track [object]`. */
+const showTrack: CommandHandler = (ctx, args) => {
+  const configured = hsrpTrackObjects(ctx);
+  const requested = args['object'] === undefined ? undefined : Number(args['object']);
+  if (requested !== undefined && (!Number.isInteger(requested) || requested < 1 || requested > 500)) return { error: '% Track object numbers are 1-500.' };
+  const rows = configured.filter((object) => requested === undefined || object.objectId === requested);
+  if (rows.length === 0) return { output: requested === undefined ? 'No interface tracking objects are configured.' : `Track object ${requested} is not configured.` };
+  return { output: table([['Object', 'Interface', 'Line protocol'], ...rows.map((object) => [String(object.objectId), object.iface, object.up ? 'Up' : 'Down'])]) };
+};
+
 // ── show standby ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Router text of a row's active/standby field. */
@@ -169,10 +217,13 @@ const showStandby: CommandHandler = (ctx, args) => {
 
 /** @since P2 [S2] Registry fragment: the HSRP lines and show command. */
 export const hsrpHandlers: Readonly<Record<string, CommandHandler>> = {
+  [P2_HANDLERS.configTrackObject]: trackObject,
+  [P2_HANDLERS.ifStandbyTrack]: standbyTrack,
   [P2_HANDLERS.ifStandbyVersion]: version,
   [P2_HANDLERS.ifStandbyIp]: ip,
   [P2_HANDLERS.ifStandbyPriority]: priority,
   [P2_HANDLERS.ifStandbyPreempt]: preempt,
   [P2_HANDLERS.ifStandbyTimers]: timers,
   [P2_HANDLERS.showStandby]: showStandby,
+  [P2_HANDLERS.showTrack]: showTrack,
 };

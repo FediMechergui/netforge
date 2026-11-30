@@ -25,6 +25,7 @@ import {
   ICMP_TIME_EXCEEDED,
 } from '../../contracts/pdu.js';
 import { internetChecksum, numField, readU16, readU32, writeU16, writeU32 } from '../checksum.js';
+import {isFragmentContext} from './udp.js';
 
 const HEADER = 8;
 
@@ -36,7 +37,7 @@ function isError(type: number): boolean {
   return type === ICMP_DEST_UNREACHABLE || type === ICMP_TIME_EXCEEDED;
 }
 
-function decode(bytes: Uint8Array, offset: number, length: number): DecodedLayer {
+function decode(bytes: Uint8Array, offset: number, length: number,ctx?:CodecContext): DecodedLayer {
   const avail = Math.max(0, Math.min(length, bytes.length - offset));
   const fields: Record<string, FieldValue> = {};
   const fieldRanges: Record<string, readonly [number, number]> = {};
@@ -58,7 +59,7 @@ function decode(bytes: Uint8Array, offset: number, length: number): DecodedLayer
   fields.type = type;
   fields.code = bytes[offset + 1]!;
   fields.checksum = readU16(bytes, offset + 2);
-  fields.checksumValid = internetChecksum(bytes, offset, avail) === 0;
+  if(!isFragmentContext(ctx))fields.checksumValid = internetChecksum(bytes, offset, avail) === 0;
   fieldRanges.type = [offset, 1];
   fieldRanges.code = [offset + 1, 1];
   fieldRanges.checksum = [offset + 2, 2];

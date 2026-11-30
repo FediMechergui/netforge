@@ -182,6 +182,8 @@ export interface RouteRow extends TableRow {
   /** Administrative distance (C/L = 0, S = 1, D = 254; P3: O = 110, [C1] EIGRP = 90). */
   ad: number;
   metric: number;
+  /** @since P5 A routing-protocol summary that discards uncovered component traffic (EIGRP Null0 behavior). */
+  discard?: boolean;
   /** True for 0.0.0.0/0. */
   isDefault?: boolean;
   /** @since P1 Process that offered the candidate (ipv4.route). Provenance renders "ip default-gateway" iff owner === 'host'. */
@@ -303,6 +305,8 @@ export const dot11AssocKey = (port: PortId, station: MacAddress): string => `${p
 
 /** @since P2 key = vlanKey(vlan). Writer: vlan. VLAN 1 and 1002–1005 are implicit and never rows. */
 export interface VlanRow extends TableRow {
+  /** P4 private-domain metadata, absent for ordinary VLANs. */
+  readonly privateVlan?: { readonly role: 'primary'|'isolated'|'community'; readonly primary?:number; readonly secondaries?:readonly number[]; readonly error?:string };
   vlan: number;
   name: string;
   status: 'active' | 'suspended';
@@ -795,7 +799,9 @@ export type TunnelDownReason =
   | 'ike-no-proposal'
   | 'ike-no-response'
   /** @since P3c [C17] GRE keepalives went unanswered (appended). */
-  | 'keepalive-missed';
+  | 'keepalive-missed'
+  /** @since P3c [S36b] No fragmentation: an IPv6 GRE tunnel must carry at least 1280 bytes (RFC 7676). */
+  | 'ipv6-mtu-too-small';
 /**
  * @since P3 [S18] key = tunnel port. Writer: gre (the tunnel owner, D17; [C13] in both modes). The runtime derives the
  * tunnel's line protocol from `state` (`virtualChanged`). `ipMtu` is 1476 in GRE mode, [C13] 1456 in ipsec mode.
@@ -902,6 +908,8 @@ export interface SnmpTrapRow extends TableRow {
 /** @since P3c [S6] key = `${port}`. Writer: ospfv3. Exists while the interface is enabled for OSPFv3. */
 export interface Ospf6InterfaceRow extends TableRow {
   port: PortId;
+  /** @since P3c [S6] The router ID in use, applied only when the process restarts (RC17). */
+  routerId: string;
   area: string;
   ifaceId: number;
   type: 'broadcast' | 'point-to-point' | 'loopback';
@@ -943,8 +951,19 @@ export interface Ospf6LsaRow extends TableRow {
   links?: readonly { type: number; metric: number; ifaceId: number; nbrIfaceId: number; nbrRouterId: string }[];
   attached?: readonly string[];
   linkLocal?: Ipv6Address;
-  prefixes?: readonly { prefix: Ipv6Address; prefixLen: number; metric: number }[];
+  /** Prefix options are present when nonzero; NU excludes a prefix from unicast routing. */
+  prefixes?: readonly { prefix: Ipv6Address; prefixLen: number; metric: number; options?: number }[];
   ref?: { lsType: number; lsId: number; advRouter: string };
+  /** @since P3c (optional by meaning) [S6] Options in router, network, link and inter-area-router LSAs. */
+  options?: number;
+  /** @since P3c (optional by meaning) [S6] Router-LSA B/E/V flags. */
+  flags?: { b: boolean; e: boolean; v: boolean };
+  /** @since P3c (optional by meaning) [S6] Inter-area or external metric. */
+  metric?: number;
+  /** @since P3c (optional by meaning) [S6] Router ID advertised by an inter-area-router LSA. */
+  destRouterId?: string;
+  /** @since P3c (optional by meaning) [S6] External-LSA attributes; forwarding address and tag exist only when carried. */
+  external?: { e2: boolean; forward?: Ipv6Address; tag?: number };
 }
 
 /** @since P3 [C1] */
@@ -958,6 +977,8 @@ export interface EigrpNeighborRow extends TableRow {
   address: Ipv4Address;
   as: number;
   state: EigrpNbrState;
+  /** True when the neighbour advertises EIGRP stub query-boundary capability. */
+  stub?: boolean;
   /** The hold time the neighbour advertises. */
   holdS: number;
   upSince?: SimTime;
@@ -1019,10 +1040,11 @@ export interface IpsecSaRow extends TableRow {
 export interface SpfVertex {
   readonly key: string;
   readonly kind: 'router' | 'network';
-  readonly id: Ipv4Address;
+  /** Router ID, v2 DR address, or v3 `<DR router ID>.<interface ID>`. */
+  readonly id: string;
   readonly cost: number;
   readonly parent?: string;
-  readonly nextHops: readonly { readonly iface: PortId; readonly nextHop?: Ipv4Address }[];
+  readonly nextHops: readonly { readonly iface: PortId; readonly nextHop?: IpAddress }[];
 }
 /** @since P3 The final SPF tree of one area, vertices in settle order (D10). */
 export interface SpfTree {
@@ -1072,8 +1094,8 @@ export interface TransportProbeView {
 }
 /** @since P3 [C1] StateView kind 'eigrp' (display only). */
 export interface EigrpStateView {
-  process?: { as: number; routerId: Ipv4Address; kValues: readonly number[]; maximumPaths: number };
-  neighbors: readonly { iface: PortId; address: Ipv4Address; holdUntil: SimTime; queue: number; lastSeq: number }[];
+  process?: { as: number; routerId: Ipv4Address; kValues: readonly number[]; maximumPaths: number; variance?: number; stub?: { receiveOnly: boolean; routeTypes: readonly string[] } };
+  neighbors: readonly { iface: PortId; address: Ipv4Address; holdUntil: SimTime; queue: number; lastSeq: number; stub?: boolean }[];
   active: readonly { prefix: string; since: SimTime; waitingFor: readonly Ipv4Address[] }[];
 }
 /** @since P3 [C13] The gre StateView's entry per ipsec-mode tunnel (display only). */
@@ -1466,6 +1488,7 @@ export const TABLE_DESCRIPTORS: Readonly<Record<'cam' | 'arp' | 'rib' | ExtraTab
     columns: [
       { key: 'address', title: 'Address', format: 'ipv4' }, { key: 'iface', title: 'Interface', format: 'port' },
       { key: 'as', title: 'AS', format: 'number' }, { key: 'state', title: 'State', format: 'state' },
+      { key: 'stub', title: 'Stub', format: 'bool' },
       { key: 'holdS', title: 'Hold (s)', format: 'number' }, { key: 'srttMs', title: 'SRTT (ms)', format: 'number' },
       { key: 'rtoMs', title: 'RTO (ms)', format: 'number' },
     ],
@@ -1571,6 +1594,8 @@ export const PROCESS_TABLES: Readonly<Partial<Record<ProcessName, readonly Extra
   ntp: ['ntp-peers', 'clock'],
   'syslog-server': ['syslog-messages'], // [S25]
   ospf: ['ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb'],
+  ospfv3: ['ospf6-interfaces', 'ospf6-neighbors', 'ospf6-lsdb'],
+  'snmp-manager': ['snmp-traps'],
   eigrp: ['eigrp-neighbors', 'eigrp-topology'], // [C1]
   ike: ['ipsec-sa'], // [C13]
   restconf: ['restconf-log'],
@@ -1595,6 +1620,7 @@ export const STAGED_PROCESS_TABLES: readonly {
   requires: Capability;
 }[] = Object.freeze([
   Object.freeze({ process: 'vlan', tables: Object.freeze(['dhcp-snooping', 'arp-inspection'] as const), since: 'P3', requires: 'managed-switch' } as const),
+  Object.freeze({ process: 'eth-switch', tables: Object.freeze(['storm-control'] as const), since: 'P3c', requires: 'managed-switch' } as const),
 ]);
 
 /** Default ageing timers. */

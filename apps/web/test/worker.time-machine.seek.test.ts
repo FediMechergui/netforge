@@ -28,7 +28,7 @@
  *      the review to the present — returns the pre-review live snapshot.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REPLAY_READ_ONLY_MESSAGE, SCENARIOS, comparePositions, createReplay, createSimulation } from '@netforge/engine';
+import { REPLAY_READ_ONLY_MESSAGE, SCENARIOS, comparePositions, createReplay, createSimulation,labDocumentOf } from '@netforge/engine';
 import type { DeviceId, JournalPosition, LinkId, Replay, ScenarioInfo, SeekTarget, SessionId, SimJournal, Simulation, Topology } from '@netforge/engine';
 import type { EngineApi, EngineBatch } from '../src/bridge/protocol';
 import { createTimeMachine, type TimeMachine } from '../src/bridge/worker/time-machine';
@@ -365,6 +365,8 @@ const WORKER = '../src/bridge/worker/index.ts';
  * the classification case, so "every mutator" stays every mutator.
  */
 const MUTATORS = [
+  'loadLabDocument',
+  'resumeEvidence',
   'loadTopology',
   'loadScenario',
   'addDevice',
@@ -382,9 +384,11 @@ const MUTATORS = [
   'cliOpen',
   'cliExec',
   'cliInterrupt',
+  'sendBreak',
   'cliClose',
   'configure',
   'hostRequest',
+  'securityCommand',
   'stepToNext',
   'runUntilStop',
   'reset',
@@ -394,6 +398,10 @@ const MUTATORS = [
 const REVIEW_DRIVERS = ['play', 'stepEvent', 'stepTime', 'runToIdle'] as const;
 /** Reads of the live world or of the reviewed instant. */
 const READS = [
+  'captureEvidence',
+  'aclLists',
+  'aclEvaluate',
+  'endpointDesktop',
   'exportTopology',
   'listScenarios',
   'validateLink',
@@ -521,6 +529,8 @@ describe('the worker API in review: the read-only rule and the way back', () => 
       batches.length = 0;
 
       const calls: Record<(typeof MUTATORS)[number], () => Promise<unknown>> = {
+        loadLabDocument: () => api.loadLabDocument(labDocumentOf(lab())),
+        resumeEvidence: async () => api.resumeEvidence(await api.captureEvidence()),
         loadTopology: () => api.loadTopology(labTopology(lab())),
         loadScenario: () => api.loadScenario('two-pcs-and-switch'),
         addDevice: () => api.addDevice({ type: 'pc.nfpc', position: { x: 10, y: 10 } }),
@@ -538,9 +548,11 @@ describe('the worker API in review: the read-only rule and the way back', () => 
         cliOpen: () => api.cliOpen(id('PC2'), 'console'),
         cliExec: () => api.cliExec(session, 'show arp'),
         cliInterrupt: () => api.cliInterrupt(session),
+        sendBreak: () => api.sendBreak(session),
         cliClose: () => api.cliClose(session),
         configure: () => api.configure(id('R1'), ['hostname Nope']),
         hostRequest: () => api.hostRequest(id('PC1'), { app: 'dhcp.release', port: 'GigabitEthernet0' }),
+        securityCommand: () => api.securityCommand({kind:'endpoint-command',device:id('PC1'),principal:'alice',command:'whoami'}),
         stepToNext: () => api.stepToNext(),
         runUntilStop: () => api.runUntilStop(pre.now + 100 * SEC, { kinds: ['frameTx'] }),
         reset: () => api.reset(9),
@@ -567,6 +579,9 @@ describe('the worker API in review: the read-only rule and the way back', () => 
       expect(await api.listScenarios()).not.toHaveLength(0);
       expect(Array.isArray(await api.timelineBuckets({ from: 0, to: pre.now, buckets: 4 }))).toBe(true);
       expect((await api.snapshot()).now).toBe(byPosition.snapshot.now);
+      expect(await api.endpointDesktop(id('PC1'))).toBeUndefined();
+      expect(Array.isArray((await api.aclLists(id('R1'))).lists)).toBe(true);
+      expect((await api.aclEvaluate(id('R1'), 'NO-SUCH-LIST', { family: 4, proto: 6, src: '192.0.2.1', dst: '192.0.2.2', dstPort: 443 })).decision.action).toBe('permit');
 
       // the review drivers move the reviewed instant forward only, never the live world
       const reviewedAt = byPosition.review.at;

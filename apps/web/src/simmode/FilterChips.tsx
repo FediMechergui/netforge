@@ -1,3 +1,4 @@
+import { DROP_VOCAB, dropLabel } from '../vocab/drops';
 /**
  * simmode/FilterChips.tsx — the chip rows that compose a `TraceFilter` (ARCHITECTURE-P1 §4.11, §7 "Sim-mode
  * list"). One presentational component serves both the event list and the breakpoint editor; all state lives in
@@ -39,6 +40,8 @@ export function chipTitle(group: ChipGroup, value: string, on: boolean): string 
       const v = protocolVocab(value);
       return `${verb} ${v.label}. ${v.hint} Drawn as a ${v.shape} badged ${v.letter}.`;
     }
+    case 'reasons':
+      return `${verb} drops: ${dropLabel(value)}`;
     case 'devices':
       return `${verb} events that mention ${value}`;
     case 'vlans':
@@ -136,6 +139,13 @@ export function FilterChips({ idPrefix, selection, onToggle, onBackground, devic
           />
         ))}
       </div>
+
+      <details>
+        <summary>Drop reasons</summary>
+        <div className="dock-toolbar" role="group" aria-label="Drop reasons">
+          {Object.values(DROP_VOCAB).map((reason) => <Chip key={reason.reason} group="reasons" value={reason.reason} text={reason.tag} on={chipIsOn(selection, 'reasons', reason.reason)} onToggle={onToggle} />)}
+        </div>
+      </details>
 
       <div className="dock-toolbar" role="group" aria-labelledby={rowId('devices')}>
         <span className="mode-label" id={rowId('devices')}>

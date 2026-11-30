@@ -18,6 +18,7 @@ import {
   TOPOLOGY_SCHEMA_ID_1_2,
   TOPOLOGY_SCHEMA_ID_1_3,
   TOPOLOGY_SCHEMA_ID_1_4,
+  TOPOLOGY_SCHEMA_ID_1_5,
   hasV14Content,
   schemaIdFor,
   type Topology,
@@ -79,10 +80,11 @@ const errorsOf = (doc: unknown): string[] => {
 };
 
 describe('the 1.4 id and schemaIdFor', () => {
-  it('1.4 is the fifth and latest id', () => {
+  it('1.4 remains the fifth accepted id; P4 appends 1.5', () => {
     expect(TOPOLOGY_SCHEMA_ID_1_4).toBe('netforge.topology/1.4');
-    expect(TOPOLOGY_SCHEMA_IDS.at(-1)).toBe(TOPOLOGY_SCHEMA_ID_1_4);
-    expect(LATEST_TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_4);
+    expect(TOPOLOGY_SCHEMA_IDS.at(4)).toBe(TOPOLOGY_SCHEMA_ID_1_4);
+    expect(TOPOLOGY_SCHEMA_IDS.at(-1)).toBe(TOPOLOGY_SCHEMA_ID_1_5);
+    expect(LATEST_TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_5);
   });
 
   it('is 1.4 only when a 1.4 member is present, whatever the profile', () => {
@@ -111,7 +113,7 @@ describe('the 1.4 id and schemaIdFor', () => {
 });
 
 describe('migration 1.3 → 1.4', () => {
-  it('is one identity step plus the schema id, never mutating its input; 1.4 has no step', () => {
+  it('is one identity step plus the schema id, never mutating its input; 1.4 now has its P4 identity step', () => {
     const step = TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_3];
     expect(step?.from).toBe(TOPOLOGY_SCHEMA_ID_1_3);
     expect(step?.to).toBe(TOPOLOGY_SCHEMA_ID_1_4);
@@ -121,7 +123,8 @@ describe('migration 1.3 → 1.4', () => {
     expect(out).not.toBe(input);
     expect(out).toEqual({ ...input, schema: TOPOLOGY_SCHEMA_ID_1_4 });
     expect(JSON.stringify(input)).toBe(before);
-    expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_4]).toBeUndefined();
+    expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_4]?.to).toBe(TOPOLOGY_SCHEMA_ID_1_5);
+    expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_5]).toBeUndefined();
   });
 
   it('migrateTopology walks to 1.4 only for 1.4 content; a P3 document stays 1.3', () => {
@@ -215,9 +218,9 @@ describe('the 1.4 field set', () => {
   });
 
   it('the catalog check: flash and the register need DeviceModel.storage; files: needs a host', () => {
-    // the real catalog has no storage before the W4b flip: a 1.4 router document is refused, honestly, by name
+    // A historical P3 catalog has no storage; the activated catalog accepts the same document.
     try {
-      prepareTopologyLoad(json(v14Doc()), realCatalog);
+      prepareTopologyLoad(json(v14Doc()), createStagedCatalog({ stage: 'P3' }));
       expect.unreachable();
     } catch (e) {
       expect((e as TopologyLoadError).problems.map((p) => p.message)).toEqual([
@@ -226,7 +229,8 @@ describe('the 1.4 field set', () => {
       ]);
     }
     // the staged P3c catalog (P3C_STORAGE) loads it; the in-memory id is the latest, the content unchanged
-    expect(prepareTopologyLoad(json(v14Doc()), p3cCatalog)).toEqual(v14Doc());
+    expect(prepareTopologyLoad(json(v14Doc()), p3cCatalog)).toEqual({...v14Doc(),schema:LATEST_TOPOLOGY_SCHEMA_ID});
+    expect(prepareTopologyLoad(json(v14Doc()), realCatalog)).toEqual({...v14Doc(),schema:LATEST_TOPOLOGY_SCHEMA_ID});
     // a host carries no flash:; a router carries no files: (P3a's rule, unchanged)
     const wrong: Topology = {
       ...v14Doc(),

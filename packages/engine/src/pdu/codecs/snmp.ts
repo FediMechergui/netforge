@@ -634,6 +634,28 @@ function pduBytes(fields: Readonly<Fields>): number[] {
   ]);
 }
 
+/** The BER ScopedPDU encrypted by a USM privacy provider (RFC 3412). */
+export function encodeSnmpScopedPdu(fields: Record<string, FieldValue>): Uint8Array {
+  return Uint8Array.from(tlv(BER_TAG.sequence, [
+    ...tlv(BER_TAG.octets, octetsField(fields, 'contextEngineId')),
+    ...tlv(BER_TAG.octets, latin1Bytes('snmp.contextName', strField('snmp', fields, 'contextName', ''))),
+    ...pduBytes(fields),
+  ]));
+}
+
+/** Decode a decrypted ScopedPDU; malformed ciphertext never escapes as an exception. */
+export function decodeSnmpScopedPdu(bytes: Uint8Array): Record<string, FieldValue> | undefined {
+  try {
+    const scoped = expectTlv(bytes, 0, bytes.length, BER_TAG.sequence, 'ScopedPDU');
+    if (scoped.end !== bytes.length) return undefined;
+    const ce = expectTlv(bytes, scoped.content, scoped.end, BER_TAG.octets, 'contextEngineID');
+    const cn = expectTlv(bytes, ce.end, scoped.end, BER_TAG.octets, 'contextName');
+    const fields: Fields = { contextEngineId: bytes.slice(ce.content, ce.end), contextName: latin1(bytes, cn.content, cn.end) };
+    decodePdu(bytes, cn.end, scoped.end, fields, {});
+    return fields;
+  } catch { return undefined; }
+}
+
 function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8Array {
   if (payload.length > 0) throw new Error('snmp: an SNMP message carries no inner layer');
   const version = int(fields, 'version', SNMP_VERSION.v2c, 0, I32_MAX);
@@ -666,11 +688,7 @@ function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8A
     if (!(enc instanceof Uint8Array)) throw new Error('snmp.encrypted is required (a Uint8Array) when msgFlags has the privacy bit');
     data = tlv(BER_TAG.octets, enc);
   } else {
-    data = tlv(BER_TAG.sequence, [
-      ...tlv(BER_TAG.octets, octetsField(fields, 'contextEngineId')),
-      ...tlv(BER_TAG.octets, latin1Bytes('snmp.contextName', strField('snmp', fields, 'contextName', ''))),
-      ...pduBytes(fields),
-    ]);
+    data = Array.from(encodeSnmpScopedPdu(fields));
   }
   return Uint8Array.from(tlv(BER_TAG.sequence, [...ver, ...global, ...tlv(BER_TAG.octets, usm), ...data]));
 }

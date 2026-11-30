@@ -23,7 +23,7 @@
  */
 import type { ArgSpec, CommandSpec, PortRequirement } from '../../contracts/cli.js';
 import type { Capability } from '../../contracts/catalog.js';
-import { choiceArg, debugSpecs, type GrammarDebugCategory, ifaceArg, intArg, ipv4Arg, NFOS_ONLY } from './core-exec.js';
+import { choiceArg, debugSpecs, type GrammarDebugCategory, ifaceArg, intArg, ipv4Arg, NFOS_ONLY, secretArg } from './core-exec.js';
 
 /** Handler ids of the OSPF fragment. Never rename. */
 export const OSPF_HANDLERS = {
@@ -42,6 +42,9 @@ export const OSPF_HANDLERS = {
   // W3 cli part 2
   showIpOspfDatabase: 'show.ip-ospf-database',
   showIpProtocols: 'show.ip-protocols',
+  ospfAreaAuthentication: 'ospf.area-authentication',
+  ifOspfAuthentication: 'ospf.if-authentication',
+  showIpOspfBorderRouters: 'show.ip-ospf-border-routers',
 } as const;
 
 /** @since P3 Capabilities that run OSPF (the W4 catalog adds the daemon to `routing`, §2.1). */
@@ -60,7 +63,7 @@ export const OSPF_SHOW_DETAIL_ARG = 'detail';
 /** @since P3 Arg (`fixedArgs`) of the typed `show ip ospf database` forms: which LSA type to print in full. */
 export const OSPF_DB_TYPE_ARG = 'type';
 /** @since P3 Values of OSPF_DB_TYPE_ARG (§5.8): router (type 1), network (type 2) and external (type 5) LSAs. */
-export const OSPF_DB_TYPES = Object.freeze(['router', 'network', 'external'] as const);
+export const OSPF_DB_TYPES = Object.freeze(['router', 'network', 'external', 'summary', 'asbr-summary'] as const);
 /** @since P3 Arg (`fixedArgs`) of `show ip ospf database … self-originate`: only the LSAs this router originated. */
 export const OSPF_DB_SELF_ARG = 'self';
 /** @since P3 The `show ip route` source filter value of `show ip route ospf` (`RouteRow.source`). */
@@ -88,6 +91,8 @@ const OBJ_LSA_TYPE: Readonly<Record<(typeof OSPF_DB_TYPES)[number], readonly str
   router: ['CCNA3.ospf.12'],
   network: ['CCNA3.ospf.12'],
   external: ['CCNA3.ospf.13'],
+  summary: ['CCNA3.ospf.12'],
+  'asbr-summary': ['CCNA3.ospf.13'],
 });
 const OBJ_PROTOCOLS = ['CCNA3.ospf.1', 'CCNA3.eigrp.1'];
 
@@ -174,11 +179,14 @@ function ospfDatabaseSpecs(): CommandSpec[] {
     router: "Router LSAs (type 1) in full: each router's links and their costs",
     network: "Network LSAs (type 2) in full: each segment's mask and attached routers",
     external: 'External LSAs (type 5) in full: routes from outside OSPF, such as a default route',
+    summary: 'Summary LSAs (type 3): networks reached through another area',
+    'asbr-summary': 'ASBR summary LSAs (type 4): paths to AS boundary routers',
   };
   for (const type of OSPF_DB_TYPES) {
-    out.push({ ...base, path: ['show', 'ip', 'ospf', 'database', type], help: typeHelp[type], fixedArgs: { [OSPF_DB_TYPE_ARG]: type }, objectives: OBJ_LSA_TYPE[type] });
+    out.push({ ...base, since: type === 'summary' || type === 'asbr-summary' ? 'P3c' : 'P3', path: ['show', 'ip', 'ospf', 'database', type], help: typeHelp[type], fixedArgs: { [OSPF_DB_TYPE_ARG]: type }, objectives: OBJ_LSA_TYPE[type] });
     out.push({
       ...base,
+      since: type === 'summary' || type === 'asbr-summary' ? 'P3c' : 'P3',
       path: ['show', 'ip', 'ospf', 'database', type, 'self-originate'],
       help: 'Only the LSAs this router originated',
       fixedArgs: { [OSPF_DB_TYPE_ARG]: type, ...self },
@@ -190,6 +198,13 @@ function ospfDatabaseSpecs(): CommandSpec[] {
 
 /** The OSPF command table. */
 export const OSPF_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
+  { ...ROUTER, since: 'P3c', path: ['area', '<area>', 'authentication', '<type>'], args: { area: AREA_ARG, type: choiceArg('Authentication mode (plain password when omitted)', ['message-digest'], true) }, help: 'Require authentication on interfaces in this area', handler: H.ospfAreaAuthentication, objectives: OBJ_ON },
+  { ...IF_LINE, since: 'P3c', path: ['ip', 'ospf', 'authentication', '<type>'], args: { type: choiceArg('Override the area authentication mode', ['message-digest', 'null'], true) }, help: 'Set interface OSPF authentication', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'authentication' }, objectives: OBJ_ON },
+  { ...IF_LINE, since: 'P3c', noArgsOptional: true, path: ['ip', 'ospf', 'authentication-key', '<key>'], args: { key: secretArg('Shared OSPF password; the first eight bytes are used') }, help: 'Set the OSPF plain-password key', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'authentication-key' }, objectives: OBJ_ON },
+  { ...IF_LINE, since: 'P3c', noArgsOptional: true, path: ['ip', 'ospf', 'message-digest-key', '<id>', 'md5', '<key>'], args: { id: intArg('Key identifier', 1, 255), key: secretArg('Shared OSPF keyed-MD5 secret') }, help: 'Add or replace an OSPF MD5 key', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'message-digest-key' }, objectives: OBJ_ON },
+  { ...IF_LINE, since: 'P3c', path: ['ip', 'ospf', 'message-digest-key', '<id>'], args: { id: intArg('Key identifier to remove with no', 1, 255) }, help: 'Remove this key with no; add md5 and a secret to configure it', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'message-digest-key' }, objectives: OBJ_ON },
+  { ...IF_LINE, since: 'P3c', path: ['ip', 'ospf', 'mtu-ignore'], help: 'Skip the received database-description MTU check', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'mtu-ignore' }, objectives: OBJ_ON },
+  { mode: '@exec', privilege: 1, grammars: NFOS_ONLY, requiresAny: OSPF_CAPABILITIES, since: 'P3c', filterable: true, path: ['show', 'ip', 'ospf', 'border-routers'], help: 'Reachable area and AS boundary routers with costs and next hops', handler: H.showIpOspfBorderRouters, objectives: OBJ_LSDB },
   {
     ...GLOBAL,
     path: ['router', 'ospf', '<pid>'],

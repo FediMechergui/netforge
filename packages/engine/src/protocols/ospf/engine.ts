@@ -26,7 +26,6 @@ import {
   ospfNbrKey,
   type OspfAreaId,
   type OspfIsmState,
-  type OspfLsaRow,
   type OspfNetworkType,
   type OspfNsmState,
   type OspfStateView,
@@ -49,11 +48,10 @@ import { ackDirectly, directDestination, floodOut, type FloodIface, type OspfAck
 import type { OspfHelloCheck } from './hello-check.js';
 import { ismOutcome, OSPF_ISM_EVENT_NAMES } from './ism.js';
 import {
-  lsaKeyOf,
   rowInstance,
   wireInstance,
-  type OspfLsaBody,
-  type OspfLsaWire,
+  type OspfLsaBody as V4Body,
+  type OspfLsaWire as V4Wire,
 } from './lsdb.js';
 import {
   dbdVerdict,
@@ -74,6 +72,7 @@ import {
 } from './nsm.js';
 import { lsaGenAt } from './originate.js';
 import type { OspfAreaRoot } from './routes.js';
+import type { OspfDbRow, OspfLsaIdentity, OspfLsaWireHeader } from '../../core/ospf-types.js';
 
 /** @since P3 The daemon's process name (D7). */
 export const OSPF_PROCESS: ProcessName = 'ospf';
@@ -113,6 +112,8 @@ export interface Nbr {
   readonly port: PortId;
   readonly routerId: Ipv4Address;
   address: Ipv4Address;
+  /** OSPFv3 interface ID learned from the neighbour's hello. Absent for v2. */
+  ifaceId?: number;
   priority: number;
   state: OspfNsmState;
   stateSince: SimTime;
@@ -156,6 +157,9 @@ export interface Iface {
   networkType: OspfNetworkType;
   address?: Ipv4Address;
   prefixLen?: number;
+  /** OSPFv3's stable local interface ID and advertised global prefixes; absent for v2. */
+  ifaceId?: number;
+  prefixes?: readonly { prefix: string; prefixLen: number; metric: number }[];
   cost: number;
   costSource: 'bandwidth' | 'configured';
   priority: number;
@@ -195,6 +199,8 @@ export interface IfaceWant {
   readonly networkType: OspfNetworkType;
   readonly address?: Ipv4Address;
   readonly prefixLen?: number;
+  readonly ifaceId?: number;
+  readonly prefixes?: readonly { prefix: string; prefixLen: number; metric: number }[];
   readonly cost: number;
   readonly costSource: 'bandwidth' | 'configured';
   readonly priority: number;
@@ -265,35 +271,36 @@ export interface OspfPacketIn {
  * protocols/ospf/lsdb.ts (types 1, 2, 5; scope = the area or 'as'); a v3 family adds the link scope (`link:<port>`,
  * type 0x0008) and the function-coded types 0x2001… through the same members.
  */
-export interface OspfLsaOps {
+export interface OspfLsaOps<B extends OspfLsaIdentity = V4Body, W extends OspfLsaWireHeader = V4Wire> {
   /** The PDU layer an LSA (or an LSA header copy) travels in ('ospf-lsa'; v3 'ospf6-lsa'). */
   readonly proto: ProtoName;
+  keyOf(scope: string, type: number, lsid: string, advRouter: string): string;
   /** One LSA layer's fields as an LSA (undefined when the header is incomplete). */
-  wireOf(fields: Readonly<Record<string, FieldValue>>): OspfLsaWire | undefined;
+  wireOf(fields: Readonly<Record<string, FieldValue>>, wire?: Uint8Array): W | undefined;
   /** An LSA type the family speaks (anything else is a SeqNumberMismatch in a DBD, discarded in an update). */
   isKnownType(type: number): boolean;
   /** The flooding scope of an LSA of `type` received on `port` in `area` (or originated under the key scope `area`). */
   scopeOf(type: number, area: OspfAreaId, port?: PortId): OspfAreaId | 'as';
   /** The rows a database description to a neighbour on `i` summarises (unsorted). */
-  forIface(rows: Iterable<OspfLsaRow>, i: Iface): OspfLsaRow[];
+  forIface(rows: Iterable<OspfDbRow<B>>, i: Iface): OspfDbRow<B>[];
   /** An LSA of `scope` is flooded out `i`. */
   floodsOn(scope: OspfAreaId | 'as', i: Iface): boolean;
   /** Database order (§4.5). */
-  sorted(rows: Iterable<OspfLsaRow>): OspfLsaRow[];
+  sorted(rows: Iterable<OspfDbRow<B>>): OspfDbRow<B>[];
   /** A full LSA as an update carries it at `now`. */
-  layerOf(row: OspfLsaRow, now: SimTime): LayerSpec;
+  layerOf(row: OspfDbRow<B>, now: SimTime): LayerSpec;
   /** A header copy of an installed row at `now` (DBD). */
-  headerLayerOf(row: OspfLsaRow, now: SimTime): LayerSpec;
+  headerLayerOf(row: OspfDbRow<B>, now: SimTime): LayerSpec;
   /** A header copy of a received LSA (acknowledgement). */
-  wireHeaderLayerOf(w: OspfLsaWire): LayerSpec;
+  wireHeaderLayerOf(w: W): LayerSpec;
   /** The row of a received full LSA installed at `now`. */
-  rowOf(w: OspfLsaWire, scope: OspfAreaId | 'as', now: SimTime, self: boolean): OspfLsaRow;
+  rowOf(w: W, scope: OspfAreaId | 'as', now: SimTime, self: boolean): OspfDbRow<B>;
   /** The row of a self-originated LSA: `body` with sequence `seq`, its checksum and length, installed at `now`. */
-  selfRowOf(key: string, scope: OspfAreaId | 'as', body: OspfLsaBody, seq: number, now: SimTime): OspfLsaRow;
+  selfRowOf(key: string, scope: OspfAreaId | 'as', body: B, seq: number, now: SimTime): OspfDbRow<B>;
   /** Content equality (the header is not content). */
-  bodyEqual(a: Partial<OspfLsaBody>, b: Partial<OspfLsaBody>): boolean;
+  bodyEqual(a: Partial<B>, b: Partial<B>): boolean;
   /** The debug text of an LSA. */
-  text(l: Pick<OspfLsaWire, 'type' | 'lsid' | 'advRouter' | 'seq'>): string;
+  text(l: OspfLsaIdentity & { readonly seq: number }): string;
   /** One link-state request entry, and the entries of a request packet. */
   requestEntryOf(type: number, lsid: Ipv4Address, advRouter: Ipv4Address): string;
   parseRequests(text: string): { type: number; lsid: Ipv4Address; advRouter: Ipv4Address }[];
@@ -302,7 +309,7 @@ export interface OspfLsaOps {
 }
 
 /** @since P3c What desiredSelf hands the family: the running process and the engine's interfaces. */
-export interface OspfOriginView {
+export interface OspfOriginView<B extends OspfLsaIdentity = V4Body> {
   readonly proc: Proc;
   readonly cfg: OspfConfig | undefined;
   /** Interfaces in canonical port order. */
@@ -310,7 +317,7 @@ export interface OspfOriginView {
   /** The areas of the interfaces, in first-seen canonical order. */
   readonly areas: readonly OspfAreaId[];
   readonly haveDefault: boolean;
-  readonly lsdb: ReadonlyMap<string, OspfLsaRow>;
+  readonly lsdb: ReadonlyMap<string, OspfDbRow<B>>;
 }
 
 /**
@@ -318,7 +325,7 @@ export interface OspfOriginView {
  * address family and the packet version. One instance per daemon instance (it may keep per-instance state, as v2's IP
  * identification counter). v2: protocols/ospf/family-v4.ts; v3: family-v6.ts (W2a/W3a).
  */
-export interface OspfFamily {
+export interface OspfFamily<B extends OspfLsaIdentity = V4Body, W extends OspfLsaWireHeader = V4Wire> {
   /** The daemon name: the process of every debug event and the StateView, the owner of every request. */
   readonly name: ProcessName;
   /** The OSPF version a received packet must carry (2; v3 3). */
@@ -332,7 +339,12 @@ export interface OspfFamily {
   readonly allDRouters: string;
   /** The options of the DBD (and, through `helloFields`, the hello): v2 E 0x02; v3 V6|E|R 0x13. */
   readonly dbdOptions: number;
-  readonly lsa: OspfLsaOps;
+  /** v2 elects by interface address; v3 declares router IDs. Transport still uses the neighbour address. */
+  electionId(routerId: string, address: string): string;
+  readonly debug: Readonly<Record<keyof typeof OSPF_DEBUG, string>>;
+  /** A received LSA can change a self-originated LSA, e.g. a Link-LSA changes the DR's prefix list. */
+  originatesAfter?(row: OspfDbRow<B>): boolean;
+  readonly lsa: OspfLsaOps<B, W>;
 
   // ── packets ──
   /** The outer layers of one packet from `i` to `dst` (the IP header and the OSPF header with `fields`). */
@@ -363,23 +375,27 @@ export interface OspfFamily {
 
   // ── origination and routes ──
   /** Every self LSA this router wants now, by key. */
-  desiredSelf(view: OspfOriginView): Map<string, OspfLsaBody>;
+  desiredSelf(view: OspfOriginView<B>): Map<string, B>;
   /** An LSA that names this router: its own advertising router, or a network-LSA for one of its addresses. */
-  isSelf(ctx: ProcessCtx, proc: Proc, ifaces: ReadonlyMap<PortId, Iface>, w: Pick<OspfLsaWire, 'type' | 'lsid' | 'advRouter'>): boolean;
-  /** The SPF of every area and the merged routes (rows in key order). */
-  computeRoutes(lsdb: readonly OspfLsaRow[], routerId: Ipv4Address, areas: readonly OspfAreaRoot[], opts: { readonly maximumPaths: number; readonly now: SimTime }): { readonly rows: readonly TableRow[]; readonly routes: readonly unknown[]; readonly trees: { area: OspfAreaId; tree: SpfTree }[] };
+  isSelf(ctx: ProcessCtx, proc: Proc, ifaces: ReadonlyMap<PortId, Iface>, w: OspfLsaIdentity): boolean;
+  /**
+   * The SPF of every area and the merged routes (rows in key order). @since P3c [S4] `summaries`: the summary LSAs this
+   * router wants to originate after this SPF, by LSDB key (an ABR; absent or empty: none); the engine diffs them
+   * against its self-originated rows and keeps them in `desiredSelf` until the next SPF.
+   */
+  computeRoutes(lsdb: readonly OspfDbRow<B>[], routerId: Ipv4Address, areas: readonly OspfAreaRoot[], opts: { readonly maximumPaths: number; readonly now: SimTime; readonly ifaces: readonly Iface[] }): { readonly rows: readonly TableRow[]; readonly routes: readonly unknown[]; readonly trees: { area: OspfAreaId; tree: SpfTree }[]; readonly summaries?: ReadonlyMap<string, B> };
   /** The ONE route batch of an SPF (v2 `ipv4.routes`; v3 `ipv6.routes`); `[]` withdraws every route. */
   routesAction(rows: readonly TableRow[]): Action;
   /** The debug text of one route row. */
   routeText(r: TableRow): string;
   /** The RIB watch request (v2 `ipv4.ribWatch`); `[]` stops watching. */
-  watchAction(keys: readonly string[]): Action;
+  watchAction?(keys: readonly string[]): Action;
 
   // ── table rows ──
   ifRow(ctx: ProcessCtx, proc: Proc, i: Iface): TableRow;
   nbrRow(ctx: ProcessCtx, i: Iface, n: Nbr): TableRow;
   /** The `lsdb` table row of an installed LSA (v2: the row itself). */
-  lsdbRow(row: OspfLsaRow): TableRow;
+  lsdbRow(row: OspfDbRow<B>): TableRow;
 
   // ── the daemon half (createOspfProcess) ──
   /** The device's configuration holds this family's process section. */
@@ -389,13 +405,13 @@ export interface OspfFamily {
   /** The request kind of `clear … ospf process`. */
   readonly clearKind: ProcessRequest['kind'];
   /** The coalesced `resync` timer fired: read the configuration and the ports, then reconcile the engine. */
-  resync(eng: OspfEngine, ctx: ProcessCtx, out: Out): void;
+  resync(eng: OspfEngine<B>, ctx: ProcessCtx, out: Out): void;
   /** A transport event (v2: `ipv4.ribChanged`). */
-  onEvent(eng: OspfEngine, ctx: ProcessCtx, ev: ProcessEvent): Action[];
+  onEvent(eng: OspfEngine<B>, ctx: ProcessCtx, ev: ProcessEvent): Action[];
 }
 
 /** @since P3c The OSPF adjacency engine (the module header): one instance per daemon instance. */
-export function createOspfEngine(family: OspfFamily): OspfEngine {
+export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWireHeader>(family: OspfFamily<B, W>): OspfEngine<B> {
   const NAME = family.name;
   const L = family.lsa;
   const ALL_ROUTERS = family.allRouters;
@@ -406,7 +422,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   let cfg: OspfConfig | undefined;
   const ifaces = new Map<PortId, Iface>();
   /** The LSDB (the `ospf-lsdb` table mirrors it). */
-  const lsdb = new Map<string, OspfLsaRow>();
+  const lsdb = new Map<string, OspfDbRow<B>>();
   const lastOrig = new Map<string, SimTime>();
   const genDue = new Map<string, SimTime>();
   const warDue = new Map<string, SimTime>();
@@ -422,6 +438,8 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   let trees: { area: OspfAreaId; tree: SpfTree }[] = [];
   let routesSent = false;
   let lastRoutes: readonly TableRow[] = [];
+  /** @since P3c [S4] The summary LSAs the last SPF wanted (`computeRoutes().summaries`): part of `desiredSelf` until the next SPF. */
+  let wantedSummaries: ReadonlyMap<string, B> = new Map();
   let watchKeys: string[] = [];
   let haveDefault = false;
   let refreshAt: SimTime | undefined;
@@ -446,8 +464,8 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   }
 
   function transition(ctx: ProcessCtx, message: string, fsm: FsmTransition): void {
-    ctx.transition(OSPF_DEBUG.adj, message, fsm);
-    record(ctx, OSPF_DEBUG.adj, message, { fsm });
+    ctx.transition(family.debug.adj, message, fsm);
+    record(ctx, family.debug.adj, message, { fsm });
   }
 
   // ── tables ────────────────────────────────────────────────────────────────
@@ -473,7 +491,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     nbrTable(ctx)?.set(row);
   }
 
-  function installRow(ctx: ProcessCtx, row: OspfLsaRow): void {
+  function installRow(ctx: ProcessCtx, row: OspfDbRow<B>): void {
     lsdb.set(row.key, row);
     lsdbTable(ctx)?.set(family.lsdbRow(row));
   }
@@ -533,7 +551,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const built: LayerSpec[] = [...family.packetLayers(proc, i, dst, type, fields), ...inner];
     const layers = family.seal === undefined ? built : family.seal(ctx, proc, i, built);
     const pdu = ctx.newPdu(layers, meta);
-    debug(ctx, OSPF_DEBUG.packet, `${i.port}: sent ${ospfPacketText(type)} to ${dst}${detail === '' ? '' : `, ${detail}`} (pdu ${pdu.id})`, { port: i.port, dst, type, pdu: pdu.id });
+    debug(ctx, family.debug.packet, `${i.port}: sent ${ospfPacketText(type)} to ${dst}${detail === '' ? '' : `, ${detail}`} (pdu ${pdu.id})`, { port: i.port, dst, type, pdu: pdu.id });
     out.actions.push(family.sendAction(proc, i, dst, type, pdu));
     return pdu;
   }
@@ -543,7 +561,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const fields = family.helloFields(i, heard);
     if (fields === undefined) return;
     i.helloCount++;
-    debug(ctx, OSPF_DEBUG.hello, `${i.port}: hello sent (${why}): DR ${i.dr}, BDR ${i.bdr}, neighbours ${heard.length === 0 ? 'none' : heard.join(', ')}`, { port: i.port, dr: i.dr, bdr: i.bdr, neighbors: heard });
+    debug(ctx, family.debug.hello, `${i.port}: hello sent (${why}): DR ${i.dr}, BDR ${i.bdr}, neighbours ${heard.length === 0 ? 'none' : heard.join(', ')}`, { port: i.port, dr: i.dr, bdr: i.bdr, neighbors: heard });
     sendPacket(ctx, out, i, ALL_ROUTERS, OSPF_PACKET.hello, fields, [], `DR ${i.dr} BDR ${i.bdr}`);
   }
 
@@ -569,7 +587,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     if (batch.length === 0) return;
     n.lastLsr = batch.map(([k]) => k);
     const requests = batch.map(([, r]) => L.requestEntryOf(r.type, r.lsid, r.advRouter)).join(';');
-    debug(ctx, OSPF_DEBUG.flood, `${i.port}: requesting ${batch.length} ${batch.length === 1 ? 'LSA' : 'LSAs'} from ${n.routerId}`, { port: i.port, neighbor: n.routerId, requests });
+    debug(ctx, family.debug.flood, `${i.port}: requesting ${batch.length} ${batch.length === 1 ? 'LSA' : 'LSAs'} from ${n.routerId}`, { port: i.port, neighbor: n.routerId, requests });
     sendPacket(ctx, out, i, groupOf(directDestination(i.networkType, n.address)), OSPF_PACKET.lsr, { requests }, [], `${batch.length} requests`);
   }
 
@@ -600,7 +618,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     e.keys.add(key);
   }
 
-  function queueAck(out: Out, i: Iface, n: Nbr, w: OspfLsaWire): void {
+  function queueAck(out: Out, i: Iface, n: Nbr, w: W): void {
     const dst = groupOf(directDestination(i.networkType, n.address));
     const k = `${i.port}|${dst}`;
     let e = out.acks.get(k);
@@ -608,7 +626,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       e = { port: i.port, dst, headers: new Map() };
       out.acks.set(k, e);
     }
-    e.headers.set(lsaKeyOf(L.scopeOf(w.type, i.area, i.port), w.type, w.lsid, w.advRouter), L.wireHeaderLayerOf(w));
+    e.headers.set(L.keyOf(L.scopeOf(w.type, i.area, i.port), w.type, w.lsid, w.advRouter), L.wireHeaderLayerOf(w));
   }
 
   /** Emit the bundled updates (flooded, then direct) and acknowledgements of this handler call. */
@@ -617,12 +635,12 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       for (const b of bundles.values()) {
         const i = ifaces.get(b.port);
         if (i === undefined || i.state === 'down') continue;
-        const rows = L.sorted([...b.keys].map((k) => lsdb.get(k)).filter((r): r is OspfLsaRow => r !== undefined));
-        let chunk: OspfLsaRow[] = [];
+        const rows = L.sorted([...b.keys].map((k) => lsdb.get(k)).filter((r): r is OspfDbRow<B> => r !== undefined));
+        let chunk: OspfDbRow<B>[] = [];
         let bytes = 4;
         const flush = (): void => {
           if (chunk.length === 0) return;
-          debug(ctx, OSPF_DEBUG.flood, `${i.port}: ${kind} update to ${b.dst}: ${chunk.map((r) => L.text(r)).join('; ')}`, { port: i.port, dst: b.dst, lsas: chunk.map((r) => r.key) });
+          debug(ctx, family.debug.flood, `${i.port}: ${kind} update to ${b.dst}: ${chunk.map((r) => L.text(r)).join('; ')}`, { port: i.port, dst: b.dst, lsas: chunk.map((r) => r.key) });
           sendPacket(ctx, out, i, b.dst, OSPF_PACKET.lsu, {}, chunk.map((r) => L.layerOf(r, ctx.now)), `${chunk.length} ${chunk.length === 1 ? 'LSA' : 'LSAs'}`);
           chunk = [];
           bytes = 4;
@@ -643,7 +661,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       const headers = [...a.headers.values()];
       for (let at = 0; at < headers.length; at += OSPF_DBD_MAX_HEADERS) {
         const part = headers.slice(at, at + OSPF_DBD_MAX_HEADERS);
-        debug(ctx, OSPF_DEBUG.flood, `${i.port}: acknowledging ${part.length} ${part.length === 1 ? 'LSA' : 'LSAs'} to ${a.dst}`, { port: i.port, dst: a.dst });
+        debug(ctx, family.debug.flood, `${i.port}: acknowledging ${part.length} ${part.length === 1 ? 'LSA' : 'LSAs'} to ${a.dst}`, { port: i.port, dst: a.dst });
         sendPacket(ctx, out, i, a.dst, OSPF_PACKET.lsack, {}, part, `${part.length} headers`);
       }
     }
@@ -704,7 +722,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     if (i.silent) {
       if (i.networkType === 'broadcast' && i.address !== undefined) {
         // a passive LAN can have no neighbour: it elects itself at once (no wait)
-        const r = electDesignatedRouter({ routerId: proc!.routerId, address: i.address, priority: i.priority, dr: OSPF_NO_DR, bdr: OSPF_NO_DR }, []);
+        const r = electDesignatedRouter({ routerId: proc!.routerId, address: family.electionId(proc!.routerId, i.address), priority: i.priority, dr: OSPF_NO_DR, bdr: OSPF_NO_DR }, []);
         i.dr = r.dr;
         i.bdr = r.bdr;
         i.drRid = r.drRouterId;
@@ -748,11 +766,11 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   /** RFC 2328 §9.4 on `i`, then AdjOK? for its neighbours (D9: the DR-change hello). */
   function elect(ctx: ProcessCtx, out: Out, i: Iface, cause: string): void {
     if (proc === undefined || i.address === undefined) return;
-    const self: OspfDrCandidate = { routerId: proc.routerId, address: i.address, priority: i.priority, dr: i.dr, bdr: i.bdr };
+    const self: OspfDrCandidate = { routerId: proc.routerId, address: family.electionId(proc!.routerId, i.address), priority: i.priority, dr: i.dr, bdr: i.bdr };
     const cands: OspfDrCandidate[] = [...i.nbrs.values()]
       .filter((n) => nsmAtLeast(n.state, '2way'))
       .sort(byRid)
-      .map((n) => ({ routerId: n.routerId, address: n.address, priority: n.priority, dr: n.declared?.dr ?? OSPF_NO_DR, bdr: n.declared?.bdr ?? OSPF_NO_DR }));
+      .map((n) => ({ routerId: n.routerId, address: family.electionId(n.routerId, n.address), priority: n.priority, dr: n.declared?.dr ?? OSPF_NO_DR, bdr: n.declared?.bdr ?? OSPF_NO_DR }));
     const r = electDesignatedRouter(self, cands);
     const changed = r.dr !== i.dr || r.bdr !== i.bdr;
     i.dr = r.dr;
@@ -760,7 +778,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     i.drRid = r.drRouterId;
     i.bdrRid = r.bdrRouterId;
     setIfState(ctx, out, i, r.state, cause);
-    debug(ctx, OSPF_DEBUG.adj, `${i.port} election: DR ${r.drRouterId ?? 'none'} (${r.dr}), BDR ${r.bdrRouterId ?? 'none'} (${r.bdr})`, { port: i.port, dr: r.dr, bdr: r.bdr, reran: r.reran });
+    debug(ctx, family.debug.adj, `${i.port} election: DR ${r.drRouterId ?? 'none'} (${r.dr}), BDR ${r.bdrRouterId ?? 'none'} (${r.bdr})`, { port: i.port, dr: r.dr, bdr: r.bdr, reran: r.reran });
     if (changed) {
       i.pairMark = i.helloCount;
       if (!i.drHelloArmed && !i.silent) {
@@ -779,7 +797,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     if (i.address === undefined) return;
     for (const n of [...i.nbrs.values()].sort(byRid)) {
       if (!nsmAtLeast(n.state, '2way')) continue;
-      const ok = ospfAdjacencyOk(i.networkType, { address: i.address, dr: i.dr, bdr: i.bdr }, n.address);
+      const ok = ospfAdjacencyOk(i.networkType, { address: family.electionId(proc!.routerId, i.address), dr: i.dr, bdr: i.bdr }, family.electionId(n.routerId, n.address));
       if (n.state === '2way' && ok) enterExStart(ctx, out, i, n, OSPF_NSM_EVENT_NAMES['adj-ok'], false);
       else if (nsmAtLeast(n.state, 'exstart') && !ok) {
         clearExchange(n, out);
@@ -902,7 +920,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     for (const l of layers) {
       const w = L.wireOf(l.fields);
       if (w === undefined || !L.isKnownType(w.type)) return false;
-      const key = lsaKeyOf(L.scopeOf(w.type, i.area, i.port), w.type, w.lsid, w.advRouter);
+      const key = L.keyOf(L.scopeOf(w.type, i.area, i.port), w.type, w.lsid, w.advRouter);
       const db = lsdb.get(key);
       if (db === undefined || compareLsaInstances(wireInstance(w), rowInstance(db, ctx.now)) > 0) {
         n.requests.set(key, { ...wireInstance(w), type: w.type, lsid: w.lsid, advRouter: w.advRouter });
@@ -950,7 +968,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const routerId = str(f.routerId);
     if (!check.ok) {
       i.rejected = { from: src, routerId, reason: check.text, at: ctx.now };
-      debug(ctx, OSPF_DEBUG.hello, `${i.port}: hello from ${routerId} (${src}) refused: ${check.text}`, { port: i.port, from: src, routerId, reason: check.reason });
+      debug(ctx, family.debug.hello, `${i.port}: hello from ${routerId} (${src}) refused: ${check.text}`, { port: i.port, from: src, routerId, reason: check.reason });
       if (check.reason === 'router-id') logConflict(ctx, out, `${i.port}|${src}`, `OSPF process ${proc.pid}: ${src} on ${i.port} uses this router's own router ID ${proc.routerId}; no adjacency forms with it.`);
       writeIfRow(ctx, i);
       out.actions.push({ type: 'drop', pdu, reason: 'other', detail: `OSPF hello refused: ${check.text}`, port: i.port });
@@ -960,7 +978,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const dr = str(f.dr) || OSPF_NO_DR;
     const bdr = str(f.bdr) || OSPF_NO_DR;
     const listed = str(f.neighbors).split(',').map((s) => s.trim()).filter((s) => s !== '');
-    debug(ctx, OSPF_DEBUG.hello, `${i.port}: hello from ${routerId} (${src}): priority ${priority}, DR ${dr}, BDR ${bdr}, ${listed.includes(proc.routerId) ? 'lists' : 'does not list'} this router`, { port: i.port, from: src, routerId, dr, bdr, priority });
+    debug(ctx, family.debug.hello, `${i.port}: hello from ${routerId} (${src}): priority ${priority}, DR ${dr}, BDR ${bdr}, ${listed.includes(proc.routerId) ? 'lists' : 'does not list'} this router`, { port: i.port, from: src, routerId, dr, bdr, priority });
     // another router id now at this address replaces the old neighbour (broadcast networks name neighbours by address)
     for (const other of [...i.nbrs.values()]) {
       if (other.routerId !== routerId && other.address === src) killNbr(ctx, out, i, other, 'kill-nbr', 'replaced');
@@ -968,12 +986,17 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     let n = i.nbrs.get(routerId);
     if (n === undefined) {
       n = newNbr(ctx, i.port, routerId, src, priority);
+      if (family.version === 3) n.ifaceId = num(f.interfaceId);
       i.nbrs.set(routerId, n);
       setNbrState(ctx, out, i, n, 'init', OSPF_NSM_EVENT_NAMES['hello-received'], pdu);
       if (!i.replyArmed) {
         i.replyArmed = true;
         out.actions.push(timer(`hello-reply:${i.port}`, OSPF_HELLO_REPLY_NS));
       }
+    }
+    if (family.version === 3 && n.ifaceId !== num(f.interfaceId)) {
+      n.ifaceId = num(f.interfaceId);
+      out.originate = true;
     }
     n.address = src;
     n.deadAt = ctx.now + i.deadS * SEC;
@@ -983,7 +1006,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     let electNow = false;
     if (listed.includes(proc.routerId)) {
       if (n.state === 'init') setNbrState(ctx, out, i, n, '2way', OSPF_NSM_EVENT_NAMES['2-way-received'], pdu);
-      for (const e of drEventsFromHello(i.state, before, { address: src, ...now })) {
+      for (const e of drEventsFromHello(i.state, before, { address: family.electionId(routerId, src), ...now })) {
         if (ismOutcome(i.state, e, { networkType: i.networkType, priority: i.priority }).kind === 'elect') electNow = true;
       }
       if (out.nbrChange.has(i.port)) {
@@ -1011,10 +1034,10 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const what = ospfPacketText(type);
     if (type === OSPF_PACKET.hello) {
       i.rejected = { from: src, routerId, reason: text, at: ctx.now };
-      debug(ctx, OSPF_DEBUG.hello, `${i.port}: hello from ${routerId} (${src}) refused: ${text}`, { port: i.port, from: src, routerId, reason: 'auth' });
+      debug(ctx, family.debug.hello, `${i.port}: hello from ${routerId} (${src}) refused: ${text}`, { port: i.port, from: src, routerId, reason: 'auth' });
       writeIfRow(ctx, i);
     } else {
-      debug(ctx, OSPF_DEBUG.packet, `${i.port}: ${what} from ${routerId} (${src}) refused: ${text}`, { port: i.port, from: src, routerId, type, reason: 'auth' });
+      debug(ctx, family.debug.packet, `${i.port}: ${what} from ${routerId} (${src}) refused: ${text}`, { port: i.port, from: src, routerId, type, reason: 'auth' });
     }
     out.actions.push({ type: 'drop', pdu, reason: 'other', detail: `OSPF ${what} refused: ${text}`, port: i.port });
   }
@@ -1027,7 +1050,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const ownMtu = ifaceMtu(ctx, i);
     if (i.mtuIgnore !== true && theirMtu > ownMtu) {
       const text = `its database description MTU ${theirMtu} is larger than this interface's IP MTU ${ownMtu}`;
-      debug(ctx, OSPF_DEBUG.adj, `${i.port}: database description from ${n.routerId} (${n.address}) refused: ${text}`, { port: i.port, neighbor: n.routerId, mtu: theirMtu, ownMtu });
+      debug(ctx, family.debug.adj, `${i.port}: database description from ${n.routerId} (${n.address}) refused: ${text}`, { port: i.port, neighbor: n.routerId, mtu: theirMtu, ownMtu });
       out.actions.push({ type: 'drop', pdu, reason: 'other', detail: `OSPF database description refused: ${text}`, port: i.port });
       return;
     }
@@ -1044,7 +1067,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       { state: n.state, master: n.master, ddSeq: n.ddSeq, ownRouterId: proc.routerId, ...(n.lastReceived !== undefined ? { lastReceived: n.lastReceived } : {}) },
       { flags, ddSeq, routerId: n.routerId, empty: lsas.length === 0 },
     );
-    debug(ctx, OSPF_DEBUG.adj, `${i.port}: database description from ${n.routerId}: seq ${ddSeq}, flags ${ddFlagsText(flags)}, ${lsas.length} headers (${v})`, { port: i.port, neighbor: n.routerId, ddSeq, flags, verdict: v });
+    debug(ctx, family.debug.adj, `${i.port}: database description from ${n.routerId}: seq ${ddSeq}, flags ${ddFlagsText(flags)}, ${lsas.length} headers (${v})`, { port: i.port, neighbor: n.routerId, ddSeq, flags, verdict: v });
     out.actions.push({ type: 'consume', pdu });
     switch (v) {
       case 'slave':
@@ -1092,9 +1115,9 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     out.actions.push({ type: 'consume', pdu });
     if (!nsmAtLeast(n.state, 'exchange')) return;
     const entries = L.parseRequests(str(f.requests));
-    debug(ctx, OSPF_DEBUG.flood, `${i.port}: ${n.routerId} requests ${entries.length} ${entries.length === 1 ? 'LSA' : 'LSAs'}`, { port: i.port, neighbor: n.routerId });
+    debug(ctx, family.debug.flood, `${i.port}: ${n.routerId} requests ${entries.length} ${entries.length === 1 ? 'LSA' : 'LSAs'}`, { port: i.port, neighbor: n.routerId });
     for (const e of entries) {
-      const key = lsaKeyOf(L.scopeOf(e.type, i.area, i.port), e.type, e.lsid, e.advRouter);
+      const key = L.keyOf(L.scopeOf(e.type, i.area, i.port), e.type, e.lsid, e.advRouter);
       if (!lsdb.has(key)) {
         enterExStart(ctx, out, i, n, OSPF_NSM_EVENT_NAMES['bad-ls-req'], true);
         return;
@@ -1108,7 +1131,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     return false;
   }
 
-  function isSelf(ctx: ProcessCtx, w: Pick<OspfLsaWire, 'type' | 'lsid' | 'advRouter'>): boolean {
+  function isSelf(ctx: ProcessCtx, w: OspfLsaIdentity): boolean {
     if (proc === undefined) return false;
     return family.isSelf(ctx, proc, ifaces, w);
   }
@@ -1117,13 +1140,13 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     out.actions.push({ type: 'consume', pdu });
     if (!nsmAtLeast(n.state, 'exchange') || proc === undefined) return;
     for (const l of lsas) {
-      const w = L.wireOf(l.fields);
-      if (w === undefined || w.checksumValid === false || !L.isKnownType(w.type)) {
-        debug(ctx, OSPF_DEBUG.flood, `${i.port}: discarded an LSA from ${n.routerId}: ${w === undefined ? 'incomplete header' : w.checksumValid === false ? 'bad checksum' : `unknown type ${w.type}`}`, { port: i.port });
+      const w = l.error === undefined ? L.wireOf(l.fields, pdu.bytes.slice(l.offset, l.offset + l.headerLength)) : undefined;
+      if (w === undefined || w.checksumValid !== true || !L.isKnownType(w.type)) {
+        debug(ctx, family.debug.flood, `${i.port}: discarded an LSA from ${n.routerId}: ${l.error ?? (w === undefined ? 'incomplete LSA' : w.checksumValid !== true ? 'bad checksum' : `unknown type ${w.type}`)}`, { port: i.port });
         continue;
       }
       const scope = L.scopeOf(w.type, i.area, i.port);
-      const key = lsaKeyOf(scope, w.type, w.lsid, w.advRouter);
+      const key = L.keyOf(scope, w.type, w.lsid, w.advRouter);
       const db = lsdb.get(key);
       const inst = wireInstance(w);
       if (w.age >= LSA_MAX_AGE_S && db === undefined && !anyExchanging()) {
@@ -1133,7 +1156,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       const cmp = db === undefined ? 1 : compareLsaInstances(inst, rowInstance(db, ctx.now));
       if (cmp > 0) {
         if (db !== undefined && !db.self && !byRequest.has(key) && ctx.now - db.installedAt < LSA_MIN_ARRIVAL_NS) {
-          debug(ctx, OSPF_DEBUG.flood, `${i.port}: ${L.text(w)} from ${n.routerId} discarded: the last copy arrived less than 1 s ago`, { port: i.port, lsa: key });
+          debug(ctx, family.debug.flood, `${i.port}: ${L.text(w)} from ${n.routerId} discarded: the last copy arrived less than 1 s ago`, { port: i.port, lsa: key });
           continue;
         }
         const self = isSelf(ctx, w);
@@ -1179,7 +1202,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     for (const l of lsas) {
       const w = L.wireOf(l.fields);
       if (w === undefined) continue;
-      const key = lsaKeyOf(L.scopeOf(w.type, i.area, i.port), w.type, w.lsid, w.advRouter);
+      const key = L.keyOf(L.scopeOf(w.type, i.area, i.port), w.type, w.lsid, w.advRouter);
       const entry = n.rxmt.get(key);
       if (entry !== undefined && compareLsaInstances(wireInstance(w), entry) === 0) {
         n.rxmt.delete(key);
@@ -1191,19 +1214,20 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   // ── LSDB, flooding, origination ───────────────────────────────────────────
 
   /** RFC 2328 §13 steps 5b–5d: remove the old copy from every retransmission list, install, flood. */
-  function installAndFlood(ctx: ProcessCtx, out: Out, row: OspfLsaRow, from: { port: PortId; routerId: Ipv4Address } | undefined, what: string): boolean {
+  function installAndFlood(ctx: ProcessCtx, out: Out, row: OspfDbRow<B>, from: { port: PortId; routerId: Ipv4Address } | undefined, what: string): boolean {
     for (const i of ifaces.values()) for (const n of i.nbrs.values()) n.rxmt.delete(row.key);
     const prev = lsdb.get(row.key);
     installRow(ctx, row);
-    debug(ctx, OSPF_DEBUG.flood, `installed ${what}${row.maxAge === true ? ' (MaxAge)' : ''}`, { lsa: row.key, seq: row.seq });
+    debug(ctx, family.debug.flood, `installed ${what}${row.maxAge === true ? ' (MaxAge)' : ''}`, { lsa: row.key, seq: row.seq });
     const changed = prev === undefined || (prev.maxAge === true) !== (row.maxAge === true) || !L.bodyEqual(prev, row);
+    if (changed && family.originatesAfter?.(row) === true) out.originate = true;
     if (changed) scheduleSpf(ctx, out, `${L.text(row)}${row.maxAge === true ? ' flushed' : prev === undefined ? ' added' : ' changed'}`);
     if (!row.self) armMaxAge(out);
     if (row.maxAge === true) out.checkMaxAge = true;
     return flood(ctx, out, row, from);
   }
 
-  function flood(ctx: ProcessCtx, out: Out, row: OspfLsaRow, from: { port: PortId; routerId: Ipv4Address } | undefined): boolean {
+  function flood(ctx: ProcessCtx, out: Out, row: OspfDbRow<B>, from: { port: PortId; routerId: Ipv4Address } | undefined): boolean {
     const inst: LsaInstance = { seq: row.seq, checksum: row.checksum, age: row.maxAge === true ? LSA_MAX_AGE_S : lsaAgeAt(row, ctx.now) };
     let floodedBack = false;
     for (const i of ordered(ctx)) {
@@ -1217,7 +1241,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
         bdr: i.bdr,
         neighbors: nbrs.map((n) => {
           const r = n.requests.get(row.key);
-          return r === undefined ? { routerId: n.routerId, address: n.address, state: n.state } : { routerId: n.routerId, address: n.address, state: n.state, requested: r };
+          return r === undefined ? { routerId: n.routerId, address: family.electionId(n.routerId, n.address), state: n.state } : { routerId: n.routerId, address: family.electionId(n.routerId, n.address), state: n.state, requested: r };
         }),
       };
       const v = floodOut(view, inst, from !== undefined && from.port === i.port ? from.routerId : undefined);
@@ -1250,9 +1274,11 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   }
 
   /** Every self LSA this router wants now, by key. */
-  function desiredSelf(ctx: ProcessCtx): Map<string, OspfLsaBody> {
-    if (proc === undefined) return new Map<string, OspfLsaBody>();
-    return family.desiredSelf({ proc, cfg, ifaces: ordered(ctx), areas: areasOf(ctx), haveDefault, lsdb });
+  function desiredSelf(ctx: ProcessCtx): Map<string, B> {
+    if (proc === undefined) return new Map<string, B>();
+    const want = family.desiredSelf({ proc, cfg, ifaces: ordered(ctx), areas: areasOf(ctx), haveDefault, lsdb });
+    for (const [key, body] of wantedSummaries) want.set(key, body);
+    return want;
   }
 
   function originateAll(ctx: ProcessCtx, out: Out): void {
@@ -1267,7 +1293,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   }
 
   /** Originate (or re-originate) `key` with `body` now, or arm its `lsa-gen` (MinLSInterval) or `self-war` timer. */
-  function originate(ctx: ProcessCtx, out: Out, key: string, body: OspfLsaBody, force: boolean, fromWar = false): void {
+  function originate(ctx: ProcessCtx, out: Out, key: string, body: B, force: boolean, fromWar = false): void {
     if (proc === undefined) return;
     const db = lsdb.get(key);
     if (!force && db !== undefined && db.maxAge !== true && L.bodyEqual(db, body)) {
@@ -1310,15 +1336,15 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   }
 
   /** Premature aging (RFC 2328 §14.1): the row at MaxAge, flooded, removed once acknowledged. */
-  function flushSelf(ctx: ProcessCtx, out: Out, row: OspfLsaRow, why: string): void {
+  function flushSelf(ctx: ProcessCtx, out: Out, row: OspfDbRow<B>, why: string): void {
     dropGen(out, row.key);
-    const flushed: OspfLsaRow = { ...row, ageAtInstall: LSA_MAX_AGE_S, installedAt: ctx.now, maxAge: true, updatedAt: ctx.now };
-    debug(ctx, OSPF_DEBUG.flood, `flushing ${L.text(row)} (${why})`, { lsa: row.key });
+    const flushed: OspfDbRow<B> = { ...row, ageAtInstall: LSA_MAX_AGE_S, installedAt: ctx.now, maxAge: true, updatedAt: ctx.now };
+    debug(ctx, family.debug.flood, `flushing ${L.text(row)} (${why})`, { lsa: row.key });
     installAndFlood(ctx, out, flushed, undefined, L.text(row));
   }
 
   /** RFC 2328 §13.4: a newer copy of a self-originated LSA arrived. */
-  function selfNewer(ctx: ProcessCtx, out: Out, row: OspfLsaRow): void {
+  function selfNewer(ctx: ProcessCtx, out: Out, row: OspfDbRow<B>): void {
     if (proc === undefined) return;
     const prev = warSeen.get(row.key);
     const count = prev !== undefined && ctx.now - prev.at < OSPF_SELF_WAR_WINDOW_NS ? prev.count + 1 : 1;
@@ -1338,7 +1364,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   function logConflict(ctx: ProcessCtx, out: Out, key: string, message: string): void {
     if (conflictsLogged.has(key)) return;
     conflictsLogged.add(key);
-    debug(ctx, OSPF_DEBUG.adj, message, { key });
+    debug(ctx, family.debug.adj, message, { key });
     out.actions.push({ type: 'log', severity: 4, facility: 'OSPF', message });
   }
 
@@ -1350,7 +1376,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       for (const i of ifaces.values()) for (const n of i.nbrs.values()) if (n.rxmt.has(row.key)) held = true;
       if (held) continue;
       removeRow(ctx, row.key, 'aged');
-      debug(ctx, OSPF_DEBUG.flood, `removed ${L.text(row)} (MaxAge, acknowledged)`, { lsa: row.key });
+      debug(ctx, family.debug.flood, `removed ${L.text(row)} (MaxAge, acknowledged)`, { lsa: row.key });
     }
   }
 
@@ -1380,7 +1406,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const due = lastSpfAt === undefined ? soonest : Math.max(soonest, lastSpfAt + OSPF_SPF_HOLD_NS);
     spfDue = due;
     spfReason = reason;
-    debug(ctx, OSPF_DEBUG.spf, `SPF scheduled in ${(due - ctx.now) / SEC} s: ${reason}`, { at: due, reason });
+    debug(ctx, family.debug.spf, `SPF scheduled in ${(due - ctx.now) / SEC} s: ${reason}`, { at: due, reason });
     out.actions.push(timer('spf', due - ctx.now));
   }
 
@@ -1404,17 +1430,31 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       for (const i of ordered(ctx)) if (i.area === area && running(i) && i.address !== undefined) rootIfaces.push({ port: i.port, address: i.address });
       if (rootIfaces.length > 0) areas.push({ area, rootIfaces });
     }
-    const res = family.computeRoutes(L.sorted(lsdb.values()), proc.routerId, areas, { maximumPaths: cfg?.process?.maximumPaths ?? 4, now: ctx.now });
+    const res = family.computeRoutes(L.sorted(lsdb.values()), proc.routerId, areas, { maximumPaths: cfg?.process?.maximumPaths ?? 4, now: ctx.now, ifaces: ordered(ctx) });
     trees = res.trees;
     spfRuns++;
     lastSpfAt = ctx.now;
     lastSpfReason = reason;
     const vertices = res.trees.reduce((s, t) => s + t.tree.vertices.length, 0);
-    debug(ctx, OSPF_DEBUG.spf, `SPF run ${spfRuns} (${reason}): ${vertices} vertices, ${res.routes.length} routes`, { runs: spfRuns, reason });
+    debug(ctx, family.debug.spf, `SPF run ${spfRuns} (${reason}): ${vertices} vertices, ${res.routes.length} routes`, { runs: spfRuns, reason });
     reportRouteChanges(ctx, res.rows);
     lastRoutes = res.rows;
     routesSent = true;
     out.actions.push(family.routesAction(res.rows));
+    // @since P3c [S4] the post-SPF summary diff (RFC 2328 §12.4.3; ARCHITECTURE-P3C §3.1): the wanted set against the
+    // self-originated summary rows by body — changed rows originate (MinLSInterval through `lsa-gen`), vanished rows are
+    // flushed, an unchanged one is left alone. The router's own summaries never change its routes, so no SPF is armed.
+    const previous = wantedSummaries;
+    wantedSummaries = res.summaries ?? new Map<string, B>();
+    inSpf = true;
+    for (const [key, body] of wantedSummaries) originate(ctx, out, key, body, false);
+    for (const key of previous.keys()) {
+      if (wantedSummaries.has(key)) continue;
+      const row = lsdb.get(key);
+      if (row !== undefined && row.advRouter === proc.routerId && row.maxAge !== true) flushSelf(ctx, out, row, 'no longer summarised');
+    }
+    inSpf = false;
+    if (previous.size > 0 || wantedSummaries.size > 0) armRefresh(ctx, out);
   }
 
   function reportRouteChanges(ctx: ProcessCtx, rows: readonly TableRow[]): void {
@@ -1427,10 +1467,10 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     const after = text(rows);
     for (const [k, t] of after) {
       const b = before.get(k);
-      if (b === undefined) debug(ctx, OSPF_DEBUG.spf, `route added: ${t}`, { key: k });
-      else if (b !== t) debug(ctx, OSPF_DEBUG.spf, `route changed: ${t} (was ${b})`, { key: k });
+      if (b === undefined) debug(ctx, family.debug.spf, `route added: ${t}`, { key: k });
+      else if (b !== t) debug(ctx, family.debug.spf, `route changed: ${t} (was ${b})`, { key: k });
     }
-    for (const [k, b] of before) if (!after.has(k)) debug(ctx, OSPF_DEBUG.spf, `route removed: ${b}`, { key: k });
+    for (const [k, b] of before) if (!after.has(k)) debug(ctx, family.debug.spf, `route removed: ${b}`, { key: k });
   }
 
   /** The `lsa-gen` / `self-war` work of one key: originate what is wanted, flush a self copy that is not. */
@@ -1471,6 +1511,8 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       ...(w.address !== undefined ? { address: w.address, prefixLen: w.prefixLen } : {}),
       ...(w.ipMtu !== undefined ? { ipMtu: w.ipMtu } : {}),
       ...(w.mtuIgnore === true ? { mtuIgnore: true } : {}),
+      ...(w.ifaceId === undefined ? {} : { ifaceId: w.ifaceId }),
+      ...(w.prefixes === undefined ? {} : { prefixes: w.prefixes }),
     };
   }
 
@@ -1484,7 +1526,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
   function start(ctx: ProcessCtx, p: OspfProcessConfig, routerId: Ipv4Address, source: string): void {
     proc = { pid: p.pid, routerId, startedAt: ctx.now };
     noRidLogged = false;
-    debug(ctx, OSPF_DEBUG.adj, `OSPF process ${p.pid} started with router ID ${routerId} (${source})`, { pid: p.pid, routerId });
+    debug(ctx, family.debug.adj, `OSPF process ${p.pid} started with router ID ${routerId} (${source})`, { pid: p.pid, routerId });
   }
 
   function stop(ctx: ProcessCtx, out: Out, why: string): void {
@@ -1504,6 +1546,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     refreshAt = undefined;
     maxageArmed = false;
     trees = [];
+    wantedSummaries = new Map();
     for (const key of [...lsdb.keys()]) removeRow(ctx, key, 'cleared');
     byRequest.clear();
     if (routesSent) {
@@ -1514,10 +1557,10 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
     }
     if (watchKeys.length > 0) {
       watchKeys = [];
-      out.actions.push(family.watchAction([]));
+      if (family.watchAction !== undefined) out.actions.push(family.watchAction([]));
     }
     haveDefault = false;
-    debug(ctx, OSPF_DEBUG.adj, `OSPF process ${proc.pid} stopped (${why})`, { pid: proc.pid });
+    debug(ctx, family.debug.adj, `OSPF process ${proc.pid} stopped (${why})`, { pid: proc.pid });
     proc = undefined;
   }
 
@@ -1530,9 +1573,9 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
       if (i === undefined) {
         i = newIface(ctx, w);
         ifaces.set(w.port, i);
-        debug(ctx, OSPF_DEBUG.adj, `${w.port}: enabled in area ${w.area} (${w.networkType}, cost ${w.cost})`, { port: w.port, area: w.area });
+        debug(ctx, family.debug.adj, `${w.port}: enabled in area ${w.area} (${w.networkType}, cost ${w.cost})`, { port: w.port, area: w.area });
       } else {
-        const structural = i.area !== w.area || i.networkType !== w.networkType || i.address !== w.address || i.prefixLen !== w.prefixLen || i.silent !== w.silent || i.role !== w.role;
+        const structural = i.area !== w.area || i.networkType !== w.networkType || i.address !== w.address || i.prefixLen !== w.prefixLen || i.silent !== w.silent || i.role !== w.role || i.ifaceId !== w.ifaceId;
         if (structural && i.state !== 'down') interfaceDown(ctx, out, i, 'configuration changed', 'kill-nbr', 'cleared');
         if (i.cost !== w.cost) out.originate = true;
         const timersChanged = i.helloS !== w.helloS;
@@ -1541,6 +1584,10 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
         i.networkType = w.networkType;
         i.address = w.address;
         i.prefixLen = w.prefixLen;
+        if (w.ifaceId === undefined) delete i.ifaceId;
+        else i.ifaceId = w.ifaceId;
+        if (w.prefixes === undefined) delete i.prefixes;
+        else i.prefixes = w.prefixes;
         i.cost = w.cost;
         i.costSource = w.costSource;
         i.priority = w.priority;
@@ -1727,7 +1774,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
 
   // ── the engine's surface (what the family and the daemon shell reach) ───
 
-  const surface: OspfEngine = {
+  const surface: OspfEngine<B> = {
     get proc(): Proc | undefined {
       return proc;
     },
@@ -1786,7 +1833,7 @@ export function createOspfEngine(family: OspfFamily): OspfEngine {
 }
 
 /** @since P3c The engine one OSPF daemon runs on (the module header): what its family and the daemon shell reach. */
-export interface OspfEngine {
+export interface OspfEngine<B extends OspfLsaIdentity = V4Body> {
   readonly proc: Proc | undefined;
   cfg: OspfConfig | undefined;
   readonly lastSpfAt: SimTime | undefined;
@@ -1797,7 +1844,7 @@ export interface OspfEngine {
   /** The keys of the last RIB watch request. */
   watchKeys: string[];
   readonly ifaces: Map<PortId, Iface>;
-  readonly lsdb: Map<string, OspfLsaRow>;
+  readonly lsdb: Map<string, OspfDbRow<B>>;
   debug(ctx: ProcessCtx, category: string, message: string, data?: Record<string, unknown>): void;
   armResync(): Action[];
   /** Run `fn` with an accumulator, settle elections, origination and MaxAge removals, then emit the bundles. */
@@ -1805,7 +1852,7 @@ export interface OspfEngine {
   finish(ctx: ProcessCtx, out: Out): void;
   ordered(ctx: ProcessCtx): Iface[];
   scheduleSpf(ctx: ProcessCtx, out: Out, reason: string): void;
-  flushSelf(ctx: ProcessCtx, out: Out, row: OspfLsaRow, why: string): void;
+  flushSelf(ctx: ProcessCtx, out: Out, row: OspfDbRow<B>, why: string): void;
   start(ctx: ProcessCtx, p: OspfProcessConfig, routerId: Ipv4Address, source: string): void;
   stop(ctx: ProcessCtx, out: Out, why: string): void;
   /** The interface half of a resync: reconcile the running interfaces with `wanted`. */
@@ -1828,7 +1875,7 @@ export interface OspfEngine {
  * family's outer layers, then handed to the engine by type; `clear … ospf process` restarts the process, flushing this
  * router's LSAs first when the configured router id differs from the running one.
  */
-export function createOspfProcess(family: OspfFamily): Process {
+export function createOspfProcess<B extends OspfLsaIdentity, W extends OspfLsaWireHeader>(family: OspfFamily<B, W>): Process {
   const eng = createOspfEngine(family);
   const resync = (ctx: ProcessCtx, out: Out): void => family.resync(eng, ctx, out);
 
@@ -1884,6 +1931,10 @@ export function createOspfProcess(family: OspfFamily): Process {
           out.actions.push({ type: 'drop', pdu, reason: 'bad-checksum', detail: p.error ?? 'OSPF checksum mismatch', port });
           return;
         }
+        if (p.error !== undefined) {
+          out.actions.push({ type: 'drop', pdu, reason: 'other', detail: p.error, port });
+          return;
+        }
         const i = eng.ifaces.get(port);
         if (eng.proc === undefined || i === undefined || i.state === 'down' || i.silent || i.state === 'loopback') {
           out.actions.push({ type: 'drop', pdu, reason: 'other', detail: `OSPF does not run on ${port}${i?.silent === true ? ' (passive)' : ''}`, port });
@@ -1903,7 +1954,7 @@ export function createOspfProcess(family: OspfFamily): Process {
           return;
         }
         const lsas = p.lsas;
-        eng.debug(ctx, OSPF_DEBUG.packet, `${port}: received ${ospfPacketText(type)} from ${p.routerId} (${src})${lsas.length > 0 ? `, ${lsas.length} LSAs` : ''} (pdu ${pdu.id})`, { port, from: src, type, pdu: pdu.id });
+        eng.debug(ctx, family.debug.packet, `${port}: received ${ospfPacketText(type)} from ${p.routerId} (${src})${lsas.length > 0 ? `, ${lsas.length} LSAs` : ''} (pdu ${pdu.id})`, { port, from: src, type, pdu: pdu.id });
         // [S5] every packet type is authenticated before it is dispatched (ARCHITECTURE-P3C §3.2 step 2); the accepted
         // cryptographic sequence number is kept on the neighbour (created by this very packet when it is a hello)
         let authSeq: number | undefined;

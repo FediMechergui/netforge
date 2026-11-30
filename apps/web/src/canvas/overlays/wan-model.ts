@@ -135,6 +135,7 @@ export const TUNNEL_REASON_TEXT: Readonly<Record<TunnelDownReason, string>> = Ob
   'ike-no-response': 'the peer does not answer',
   // P3c [C17] (ARCHITECTURE-P3C §2.6; W0 compile stub, the final words)
   'keepalive-missed': 'the peer stopped answering keepalives',
+  'ipv6-mtu-too-small': 'the tunnel payload MTU is below the IPv6 minimum of 1280 bytes',
 });
 
 /** Words of a tunnel down reason (the raw value when unknown, '' when absent). */

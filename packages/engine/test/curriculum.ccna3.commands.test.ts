@@ -89,10 +89,6 @@ const LABLESS_MODELS: Readonly<Record<string, string | readonly string[]>> = {
   // module 1: the routing table of lesson 05's world (OSPF runs from the start), and its link-state database
   'ccna3-01-why-routers-share-routes': 'ccna3-ospf-cost',
   'ccna3-02-how-ospf-maps-a-network': 'ccna3-ospf-cost',
-  // module 3 (theory: [S4] and [S6] are not approved): an area mismatch typed in lesson 05's world; the link-local
-  // next hops of the CCNA 2 IPv6 static-route lab
-  'ccna3-08-more-than-one-area': 'ccna3-ospf-cost',
-  'ccna3-09-ospf-for-ipv6': 'ccna2-ipv6-static',
   // module 5: concepts, on the everyday devices
   'ccna3-11-the-language-of-security': [ROUTER, SWITCH, PC],
   'ccna3-12-how-attacks-unfold': [ROUTER, SWITCH, PC],
@@ -105,14 +101,11 @@ const LABLESS_MODELS: Readonly<Record<string, string | readonly string[]>> = {
   'ccna3-23-private-paths-over-public-networks': 'ccna3-ipsec-site-to-site',
   'ccna3-26-why-traffic-needs-priority': 'ccna3-qos-voice-first',
   // modules 11-13: theory ([S33], [S34], [S29] are not approved) and concepts
-  'ccna3-30-watching-the-network': [ROUTER, SWITCH, PC],
-  'ccna3-31-looking-after-files-and-images': [ROUTER, SWITCH],
   'ccna3-32-designing-networks-that-grow': [SWITCH, MLSWITCH, ROUTER],
   'ccna3-35-clouds-and-virtual-machines': [SERVER, SWITCH, PC],
   'ccna3-36-software-defined-networking': [ROUTER, SWITCH],
   // module 14 (W7): the concept tool's lesson and the configuration-management lesson
   'ccna3-37-data-a-machine-can-read': [ROUTER, SWITCH],
-  'ccna3-39-configuration-as-code': [ROUTER, SWITCH],
 };
 
 /** The address lines the lab grader compares (the regex of curriculum.test.ts, unchanged). */
@@ -527,8 +520,8 @@ describe('the rules this file applies', () => {
     expect('models' in eigrp && eigrp.models.some((m) => m.type === 'router.nf4331' && m.modules.length === 1)).toBe(true);
     expect(types(modelsOf(lessonById('ccna3-11-the-language-of-security'), ''))).toEqual([PC, ROUTER, SWITCH].sort());
     expect(types(modelsOf(lessonById('ccna3-11-the-language-of-security'), 'on an **NF-C3650-24**'))).toEqual([MLSWITCH, PC, ROUTER, SWITCH].sort());
-    // a lab-less lesson that names a lab takes that lab's devices, a CCNA 2 lab included
-    expect(types(modelsOf(lessonById('ccna3-09-ospf-for-ipv6'), ''))).toEqual([PC, ROUTER].sort());
+    // The P3c IPv6 lab includes a real broadcast segment and its switch.
+    expect(types(modelsOf(lessonById('ccna3-09-ospf-for-ipv6'), ''))).toEqual([PC, ROUTER, SWITCH].sort());
   });
 
   it('gives every lab-less lesson of the skeleton an entry, and only those', () => {
@@ -702,10 +695,12 @@ describe('what the module 1-4 lessons say plainly (§11.3)', () => {
     expect(cost).toMatch(/`show interfaces Serial0\/0\/0`[^.]*clock rate/);
   });
 
-  it('says what the theory-only lessons of module 3 cannot show, and names no lab for them', () => {
-    expect(body('ccna3-08-more-than-one-area')).toMatch(/NetForge does not build area border routers yet/);
-    expect(body('ccna3-09-ospf-for-ipv6')).toMatch(/NetForge does not run OSPF for IPv6 yet/);
-    for (const id of ['ccna3-08-more-than-one-area', 'ccna3-09-ospf-for-ipv6']) expect(lessonById(id).lab, id).toBeUndefined();
+  it('teaches the multi-area and IPv6 labs while naming the remaining protocol limits', () => {
+    expect(body('ccna3-08-more-than-one-area')).toContain('R2 becomes an ABR only with an active backbone interface and an active interface in another area.');
+    expect(body('ccna3-08-more-than-one-area')).toContain('Stub/NSSA areas, type 7 and virtual links remain theory.');
+    expect(body('ccna3-09-ospf-for-ipv6')).toContain('Neighbours use router IDs; next hops use link-local addresses and exit interfaces.');
+    expect(lessonById('ccna3-08-more-than-one-area').lab).toBe('ccna3-ospf-multi-area');
+    expect(lessonById('ccna3-09-ospf-for-ipv6').lab).toBe('ccna3-ospf-ipv6');
   });
 
   it('says in lesson 10 that EIGRP left the exam blueprint, and what D and D* mean', () => {

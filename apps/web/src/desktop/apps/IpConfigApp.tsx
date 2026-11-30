@@ -18,6 +18,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ROLE_TRAITS } from '@netforge/engine/contracts';
 import { isVlanId } from '@netforge/engine/web';
+import { learnedVoiceVlan } from './phone-voice';
 import type { CliGrammar, DeviceSnapshot, PortId, PortSnapshot } from '@netforge/engine';
 import { IPV6_ADDRESS_MODES, ipConfigCommands, ipv6ModeCommands, mergePlans, portAdminCommands, voiceVlanCommands } from '../../gui/commands.js';
 import type { CommandPlan, Ipv6AddressMode } from '../../gui/commands.js';
@@ -105,6 +106,14 @@ export function ipv6AddressModeFrom(device: Pick<DeviceSnapshot, 'runningConfig'
 /** The configured `voice vlan <v>` of a device ('' when none). */
 export function voiceVlanFrom(device: Pick<DeviceSnapshot, 'runningConfig'>): string {
   return configValue(globalConfigLines(device.runningConfig), ['voice', 'vlan']) ?? '';
+}
+
+export function voiceVlanHint(device: DeviceSnapshot): string {
+  const learned = learnedVoiceVlan(device);
+  if (learned !== undefined) return `Learned VLAN ${learned.vlan} through ${learned.source} from ${learned.neighbor} on ${learned.port}. A typed VLAN overrides discovery; leave empty to use the learned VLAN.`;
+  return device.capabilities.includes('voice-endpoint')
+    ? 'No voice VLAN has been learned. A typed VLAN overrides discovery; without either, calls are untagged.'
+    : 'The VLAN this telephone tags its calls with. Leave empty to send them untagged.';
 }
 
 /**
@@ -427,7 +436,7 @@ function IpConfigPanel({ device }: { device: DeviceSnapshot }) {
             value={form.voiceVlan}
             error={errors['voiceVlan']}
             placeholder="150"
-            hint="The VLAN this telephone tags its calls with. Leave empty to send them untagged."
+            hint={voiceVlanHint(device)}
             onChange={(v) => edit({ voiceVlan: v })}
           />
         )}

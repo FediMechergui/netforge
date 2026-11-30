@@ -1,0 +1,176 @@
+name: netforge
+services:
+  db:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: ${NETFORGE_DATABASE_NAME:-netforge}
+      POSTGRES_USER: netforge_migrator
+      POSTGRES_PASSWORD: ${NETFORGE_MIGRATOR_DB_PASSWORD:-netforge-local-migrator}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netforge_migrator -d netforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  migrate:
+    build:
+      context: .
+      target: platform
+    profiles: [tools]
+    command: [node, apps/platform/src/migrate.ts]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      NETFORGE_MIGRATION_DATABASE_URL: postgres://netforge_migrator:${NETFORGE_MIGRATOR_DB_PASSWORD:-netforge-local-migrator}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+      NETFORGE_APP_DB_PASSWORD: ${NETFORGE_APP_DB_PASSWORD:-netforge-local-app}
+      NETFORGE_DISPATCHER_DB_PASSWORD: ${NETFORGE_DISPATCHER_DB_PASSWORD:-netforge-local-dispatcher}
+      NETFORGE_COLLABORATION_DB_PASSWORD: ${NETFORGE_COLLABORATION_DB_PASSWORD:-netforge-local-collaboration}
+    depends_on:
+      db:
+        condition: service_healthy
+  seed:
+    build:
+      context: .
+      target: platform
+    profiles: [tools]
+    command: [node, apps/platform/src/seed.ts]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      NETFORGE_AUTH_MODE: ${NETFORGE_AUTH_MODE:-development}
+      NETFORGE_PUBLIC_ORIGIN: ${NETFORGE_PUBLIC_ORIGIN:-http://localhost:8080}
+      NETFORGE_MIGRATION_DATABASE_URL: postgres://netforge_migrator:${NETFORGE_MIGRATOR_DB_PASSWORD:-netforge-local-migrator}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    build:
+      context: .
+      target: platform
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      NETFORGE_AUTH_MODE: ${NETFORGE_AUTH_MODE:-development}
+      NETFORGE_PUBLIC_ORIGIN: ${NETFORGE_PUBLIC_ORIGIN:-http://localhost:8080}
+      NETFORGE_API_BIND: 0.0.0.0
+      NETFORGE_DATABASE_URL: postgres://netforge_app:${NETFORGE_APP_DB_PASSWORD:-netforge-local-app}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+      NETFORGE_ARTIFACT_ROOT: ${NETFORGE_ARTIFACT_ROOT:-/data/artifacts}
+      NETFORGE_OIDC_ISSUER: ${NETFORGE_OIDC_ISSUER:-}
+      NETFORGE_OIDC_CLIENT_ID: ${NETFORGE_OIDC_CLIENT_ID:-}
+      NETFORGE_OIDC_CLIENT_SECRET: ${NETFORGE_OIDC_CLIENT_SECRET:-}
+      NETFORGE_OIDC_MFA_ACR: ${NETFORGE_OIDC_MFA_ACR:-}
+      NETFORGE_OIDC_BACKCHANNEL_ORIGIN: ${NETFORGE_OIDC_BACKCHANNEL_ORIGIN:-}
+    volumes:
+      - artifacts:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  collaboration:
+    build:
+      context: .
+      target: platform
+    command: [node, apps/platform/src/collaboration-server.ts]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      NETFORGE_AUTH_MODE: ${NETFORGE_AUTH_MODE:-development}
+      NETFORGE_PUBLIC_ORIGIN: ${NETFORGE_PUBLIC_ORIGIN:-http://localhost:8080}
+      NETFORGE_API_BIND: 0.0.0.0
+      NETFORGE_DATABASE_URL: postgres://netforge_app:${NETFORGE_APP_DB_PASSWORD:-netforge-local-app}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+      NETFORGE_ARTIFACT_ROOT: ${NETFORGE_ARTIFACT_ROOT:-/data/artifacts}
+      NETFORGE_MAX_ROOMS: ${NETFORGE_MAX_ROOMS:-8}
+      NETFORGE_COLLABORATION_QUEUE_DATABASE_URL: postgres://netforge_collaboration:${NETFORGE_COLLABORATION_DB_PASSWORD:-netforge-local-collaboration}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+    volumes:
+      - artifacts:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 40s
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  grader:
+    image: netforge-grader:current
+    build:
+      context: .
+      target: grader
+    profiles: [tools]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [--identity]
+  dispatcher:
+    build:
+      context: .
+      target: dispatcher
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      NETFORGE_DISPATCHER_BIND: 0.0.0.0
+      NETFORGE_DISPATCHER_DATABASE_URL: postgres://netforge_dispatcher:${NETFORGE_DISPATCHER_DB_PASSWORD:-netforge-local-dispatcher}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+      NETFORGE_ARTIFACT_ROOT: ${NETFORGE_ARTIFACT_ROOT:-/data/artifacts}
+    group_add: ["${NETFORGE_DOCKER_GID:-0}"]
+    volumes:
+      - artifacts:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 50s
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4002/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  web:
+    build:
+      context: .
+      target: web
+    environment:
+      NETFORGE_SITE_ADDRESS: ${NETFORGE_SITE_ADDRESS:-http://:8080}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/health/ready]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  database:
+  artifacts:
+  caddy_data:
+  caddy_config:

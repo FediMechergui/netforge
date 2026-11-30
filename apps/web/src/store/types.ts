@@ -178,6 +178,8 @@ export interface TopoOverlayState {
   ospf: boolean;
   /** @since P3 [S1] The one area the OSPF overlay keeps (dotted, '0.0.0.0'); null = every area. */
   ospfArea: string | null;
+  /** OSPFv2 for IPv4 or OSPFv3 for IPv6. */
+  ospfFamily: 4 | 6;
   /** @since P3 [S18]/[S19] The WAN overlay: PPP phase rails and tunnels. */
   wan: boolean;
   /** @since P3 [C1] The EIGRP overlay: successors and feasible successors for one destination. */

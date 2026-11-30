@@ -483,11 +483,20 @@ function extraTables(dev: DeviceRuntime): TableSnapshot[] | undefined {
     const descriptor = Object.prototype.hasOwnProperty.call(TABLE_DESCRIPTORS, name)
       ? TABLE_DESCRIPTORS[name as keyof typeof TABLE_DESCRIPTORS]
       : undefined;
+    const rows=table.rows().map(r=>({...r}) as Record<string,unknown>);
+    const columns=descriptor===undefined?[]:descriptor.columns.map(c=>({...c}));
+    if(name==='vlans'&&rows.some(r=>r.privateVlan!==undefined)){
+      columns.push({key:'privateRole',title:'Private role',format:'text'},{key:'privateDomain',title:'Private domain',format:'text'});
+      for(const row of rows){const pv=row.privateVlan as VlanRow['privateVlan'];if(!pv)continue;
+        row.privateVlan={...pv,...(pv.secondaries?{secondaries:[...pv.secondaries]}:{})};
+        row.privateRole=pv.role;row.privateDomain=pv.error??(pv.role==='primary'?`Secondary ${pv.secondaries?.join(', ')||'none'}`:`Primary ${pv.primary??'none'}`);
+      }
+    }
     out.push({
       name,
       title: descriptor?.title ?? name,
-      columns: descriptor === undefined ? [] : descriptor.columns.map((c) => ({ ...c })),
-      rows: table.rows().map((r) => ({ ...r }) as Record<string, unknown>),
+      columns,
+      rows,
     });
   }
   return out.length > 0 ? out : undefined;

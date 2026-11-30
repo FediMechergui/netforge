@@ -1,3 +1,5 @@
+import {readPrivateVlans,privateIngress,privateEgress,privatePrimary,privateSviAccepts,privateSviFlow,type PrivateVlanPlan,type PrivateVlanFlow} from './l2/private-vlan.js';
+import { NdInspector, readNdInspection } from './l2/nd-inspection.js';
 /**
  * protocols/eth-switch.ts — the bridging daemon (switches, multilayer switches, access points, home routers, radio
  * bridges, cell towers, modems, ISP clouds and, from P2, managed switches and wireless controllers).
@@ -41,11 +43,28 @@
  *              `tables.cam.expire(now)` and always re-arms.
  *  • LINK    — `onLinkChange(port, false)` deletes every CAM row learned on that port (reason 'link-down').
  *  • CONFIG  — ignored.
+ *  • PHONE   — @since P3c [S35] (ARCHITECTURE-P3C D9, §3.9) on a `voice-endpoint` model (the IP phone), a CDP or
+ *              LLDP frame (`classifyControl`) arriving on the network port (`group: 'uplink'`) is delivered to the
+ *              phone's `cdp`/`lldp` daemon on that port (dropped `not-for-me` when the daemon does not run) and is
+ *              never bridged to the pass-through port; every other frame bridges as before. The voice VLAN of the
+ *              [S4] path is the typed `voice vlan <v>` line, else the one learned by CDP or LLDP-MED
+ *              (`phoneLearnedVoiceVlan`, cdp.ts). A model without `voice-endpoint` (every phone before the W4b flip)
+ *              takes the P3a path byte for byte.
  *
  * VLAN-aware behaviour (§3.0 steps 1–12, only on a device running `vlan`):
  *  1. not bridged → drop; hdlc → relay; no ethernet → drop (as above);
+ *  1a. SPAN (@since P3c [S34], ARCHITECTURE-P3C §3.5 step 5; `protocols/l2/span.ts`) — only while a monitor session
+ *     is active (a destination and a source; else one property test): a frame arriving on a destination port is
+ *     dropped `span-destination`; a frame arriving on an rx source port (or a bundled member of one, or classified
+ *     into a source VLAN) is cloned AS RECEIVED, before any filtering (one copy per session), with a new PduId and
+ *     `meta.mirror: true`, and sent on the destination; then the frame takes steps 1b–12, and every frame those steps
+ *     (or `onEgress` from an SVI) SEND on a tx source port is cloned AS SENT the same way. Without `encapsulation
+ *     replicate` a tagged copy is popped (cause `monitor session <n>`). A destination port is never an egress
+ *     candidate (steps 10–11), so it carries copies only and counts them in its output counters; an oversubscribed
+ *     destination drops copies `queue-full` at its egress queue. Frames other daemons send directly on a port
+ *     (BPDUs, CDP, DTP) do not pass eth-switch and are not tx-copied; nothing is copied while the destination is down;
  *  1b. STORM CONTROL (@since P3c [S16], ARCHITECTURE-P3C §3.7) — at ingress, on the ARRIVAL port, before anything
- *     else reads the frame: a port with a `storm-control <class> level …` line counts the frame in its class's
+ *     else (after SPAN's rx copy, which sees the frame as received) reads the frame: a port with a `storm-control <class> level …` line counts the frame in its class's
  *     one-second window (`protocols/l2/storm-control.ts`, lazy windows, no timer) and drops it `storm-control` above
  *     the rising level (the rest of the second, and every later second until one stays at or below the falling
  *     level); `action shutdown` err-disables the port (cause `storm-control`, recovered by `errdisable recovery cause
@@ -140,9 +159,9 @@ import { BRIDGED_ROLES, KIND_ENCAP, ROLE_TRAITS, defaultRoleFor, isVlanAware } f
 import type { PortEncap, PortRole } from '../contracts/catalog.js';
 import type { ConfigAst, ConfigDelta } from '../contracts/config.js';
 import type { PortId } from '../contracts/ids.js';
-import type { Pdu } from '../contracts/pdu.js';
+import type { LayerView, Pdu, PduMeta } from '../contracts/pdu.js';
 import type { ErrDisableCause, PortView, SwitchportConfig } from '../contracts/port.js';
-import type { Action, DebugEvent, DemuxSelector, Process, ProcessCtx, StateView } from '../contracts/process.js';
+import type { Action, DebugEvent, DemuxSelector, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
 import { CAM_AGEING_NS, camKey, stpKey, vlanKey } from '../contracts/tables.js';
 import type {
   ArpInspectionRow,
@@ -211,6 +230,7 @@ import {
   stickyConfigLine,
 } from './l2/port-security.js';
 import type { RateWindow } from './l2/rate-window.js';
+import { decideIpv6Guards, readIpv6Guards, type Ipv6GuardConfig } from './l2/ipv6-guard.js';
 import { SOURCE_GUARD_DEBUG_CATEGORY, decideSourceGuard, readSourceGuard, sourceGuardViewOf } from './l2/source-guard.js';
 import type { SourceGuardConfig, SourceGuardPortConfig } from './l2/source-guard.js';
 import {
@@ -226,6 +246,9 @@ import {
 } from './l2/storm-control.js';
 import type { StormControlConfig, StormControlPortConfig, StormWindowState } from './l2/storm-control.js';
 import { interfaceOfContext, isControllerModel, isMembershipLine, readAllSwitchports, readSwitchport, readVoiceVlan } from './l2/switchport-config.js';
+import { readSpanPlan, spanCause, spanDestinationDetail } from './l2/span.js';
+import type { SpanPlan, SpanSession } from './l2/span.js';
+import { discoveryAnswerOnly, phoneLearnedVoiceVlan } from './cdp.js';
 
 /** Process name registered by the catalog for bridging models. */
 export const ETH_SWITCH_PROCESS = 'eth-switch';
@@ -350,6 +373,7 @@ interface CopyTarget {
  * them), the switchport configurations of every configured port (one parse per frame) and the existence predicate.
  */
 interface VlanWorld {
+  readonly privateVlans: PrivateVlanPlan;
   readonly exists: VlanExistsFn;
   readonly switchports: ReadonlyMap<PortId, SwitchportConfig>;
   readonly etherchannel: { get(key: string): EtherchannelRow | undefined; find(pred: (r: EtherchannelRow) => boolean): EtherchannelRow[] } | undefined;
@@ -357,6 +381,8 @@ interface VlanWorld {
   readonly stpBridge: { has(key: string): boolean } | undefined;
   readonly stp: { get(key: string): StpPortRow | undefined } | undefined;
   readonly controller: boolean;
+  /** @since P3c [S34] The SPAN destination ports (never egress candidates); undefined when no session is active. */
+  readonly spanDestinations: ReadonlyMap<PortId, SpanSession> | undefined;
 }
 
 /** Member states that take a port out of the bridge on its own (its bundle bridges instead, or nothing does). */
@@ -371,8 +397,12 @@ const ERRDISABLE_TIMER_PREFIX = 'errdisable:';
  * absent, so with no line anywhere the storm-control check is one Map lookup and step 7d one size test.
  */
 interface AccessLayerConfig {
+  readonly privateVlans: PrivateVlanPlan;
   readonly storm: StormControlConfig;
   readonly guard: SourceGuardConfig;
+  readonly ipv6Guard: Ipv6GuardConfig;
+  /** @since P3c [S34] The active monitor sessions (`span.active` false when none: one property test per frame). */
+  readonly span: SpanPlan;
 }
 
 // [S4] ── the IP phone's voice VLAN (ARCHITECTURE-P2 §5.5 `voice vlan <v>`) ──────────────────────────────────────
@@ -419,6 +449,9 @@ class EthSwitch implements Process {
   /** @since P3c [S15] [S16] The parsed access-layer lines, and the running configuration they were read from. */
   private access: AccessLayerConfig | undefined;
   private accessFrom: ConfigAst | undefined;
+  private readonly ndInspector = new NdInspector();
+  private ndExpiryAt: SimTime | undefined;
+  private readonly ipv6GuardCounters = new Map<string, { kind: 'ra' | 'dhcp'; port: PortId; inspected: number; dropped: number; lastReason?: string }>();
   /** @since P3c [S16] The storm-control window of each (port, class), by row key; reset when the row is (re)written. */
   private readonly stormWindows = new Map<string, StormWindowState>();
 
@@ -447,6 +480,12 @@ class EthSwitch implements Process {
     }
     const src = eth.fields.src as MacAddress;
     const dst = eth.fields.dst as MacAddress;
+
+    // P3c [S35] the phone hands CDP and LLDP heard on its network port to its own daemons (never bridged to the PC)
+    if (ingress !== undefined && ingress.spec.group === 'uplink' && discoveryAnswerOnly(ctx.model)) {
+      const discovery = this.phoneDiscovery(ctx, pdu, port);
+      if (discovery !== undefined) return discovery;
+    }
 
     // [S4] a frame tagged with the phone's voice VLAN on its network port is the phone's own
     const voice = this.voiceUplink(ctx);
@@ -551,15 +590,38 @@ class EthSwitch implements Process {
 
   // [S4] ── the phone's voice VLAN on the transparent path ──────────────────────────────────────────────────────
 
-  /** [S4] The voice VLAN and network port of a transparent bridge with `voice vlan <v>` stored (the phone), else undefined. */
+  /**
+   * [S4] The voice VLAN and network port of a transparent bridge with a voice VLAN (the phone), else undefined. The
+   * VLAN is the typed `voice vlan <v>` line (it wins, W-3), else @since P3c [S35] the one the phone learned by CDP or
+   * LLDP-MED on its uplink (`phoneLearnedVoiceVlan`; only a `voice-endpoint` model learns one).
+   */
   private voiceUplink(ctx: ProcessCtx): VoiceUplink | undefined {
     if (isVlanAware(ctx.model)) return undefined;
-    const vlan = readVoiceVlan(ctx.config);
+    const vlan = readVoiceVlan(ctx.config) ?? phoneLearnedVoiceVlan(ctx);
     if (vlan === undefined) return undefined;
     for (const view of ctx.ports.values()) {
       if (view.spec.group === 'uplink' && ROLE_TRAITS[roleOf(ctx, view)].bridged) return { vlan, uplink: view.id };
     }
     return undefined;
+  }
+
+  /**
+   * @since P3c [S35] A CDP or LLDP frame on the phone's network port (`classifyControl`): delivered to the phone's
+   * `cdp` or `lldp` daemon on that port, or dropped `not-for-me` when the daemon does not run (`controlAction`); never
+   * bridged to the pass-through port. Undefined for every other frame (bridged as before).
+   */
+  private phoneDiscovery(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] | undefined {
+    const cls = classifyControl(pdu);
+    if (cls !== 'cdp' && cls !== 'lldp') return undefined;
+    const act = controlAction(cls, ctx.model);
+    if (act.kind === 'deliver') {
+      this.emit(ctx, `handing ${cls} frame from ${port} to ${act.to}`, { port, pdu: pdu.id, control: cls, to: act.to });
+      return [{ type: 'deliver', to: act.to, pdu, port }];
+    }
+    const detail = act.kind === 'drop' ? act.detail : DETAIL_NO_EGRESS;
+    const reason = act.kind === 'drop' ? act.reason : 'other';
+    this.emit(ctx, `dropped ${cls} frame from ${port}: ${detail}`, { port, pdu: pdu.id, control: cls });
+    return [{ type: 'drop', pdu, reason, detail, port }];
   }
 
   /** [S4] A copy of the phone's own frame (sent on its SVI) leaving its network port carries the voice VLAN tag. */
@@ -592,6 +654,7 @@ class EthSwitch implements Process {
 
   onTimer(ctx: ProcessCtx, key: string): Action[] {
     this.capture(ctx);
+    if (key === 'nd-binding-expiry') { this.ndExpiryAt = undefined; this.ndInspector.expire(ctx.now); return this.ndTimer(ctx); }
     if (key.startsWith(ERRDISABLE_TIMER_PREFIX)) return this.onRecoveryTimer(ctx, key.slice(ERRDISABLE_TIMER_PREFIX.length));
     if (key !== CAM_SWEEP_TIMER) return [];
     const removed = ctx.tables.cam.expire(ctx.now);
@@ -607,14 +670,20 @@ class EthSwitch implements Process {
 
   onConfig(ctx: ProcessCtx, delta?: ConfigDelta): Action[] {
     this.capture(ctx);
-    this.access = undefined; // P3c [S15] [S16] re-read the access-layer lines on the next frame
-    if (delta === undefined || !isVlanAware(ctx.model)) return [];
-    return this.onConfigVlanAware(ctx, delta);
+    const previousPrivate=this.access?.privateVlans;
+    this.access = undefined; // Security policy changes take effect atomically, before the next frame.
+    this.accessLayer(ctx);
+    if(delta&&(delta.line[0]==='private-vlan'||delta.context[0]?.[0]==='vlan'||delta.line[0]==='vlan')&&(this.accessLayer(ctx).privateVlans.protectedVlans.size||previousPrivate?.protectedVlans.size))this.flushDynamic(ctx,()=>true,'private-VLAN configuration changed');
+    if (delta && isMembershipLine(delta.line)) { const port = interfaceOfContext(delta.context); if (port) this.ndInspector.flush(port); }
+    const expiry = this.ndTimer(ctx);
+    if (delta === undefined || !isVlanAware(ctx.model)) return expiry;
+    return [...expiry, ...this.onConfigVlanAware(ctx, delta)];
   }
 
   onLinkChange(ctx: ProcessCtx, port: PortId, up: boolean): Action[] {
     this.capture(ctx);
-    if (isVlanAware(ctx.model)) return this.onLinkChangeVlanAware(ctx, port, up);
+    if (!up) this.ndInspector.flush(port);
+    if (isVlanAware(ctx.model)) return [...this.ndTimer(ctx), ...this.onLinkChangeVlanAware(ctx, port, up)];
     if (up) return [];
     const rows = ctx.tables.cam.find((r) => r.port === port);
     for (const row of rows) {
@@ -635,11 +704,13 @@ class EthSwitch implements Process {
       const vlan = ev.vlan;
       switch (ev.what) {
         case 'trunk':
+          if (port !== undefined) this.ndInspector.flush(port);
           if (port !== undefined) this.flushDynamic(ctx, (r) => r.port === port, `trunk state of ${port} changed`);
           break;
         case 'channel':
           if (port !== undefined) {
             const bundle = ctx.tables.get<EtherchannelRow>('etherchannel')?.get(port)?.bundle;
+            this.ndInspector.flush(port); if (bundle !== undefined) this.ndInspector.flush(bundle);
             this.flushDynamic(ctx, (r) => r.port === port || (bundle !== undefined && r.port === bundle), `channel membership of ${port} changed`);
           }
           break;
@@ -651,13 +722,14 @@ class EthSwitch implements Process {
           break;
         case 'vlans':
           if (vlan !== undefined && !vlanExistsIn(ctx.tables.get<VlanRow>('vlans'))(vlan)) {
+            this.ndInspector.flushVlan(vlan);
             this.flushDynamic(ctx, (r) => r.vlan === vlan, `vlan ${vlan} was deleted`);
           }
           break;
         case 'security':
           break;
       }
-      return [];
+      return this.ndTimer(ctx);
     }
     if (ev.kind === 'l2.flush') {
       const ports = ev.ports;
@@ -692,6 +764,8 @@ class EthSwitch implements Process {
         learned: this.learned,
         moved: this.moved,
         aged: this.aged,
+        ...(this.ndInspector.active ? { ndInspection: this.ndInspector.snapshot() } : {}),
+        ...(this.ipv6GuardCounters.size ? { ipv6Guards: [...this.ipv6GuardCounters.values()].map(row => ({ ...row })) } : {}),
       },
     };
   }
@@ -839,7 +913,9 @@ class EthSwitch implements Process {
 
   /** The per-frame world of a VLAN-aware device. */
   private world(ctx: ProcessCtx): VlanWorld {
+    const access = this.accessLayer(ctx), span = access.span;
     return {
+      privateVlans: access.privateVlans,
       exists: vlanExistsIn(ctx.tables.get<VlanRow>('vlans')),
       switchports: readAllSwitchports(ctx.config, ctx.model),
       etherchannel: ctx.tables.get<EtherchannelRow>('etherchannel'),
@@ -847,6 +923,7 @@ class EthSwitch implements Process {
       stpBridge: ctx.tables.get<StpBridgeRow>('stp-bridge'),
       stp: ctx.tables.get<StpPortRow>('stp'),
       controller: isControllerModel(ctx.model),
+      spanDestinations: span.active ? span.destinations : undefined,
     };
   }
 
@@ -862,10 +939,10 @@ class EthSwitch implements Process {
     if (role === 'channel') {
       const members = w.etherchannel?.find((r) => r.bundle === port && r.state === 'bundled') ?? [];
       const oper = channelOperOf(config, members.map((m) => w.dtp?.get(m.port)));
-      return { port, config, oper, role };
+      return { port, config, oper, role, privateVlans:w.privateVlans };
     }
     const oper = operOf(config, w.dtp?.get(port));
-    return role === undefined ? { port, config, oper } : { port, config, oper, role };
+    return role === undefined ? { port, config, oper, privateVlans:w.privateVlans } : { port, config, oper, role, privateVlans:w.privateVlans };
   }
 
   /** True for a physical (non-virtual) bridged port of a wireless controller: a distribution port (D17). */
@@ -889,11 +966,13 @@ class EthSwitch implements Process {
    * controller — a distribution port only when it is the active one and the frame did not come from a distribution
    * port (`fromDistribution`).
    */
-  private isVlanCandidate(ctx: ProcessCtx, w: VlanWorld, view: PortView, vlan: number, stpRuns: boolean, fromDistribution: boolean): boolean {
+  private isVlanCandidate(ctx: ProcessCtx, w: VlanWorld, view: PortView, vlan: number, stpRuns: boolean, fromDistribution: boolean, flow?:PrivateVlanFlow): boolean {
     if (!isEgressCandidate(ctx, view, 'ethernet')) return false;
+    if (w.spanDestinations !== undefined && w.spanDestinations.has(view.id)) return false; // P3c [S34] a SPAN destination carries copies only
     const member = w.etherchannel?.get(view.id);
     if (member !== undefined && NON_INDIVIDUAL_MEMBER.includes(member.state)) return false;
-    if (carries(this.l2View(ctx, w, view.id, view), vlan, w.exists) === undefined) return false;
+    const l2=this.l2View(ctx,w,view.id,view), wire=flow?privateEgress(w.privateVlans,l2.config,l2.oper,flow):vlan;
+    if (wire===undefined||carries(l2,wire,w.exists)===undefined) return false;
     if (stpRuns && w.stp?.get(stpKey(vlan, view.id))?.state !== 'forwarding') return false;
     if (this.isDistributionPort(ctx, w, view)) {
       if (fromDistribution) return false;
@@ -908,10 +987,19 @@ class EthSwitch implements Process {
    * untagged (step 4), so toward a tagged target it is popped and the classified VLAN pushed (two recorded
    * mutations), and toward an untagged target it is popped.
    */
-  private normaliseToPort(ctx: ProcessCtx, w: VlanWorld, copy: Pdu, egress: PortId, vlan: number): void {
+  private normaliseToPort(ctx: ProcessCtx, w: VlanWorld, copy: Pdu, egress: PortId, vlan: number, flow?:PrivateVlanFlow): void {
+    const l2=this.l2View(ctx,w,egress);
+    const mapped=flow?privateEgress(w.privateVlans,l2.config,l2.oper,flow):vlan;
+    if(mapped===undefined)return;
+    vlan=mapped;
     const vid = frameVlanTag(copy);
-    const norm = normaliseForPort(this.l2View(ctx, w, egress), vlan, vid !== undefined && vid !== 0, w.exists);
+    const norm = normaliseForPort(l2, vlan, vid !== undefined && vid !== 0, w.exists);
     if (norm === undefined) return;
+    if (vid !== undefined && vid !== 0 && vid !== vlan && norm.want === 'tagged') {
+      ctx.rewrap(copy,vlanPopOp(),`private-VLAN mapping to VLAN ${vlan}`);
+      ctx.rewrap(copy,vlanPushOp(vlan),`private-VLAN mapping to VLAN ${vlan}`);
+      return;
+    }
     if (vid === 0) {
       ctx.rewrap(copy, vlanPopOp(), norm.cause);
       if (norm.want === 'tagged') ctx.rewrap(copy, vlanPushOp(vlan), norm.cause);
@@ -942,9 +1030,16 @@ class EthSwitch implements Process {
       this.emit(ctx, `dropped pdu ${pdu.id} from ${port}: ${DETAIL_NO_ETHERNET}`, { port, pdu: pdu.id });
       return [{ type: 'drop', pdu, reason: 'other', detail: DETAIL_NO_ETHERNET, port }];
     }
+    const access = this.accessLayer(ctx);
+    // 1a. P3c [S34] SPAN (one property test when no session is active)
+    if (access.span.active) return this.spanIngress(ctx, pdu, port, ingress, eth, access);
+    return this.bridgeVlanAware(ctx, pdu, port, ingress, eth, access);
+  }
 
+  /** §3.0 steps 1b–12 for an Ethernet frame arriving on bridged physical port `port` of a VLAN-aware device. */
+  private bridgeVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId, ingress: PortView | undefined, eth: LayerView, access: AccessLayerConfig): Action[] {
     // 1b. P3c [S16] storm control at ingress, on the arrival port (one Map lookup when the port has no level line)
-    const storm = this.accessLayer(ctx).storm.get(port);
+    const storm = access.storm.get(port);
     if (storm !== undefined) {
       const stopped = this.stormControlStep(ctx, pdu, port, storm, eth.fields.dst as MacAddress);
       if (stopped !== undefined) return stopped;
@@ -982,12 +1077,16 @@ class EthSwitch implements Process {
 
     // 4. classify
     const l2 = this.l2View(ctx, w, logical, lview);
+    if(l2.role==='channel'&&l2.config.privateVlan&&!l2.config.privateVlan.mode.endsWith('-trunk'))return [{type:'drop',pdu,reason:'vlan-filtered',detail:'Private-VLAN access mode is inactive on an EtherChannel.',port}];
     const cl = classify(l2, frameVlanTag(pdu), w.exists);
     if (!cl.ok) {
       this.emit(ctx, `dropped pdu ${pdu.id} from ${port}: ${cl.detail}`, { port, pdu: pdu.id });
       return [{ type: 'drop', pdu, reason: cl.reason, detail: cl.detail, port }];
     }
-    const vlan = cl.vlan;
+    const classification=cls==='stp'?{vlan:privatePrimary(w.privateVlans,cl.vlan),flow:undefined}:privateIngress(w.privateVlans,l2.config,l2.oper,cl.vlan);
+    if('error' in classification)return [{type:'drop',pdu,reason:'vlan-filtered',detail:`Private VLAN: ${classification.error}`,port}];
+    const {vlan,flow}=classification;
+    if(flow&&pdu.layers[2]?.proto==='dot1q')return [{type:'drop',pdu,reason:'vlan-filtered',detail:'Private VLAN: nested VLAN tags are not admitted.',port}];
     const fromDistribution = ingress !== undefined && this.isDistributionPort(ctx, w, ingress);
     if (fromDistribution && this.activeDistributionPort(ctx, w) !== port) {
       const detail = backupDistributionDetail(port);
@@ -1038,7 +1137,25 @@ class EthSwitch implements Process {
     if (!learnOnly) {
       const hardened = this.dhcpSnoopingStep(ctx, pdu, logical, port, vlan) ?? this.arpInspectionStep(ctx, pdu, logical, port, vlan);
       if (hardened !== undefined) return [...prefix, ...hardened];
-      const guard = this.accessLayer(ctx).guard;
+      if (access.ipv6Guard.ports.size) for (const guardPort of logical === port ? [logical] : [port, logical]) for (const verdict of decideIpv6Guards(access.ipv6Guard, guardPort, pdu)) {
+        const key = `${guardPort}|${verdict.kind}`, counters = this.ipv6GuardCounters.get(key) ?? { kind: verdict.kind, port: guardPort, inspected: 0, dropped: 0 };
+        counters.inspected++; this.ipv6GuardCounters.set(key, counters);
+        if (verdict.drop) {
+          counters.dropped++; counters.lastReason = verdict.detail;
+          this.emit(ctx, verdict.rule.text, { port: logical, vlan, pdu: pdu.id, guard: verdict.kind });
+          return [...prefix, { type: 'drop', pdu, reason: verdict.kind === 'ra' ? 'ipv6-ra-guard' : 'dhcpv6-guard', detail: verdict.detail, port, rule: verdict.rule }];
+        }
+      }
+      if (this.ndInspector.active) {
+        if (logical !== port && this.ndInspector.attached(port)) return [...prefix, { type: 'drop', pdu, reason: 'nd-inspection', port, detail: `Move ND inspection from member ${port} to ${logical}.` }];
+        const inspection = this.ndInspector.inspect(logical, vlan, pdu, ctx.now);
+        prefix.push(...this.ndTimer(ctx));
+        if (inspection?.drop) {
+          this.emit(ctx, inspection.rule.text, { port: logical, vlan, pdu: pdu.id });
+          return [...prefix, { type: 'drop', pdu, reason: 'nd-inspection', detail: inspection.detail, port, rule: inspection.rule }];
+        }
+      }
+      const guard = access.guard;
       if (guard.size !== 0) {
         const pc = guard.get(logical);
         const guarded = pc === undefined ? undefined : this.sourceGuardStep(ctx, pdu, logical, port, vlan, pc, guard);
@@ -1058,6 +1175,7 @@ class EthSwitch implements Process {
     if (!group) {
       const svi = ctx.ports.get(sviName(vlan));
       if (svi !== undefined && roleOf(ctx, svi) === 'svi' && (svi.mac === dst || (svi.l3.virtual4 ?? []).some((v) => v.mac === dst))) {
+        if(flow&&!privateSviAccepts(w.privateVlans,flow))return [...prefix,{type:'drop',pdu,reason:'vlan-filtered',detail:'Private VLAN: this secondary is not mapped to the primary SVI.',port}];
         if (!svi.operUp) {
           const detail = `${svi.id} ${DETAIL_SVI_DOWN_SUFFIX}`;
           this.emit(ctx, `dropped frame for ${dst} from ${logical}: ${detail}`, { dst, port: logical, svi: svi.id, pdu: pdu.id });
@@ -1074,7 +1192,7 @@ class EthSwitch implements Process {
 
     // 10. forward
     const row = group ? undefined : ctx.tables.cam.get(camKey(vlan, dst));
-    if (row === undefined) return [...prefix, ...this.floodVlan(ctx, w, pdu, logical, dst, group, vlan, stpRuns, fromDistribution)];
+    if (row === undefined) return [...prefix, ...this.floodVlan(ctx, w, pdu, logical, dst, group, vlan, stpRuns, fromDistribution, flow)];
 
     if (row.port === logical) {
       const hairpin = lview !== undefined && ROLE_TRAITS[roleOf(ctx, lview)].hairpin;
@@ -1085,33 +1203,33 @@ class EthSwitch implements Process {
         });
         return [...prefix, { type: 'drop', pdu, reason: 'other', detail: DETAIL_FILTERED, port }];
       }
-      if (lview === undefined || !this.isVlanCandidate(ctx, w, lview, vlan, stpRuns, fromDistribution)) {
+      if (lview === undefined || !this.isVlanCandidate(ctx, w, lview, vlan, stpRuns, fromDistribution, flow)) {
         this.emit(ctx, `dropped frame for ${dst} from ${logical}: ${DETAIL_NO_EGRESS} (${logical} is not forwarding)`, {
           dst, port: logical, egress: logical, pdu: pdu.id,
         });
-        return [...prefix, { type: 'drop', pdu, reason: 'other', detail: DETAIL_NO_EGRESS, port }];
+        return [...prefix, { type: 'drop', pdu, reason: flow?'vlan-filtered':'other', detail: flow?'Private VLAN isolation or inactive egress':DETAIL_NO_EGRESS, port }];
       }
       this.forwards++;
       this.emit(ctx, `forwarding frame for ${dst} back out ${logical} (same radio, vlan ${vlan})`, {
         dst, port: logical, egress: logical, pdu: pdu.id,
       });
-      this.normaliseToPort(ctx, w, pdu, logical, vlan);
+      this.normaliseToPort(ctx, w, pdu, logical, vlan, flow);
       return [...prefix, { type: 'send', port: logical, pdu }];
     }
 
     const egress = ctx.ports.get(row.port);
-    if (egress === undefined || !this.isVlanCandidate(ctx, w, egress, vlan, stpRuns, fromDistribution)) {
+    if (egress === undefined || !this.isVlanCandidate(ctx, w, egress, vlan, stpRuns, fromDistribution, flow)) {
       this.emit(ctx, `dropped frame for ${dst} from ${logical}: ${DETAIL_NO_EGRESS} (${row.port} is not forwarding)`, {
         dst, port: logical, egress: row.port, pdu: pdu.id,
       });
-      return [...prefix, { type: 'drop', pdu, reason: 'other', detail: DETAIL_NO_EGRESS, port }];
+      return [...prefix, { type: 'drop', pdu, reason: flow?'vlan-filtered':'other', detail: flow?'Private VLAN isolation or inactive egress':DETAIL_NO_EGRESS, port }];
     }
 
     this.forwards++;
     this.emit(ctx, `forwarding frame for ${dst} from ${logical} out ${row.port} (vlan ${vlan})`, {
       dst, port: logical, egress: row.port, pdu: pdu.id,
     });
-    this.normaliseToPort(ctx, w, pdu, row.port, vlan);
+    this.normaliseToPort(ctx, w, pdu, row.port, vlan, flow);
     return [...prefix, { type: 'send', port: row.port, pdu }];
   }
 
@@ -1126,25 +1244,31 @@ class EthSwitch implements Process {
     vlan: number,
     stpRuns: boolean,
     fromDistribution: boolean,
+    flow?:PrivateVlanFlow,
   ): Action[] {
     const targets: CopyTarget[] = [];
     for (const view of ctx.ports.values()) {
-      if (!this.isVlanCandidate(ctx, w, view, vlan, stpRuns, fromDistribution)) continue;
+      if (!this.isVlanCandidate(ctx, w, view, vlan, stpRuns, fromDistribution, flow)) continue;
       if (view.id === ingress && !ROLE_TRAITS[roleOf(ctx, view)].hairpin) continue;
       targets.push({ kind: 'send', port: view.id });
     }
     if (group) {
       const svi = ctx.ports.get(sviName(vlan));
-      if (svi !== undefined && svi.operUp && roleOf(ctx, svi) === 'svi') targets.push({ kind: 'ingress', port: svi.id });
+      if (svi !== undefined && svi.operUp && roleOf(ctx, svi) === 'svi' && (!flow||privateSviAccepts(w.privateVlans,flow))) targets.push({ kind: 'ingress', port: svi.id });
     }
     return this.fanOut(ctx, pdu, ingress, dst, targets, `from ${ingress}`, (copy, t) => {
       if (t.kind === 'ingress') this.normaliseToSvi(ctx, copy, vlan);
-      else this.normaliseToPort(ctx, w, copy, t.port, vlan);
+      else this.normaliseToPort(ctx, w, copy, t.port, vlan, flow);
     });
   }
 
-  /** §3.0 `onEgress(ctx, pdu, 'Vlan<V>')`: the frame leaves the SVI untagged, confined to V, every copy normalised. */
+  /** §3.0 `onEgress` on a VLAN-aware device. Physical transmission owns TX mirroring. */
   private onEgressVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
+    return this.egressVlanAware(ctx, pdu, port);
+  }
+
+  /** §3.0 `onEgress(ctx, pdu, 'Vlan<V>')`: the frame leaves the SVI untagged, confined to V, every copy normalised. */
+  private egressVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
     const eth = pdu.layer('ethernet');
     if (eth === undefined) {
       this.emit(ctx, `dropped pdu ${pdu.id} sent on ${port}: ${DETAIL_NO_ETHERNET}`, { port, pdu: pdu.id });
@@ -1157,30 +1281,124 @@ class EthSwitch implements Process {
     }
     this.snoopSviEgress(ctx, pdu, port, vlan);
     const w = this.world(ctx);
+    const source=privateSviFlow(w.privateVlans,vlan);
+    if('error' in source)return [{type:'drop',pdu,reason:'vlan-filtered',detail:`Private VLAN: ${source.error}`,port}];
+    const flow=source.flow;
     const stpRuns = w.stpBridge?.has(vlanKey(vlan)) ?? false;
     const dst = eth.fields.dst as MacAddress;
     const group = isGroupMac(dst);
     const row = group ? undefined : ctx.tables.cam.get(camKey(vlan, dst));
     if (row !== undefined) {
       const egress = ctx.ports.get(row.port);
-      if (egress === undefined || !this.isVlanCandidate(ctx, w, egress, vlan, stpRuns, false)) {
+      if (egress === undefined || !this.isVlanCandidate(ctx, w, egress, vlan, stpRuns, false, flow)) {
         this.emit(ctx, `dropped frame for ${dst} from ${port}: ${DETAIL_NO_EGRESS} (${row.port} is not forwarding)`, {
           dst, port, egress: row.port, pdu: pdu.id,
         });
-        return [{ type: 'drop', pdu, reason: 'other', detail: DETAIL_NO_EGRESS, port }];
+        return [{ type: 'drop', pdu, reason: flow?'vlan-filtered':'other', detail: flow?'Private VLAN isolation or inactive egress':DETAIL_NO_EGRESS, port }];
       }
       this.forwards++;
       this.emit(ctx, `bridging frame for ${dst} from ${port} out ${row.port} (vlan ${vlan})`, {
         dst, port, egress: row.port, pdu: pdu.id,
       });
-      this.normaliseToPort(ctx, w, pdu, row.port, vlan);
+      this.normaliseToPort(ctx, w, pdu, row.port, vlan, flow);
       return [{ type: 'send', port: row.port, pdu }];
     }
     const targets: CopyTarget[] = [];
     for (const view of ctx.ports.values()) {
-      if (this.isVlanCandidate(ctx, w, view, vlan, stpRuns, false)) targets.push({ kind: 'send', port: view.id });
+      if (this.isVlanCandidate(ctx, w, view, vlan, stpRuns, false, flow)) targets.push({ kind: 'send', port: view.id });
     }
-    return this.fanOut(ctx, pdu, port, dst, targets, `from ${port}`, (copy, t) => this.normaliseToPort(ctx, w, copy, t.port, vlan));
+    return this.fanOut(ctx, pdu, port, dst, targets, `from ${port}`, (copy, t) => this.normaliseToPort(ctx, w, copy, t.port, vlan, flow));
+  }
+
+  // ─────────────────────────────── SPAN (ARCHITECTURE-P3C [S34], §3.5 step 5) ───────────────────────────────
+
+  /**
+   * @since P3c [S34] A frame arriving while a monitor session is active: a destination port drops it
+   * `span-destination`; otherwise the rx copies (the arrival port, its bundle, the VLAN it is received in; one copy per
+   * session) are cloned as received, the frame is bridged, and the tx copies of what that sent on a source follow.
+   */
+  private spanIngress(ctx: ProcessCtx, pdu: Pdu, port: PortId, ingress: PortView | undefined, eth: LayerView, access: AccessLayerConfig): Action[] {
+    const span = access.span;
+    const dest = span.destinations.get(port);
+    if (dest !== undefined) {
+      const detail = spanDestinationDetail(dest.id);
+      this.emit(ctx, `dropped pdu ${pdu.id} from ${port}: ${detail}`, { port, pdu: pdu.id, session: dest.id });
+      return [{ type: 'drop', pdu, reason: 'span-destination', detail, port }];
+    }
+    const copies: Action[] = [];
+    const copied = new Set<number>();
+    const copyFor = (sessions: readonly SpanSession[] | undefined, from: string): void => {
+      if (sessions === undefined) return;
+      for (const s of sessions) {
+        if (copied.has(s.id)) continue;
+        copied.add(s.id);
+        this.spanCopy(ctx, pdu, s, `received on ${from}`, copies);
+      }
+    };
+    copyFor(span.rx.get(port), port);
+    if (span.rx.size !== 0) {
+      const member = ctx.tables.get<EtherchannelRow>('etherchannel')?.get(port);
+      if (member !== undefined && member.state === 'bundled') copyFor(span.rx.get(member.bundle), member.bundle);
+    }
+    if (span.vlanRx.size !== 0) {
+      const vlan = this.receivedVlan(ctx, pdu, port);
+      if (vlan !== undefined) copyFor(span.vlanRx.get(vlan), `vlan ${vlan}`);
+    }
+    const out = this.bridgeVlanAware(ctx, pdu, port, ingress, eth, access);
+    return copies.length === 0 ? out : [...copies, ...out];
+  }
+
+  /** @since P3c [S34] The VLAN a frame on physical `port` is received in (§3.0 steps 3–4), for a VLAN source; undefined when it is not bridged in one. */
+  private receivedVlan(ctx: ProcessCtx, pdu: Pdu, port: PortId): number | undefined {
+    const cls = classifyControl(pdu);
+    if (cls !== undefined && cls !== 'stp') return undefined;
+    const w = this.world(ctx);
+    let logical = port;
+    const member = w.etherchannel?.get(port);
+    if (member !== undefined) {
+      if (member.state === 'bundled') logical = member.bundle;
+      else if (member.state === 'waiting' || member.state === 'suspended') return undefined;
+    }
+    const cl = classify(this.l2View(ctx, w, logical), frameVlanTag(pdu), w.exists);
+    return cl.ok ? cl.vlan : undefined;
+  }
+
+  /** @since P3c [S34] Every successful physical TX, including control daemons and bundle members, once per session. */
+  onRequest(ctx: ProcessCtx, req: ProcessRequest): Action[] {
+    if (req.kind !== 'span.tx' || req.pdu.meta.mirror === true || !isVlanAware(ctx.model)) return [];
+    const span = this.accessLayer(ctx).span;
+    if (span.tx.size === 0) return [];
+    const copies: Action[] = [];
+    const copied = new Set<number>();
+    const copyFor = (port: PortId): void => {
+      for (const s of span.tx.get(port) ?? []) {
+        if (copied.has(s.id)) continue;
+        copied.add(s.id);
+        this.spanCopy(ctx, req.pdu, s, `sent on ${port}`, copies);
+      }
+    };
+    copyFor(req.port);
+    const member = ctx.tables.get<EtherchannelRow>('etherchannel')?.get(req.port);
+    if (member?.state === 'bundled') copyFor(member.bundle);
+    return copies;
+  }
+
+  /**
+   * @since P3c [S34] One SPAN copy of `pdu` toward the session's destination (nothing while that port is down): a clone
+   * with a new PduId and `meta.mirror: true`; without `encapsulation replicate` a tagged copy is popped (cause
+   * `monitor session <n>`).
+   */
+  private spanCopy(ctx: ProcessCtx, pdu: Pdu, s: SpanSession, what: string, out: Action[]): void {
+    const dest = s.destination;
+    if (dest === undefined) return;
+    const view = ctx.ports.get(dest);
+    if (view === undefined || !view.operUp) return;
+    const copy = ctx.clone(pdu);
+    // the factory's handle keeps `meta` as a plain field (as `ProcessCtx.protect` does): the copy alone is marked
+    (copy as { meta: PduMeta }).meta = { ...copy.meta, mirror: true };
+    if (!s.replicate && frameVlanTag(copy) !== undefined) ctx.rewrap(copy, vlanPopOp(), spanCause(s.id));
+    this.emit(ctx, `copying frame ${pdu.id} ${what} to ${dest} (monitor session ${s.id})`, { pdu: pdu.id, copy: copy.id, egress: dest, session: s.id });
+    out.push({ type: 'send', port: dest, pdu: copy });
   }
 
   // ─────────────────────────────── CAM flushes and derived rows ───────────────────────────────
@@ -1578,12 +1796,21 @@ class EthSwitch implements Process {
 
   // ─────────────────────────────── IP source guard and storm control (ARCHITECTURE-P3C §3.7) ───────────────────────────────
 
+  private ndTimer(ctx: ProcessCtx): Action[] {
+    const at = this.ndInspector.nextExpiry();
+    if (at === this.ndExpiryAt) return [];
+    this.ndExpiryAt = at;
+    return at === undefined ? [{ type: 'cancelTimer', key: 'nd-binding-expiry' }] : [{ type: 'timer', key: 'nd-binding-expiry', delay: Math.max(0, at - ctx.now), periodic: true }];
+  }
+
   /** @since P3c [S15] [S16] The access-layer lines of the running configuration, parsed once per configuration. */
   private accessLayer(ctx: ProcessCtx): AccessLayerConfig {
     const config = ctx.config;
     const cached = this.access;
     if (cached !== undefined && this.accessFrom === config) return cached;
-    const fresh: AccessLayerConfig = { storm: readStormControl(config), guard: readSourceGuard(config) };
+    const fresh: AccessLayerConfig = { storm: readStormControl(config), guard: readSourceGuard(config), ipv6Guard: readIpv6Guards(config), privateVlans:readPrivateVlans(config), span: readSpanPlan(config) };
+    for (const [key, row] of this.ipv6GuardCounters) if (!fresh.ipv6Guard.ports.get(row.port)?.some(binding => binding.kind === row.kind)) this.ipv6GuardCounters.delete(key);
+    this.ndInspector.configure(readNdInspection(config));
     this.access = fresh;
     this.accessFrom = config;
     return fresh;

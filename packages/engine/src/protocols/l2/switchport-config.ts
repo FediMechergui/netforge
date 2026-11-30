@@ -31,6 +31,7 @@ import type { ConfigAst, ConfigNode } from '../../contracts/config.js';
 import type { PortId } from '../../contracts/ids.js';
 import { CONTROLLER_PORT_SWITCHPORT, DEFAULT_SWITCHPORT } from '../../contracts/port.js';
 import type { SwitchportConfig, SwitchportMode } from '../../contracts/port.js';
+import { readPrivateVlanPort } from './private-vlan.js';
 
 /** Lowest and highest configurable VLAN id. */
 const VLAN_LOW = 1;
@@ -53,6 +54,7 @@ export const SWITCHPORT_MEMBERSHIP_PREFIXES: readonly (readonly string[])[] = Ob
   Object.freeze(['switchport', 'trunk', 'allowed', 'vlan']),
   Object.freeze(['switchport', 'voice', 'vlan']),
   Object.freeze(['switchport', 'nonegotiate']),
+  Object.freeze(['switchport', 'private-vlan']),
 ]);
 
 /** True when `line` (tokens, without `no`) is one of the membership lines above (§3.0 onConfig flush trigger). */
@@ -258,6 +260,15 @@ function parseSection(node: ConfigNode | undefined): SwitchportConfig {
       }
     }
   }
+  const privateVlan = readPrivateVlanPort(node);
+  if (privateVlan !== undefined) {
+    for (const t of linesOf(node)) {
+      if (t.slice(0,5).join(' ') === 'switchport private-vlan trunk native vlan') nativeVlan = vlanId(t[5]) ?? 1;
+      if (t.slice(0,5).join(' ') === 'switchport private-vlan trunk allowed vlan') allowed = allowedFromTokens(t.slice(5)) ?? '';
+    }
+    return Object.freeze({mode:privateVlan.mode.endsWith('-trunk')?'trunk':'access',negotiate:false,
+      accessVlan:privateVlan.mappings[0]?.primary ?? 0,nativeVlan,allowed,privateVlan});
+  }
   if (!seen) return DEFAULT_SWITCHPORT;
   // `switchport nonegotiate` is accepted only in access or trunk mode (§5.1); a dynamic port always negotiates.
   const negotiate = !(nonegotiate && (mode === 'access' || mode === 'trunk'));
@@ -325,6 +336,7 @@ export function trunkAllows(config: SwitchportConfig, vlan: number): boolean {
 /** True when `config` is exactly the default (D3): no switchport line changes anything. */
 export function isDefaultSwitchport(config: SwitchportConfig): boolean {
   return config.mode === DEFAULT_SWITCHPORT.mode
+    && config.privateVlan === undefined
     && config.negotiate === DEFAULT_SWITCHPORT.negotiate
     && config.accessVlan === DEFAULT_SWITCHPORT.accessVlan
     && config.voiceVlan === undefined

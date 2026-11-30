@@ -513,5 +513,58 @@ export const ccna3ScriptInventory: ScenarioInfo = {
   },
 };
 
-/** The CCNA 3 automation labs, in course order: lesson 38's and lesson 40's ([S32]). */
-export const CCNA3_AUTOMATION_LABS: readonly ScenarioInfo[] = [ccna3RestconfChange, ccna3ScriptInventory];
+// ── P3c lab 39: declarative VLAN changes ────────────────────────────────────
+
+export const PLAYBOOK_LAB_FILE = 'vlans.yaml';
+export const PLAYBOOK_LAB_INVENTORY = 'inventory.yaml';
+export const PLAYBOOK_LAB_FILES: readonly TopologyFile[] = Object.freeze([
+  { path: PLAYBOOK_LAB_INVENTORY, content: ['switches:', '  vars: { user: admin, password: Playbook39! }', '  hosts:', '    SW1: { address: 10.39.0.11 }', '    SW2: { address: 10.39.0.12 }', '    SW3: { address: 10.39.0.13 }', ''].join('\n') },
+  { path: PLAYBOOK_LAB_FILE, content: ['- name: Create the classroom VLANs', '  hosts: switches', '  tasks:', '    - nf.vlan: { id: 10, name: USERS }', '    - nf.vlan: { id: 20, name: VOICE }', ''].join('\n') },
+]);
+export const PLAYBOOK_LAB_RUNS: readonly { readonly from: string; readonly lines: readonly string[] }[] = Object.freeze([
+  { from: 'DEV1', lines: [`playbook ${PLAYBOOK_LAB_FILE} -i ${PLAYBOOK_LAB_INVENTORY}`, `playbook ${PLAYBOOK_LAB_FILE} -i ${PLAYBOOK_LAB_INVENTORY}`] },
+]);
+
+export const ccna3PlaybookVlans: ScenarioInfo = {
+  name: 'ccna3-playbook-vlans', version: 1, category: 'ccna3-lab', labType: 'guided', course: 'CCNA 3', topic: 'Automating the network',
+  title: 'One playbook, three switches',
+  description: 'Write a switch inventory and a VLAN playbook, apply the desired state through RESTCONF, then run it again to prove that an unchanged network needs no further writes.',
+  objectives: ['Write an inventory with shared credentials and named hosts', 'Express desired VLAN state in a playbook', 'Apply the same tasks to three real simulated switches', 'Read per-host changes and failures', 'Demonstrate idempotence with a second unchanged run'],
+  tags: ['automation', 'playbook', 'YAML', 'RESTCONF', 'idempotence'], difficulty: 2, estimatedMinutes: 35, requires: [DEVHOST, SWITCH], seed: 339,
+  instructions: [
+    '## Prepare the devices', '',
+    'DEV1 is 10.39.0.10/24. SW1, SW2 and SW3 use management VLAN 99 at 10.39.0.11, .12 and .13. Their links already carry VLAN 99.',
+    '1. On each switch create username admin privilege 15 secret Playbook39!, enable ip http secure-server, set ip http authentication local, and enable restconf.', '',
+    '## Write the two files', '',
+    '2. Open DEV1 Desktop → Automation workspace. Create inventory.yaml with the following content:', '',
+    '```yaml', PLAYBOOK_LAB_FILES[0]!.content.trimEnd(), '```', '',
+    '3. Create vlans.yaml. A play chooses the inventory group; each task declares the VLAN that should exist:', '',
+    '```yaml', PLAYBOOK_LAB_FILES[1]!.content.trimEnd(), '```', '',
+    '## Apply, inspect and repeat', '',
+    '4. Run playbook vlans.yaml -i inventory.yaml in DEV1’s command prompt, or select the playbook and inventory in Automation workspace. All three switches should report changed 2, failed 0 and unreachable 0. Inspect show vlan brief on each switch.',
+    '5. Run the same playbook again. Each switch now reports ok 2 and changed 0: the runner reads the current state and writes only when it differs. Check grades the newest run, so repair a failed run and repeat it before submitting.',
+    '6. To test a failure, temporarily mistype one inventory password. A login refusal is a host failure, while a nonresponding address is unreachable. Restore the credentials and run again until every host succeeds with no changes.', '',
+    'NetForge supports its own small playbook format and nf.* tasks; it does not run arbitrary Ansible modules. HTTPS protection is simulated. Allow about a minute for switch boot and trunk forwarding, then a few seconds per run. Received run evidence is live; after importing a topology, run the playbook twice again.',
+  ].join('\n'),
+  build: () => topology(339, [
+    device('dev1', DEVHOST, 'DEV1', 100, 200, pcConfig('DEV1', '10.39.0.10', MASK24)),
+    ...[1, 2, 3].map((n) => device(`sw${n}`, SWITCH, `SW${n}`, 310 + (n - 1) * 210, 200, configText([
+      [`hostname SW${n}`], ...vlanSections([{ id: 99, name: 'MGMT' }]),
+      ...(n === 1 ? [accessPort('FastEthernet0/1', 99, { portfast: true })] : [trunkPort('GigabitEthernet0/1')]),
+      ...(n === 3 ? [] : [trunkPort('GigabitEthernet0/2')]),
+      section('interface Vlan99', [`ip address 10.39.0.${10 + n} ${MASK24}`, 'no shutdown']),
+    ]))),
+  ], [link('dev1-sw1', 'dev1', 'GigabitEthernet0', 'sw1', 'FastEthernet0/1'), link('sw1-sw2', 'sw1', 'GigabitEthernet0/2', 'sw2', 'GigabitEthernet0/1'), link('sw2-sw3', 'sw2', 'GigabitEthernet0/2', 'sw3', 'GigabitEthernet0/1')], ['Create USERS and VOICE everywhere', 'Run the playbook twice', 'Prove the newest run changes nothing'], 'VLAN 99 carries management traffic. The playbook creates VLANs 10 and 20 through each switch API.', { profile: 'P3' }),
+  tasks: [
+    ...[1, 2, 3].map((n) => ({ id: `vlans-sw${n}`, title: `Create both VLANs on SW${n}`, description: 'VLAN 10 is USERS and VLAN 20 is VOICE.', points: 20,
+      assertions: [{ kind: 'vlan', device: `SW${n}`, vlan: 10, name: 'USERS', exists: true }, { kind: 'vlan', device: `SW${n}`, vlan: 20, name: 'VOICE', exists: true }] as LabAssertion[] })),
+    { id: 'two-runs', title: 'Complete two playbook runs', description: 'At least two vlans.yaml playbook runs completed, and the newest run succeeded.', points: 20,
+      assertions: [{ kind: 'table', device: 'DEV1', table: 'script-runs', where: { file: PLAYBOOK_LAB_FILE, kind: 'playbook', state: 'completed' }, exists: true, minCount: 2 }, { kind: 'fact', device: 'DEV1', fact: 'automation.lastRun', subject: PLAYBOOK_LAB_FILE, equals: 'completed' }] },
+    { id: 'idempotent', title: 'Make no changes on the repeat', description: 'The newest completed playbook run reports zero changes across its hosts.', points: 20, dependsOn: ['two-runs'],
+      assertions: [{ kind: 'table', device: 'DEV1', table: 'script-runs', where: { file: PLAYBOOK_LAB_FILE, kind: 'playbook', state: 'completed' }, exists: true, minCount: 2 }, { kind: 'fact', device: 'DEV1', fact: 'automation.lastRunChanges', subject: PLAYBOOK_LAB_FILE, equals: 0 }] },
+  ],
+  solution: Object.fromEntries([1, 2, 3].map((n) => [`SW${n}`, ['username admin privilege 15 secret Playbook39!', 'ip http secure-server', 'ip http authentication local', 'restconf']])),
+};
+
+/** The automation labs in lesson order: RESTCONF, playbooks, then Python inventory. */
+export const CCNA3_AUTOMATION_LABS: readonly ScenarioInfo[] = [ccna3RestconfChange, ccna3PlaybookVlans, ccna3ScriptInventory];

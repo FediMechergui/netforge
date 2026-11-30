@@ -142,6 +142,10 @@ describe('lab status', () => {
     expect(labScoreText(status)).toBe('10 of 35 points');
     expect(labScoreText(null)).toBe('Not checked yet.');
   });
+  it('distinguishes evaluation limits from incorrect answers',()=>{
+    const review:LabStatus={...status,results:[{task:'one',pass:false,points:0,status:'needs-review',assertions:[{index:0,pass:false,status:'needs-review',detail:'Expression operation budget exceeded.'}]}]};
+    expect(labTaskRows(meta,review)[0]).toMatchObject({mark:'·',state:'needs review',details:['Expression operation budget exceeded.']});
+  });
 
   it('renders the instructions, the tasks and the score of the loaded lab', () => {
     setState({ lab: { active: { ...meta, instructions: '## Step one\n\n- Give R1 `192.168.1.1`.', objectives: ['Address a router'] }, status, browserOpen: false } });

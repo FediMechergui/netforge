@@ -103,9 +103,23 @@ const python: CommandHandler = (ctx, args) => {
   return {};
 };
 
+/** @since P3c [C22] `playbook <file> [-i <inventory>]`, sharing the script host's cancellation path. */
+const playbook: CommandHandler = (ctx, args) => {
+  if (!scriptHostRuns(ctx)) return { error: MSG_NO_SCRIPT_HOST };
+  const file = fileNameOf(args['file']);
+  const inventory = fileNameOf(args['inventory'] ?? 'inventory.yaml');
+  if (file === '' || inventory === '') return { error: '% Give the playbook and inventory file names.' };
+  const read = ctxP3(ctx).readFile;
+  for (const name of [file, inventory]) if (read !== undefined && read(HOST_FILES_FS, name) === undefined) return { error: msgNoSuchFile(name) };
+  const token = `playbook:${ctx.session.id}@${ctx.now}`;
+  ctx.block({ process: SCRIPT_HOST_PROCESS, abort: { kind: 'script.stop', token }, label: 'playbook' });
+  ctx.request(SCRIPT_HOST_PROCESS, { kind: 'playbook.run', token, file, inventory, session: ctx.session.id });
+  return {};
+};
+
 /** `type <file>`. */
 const type: CommandHandler = (ctx, args) => {
-  if (!scriptHostRuns(ctx)) return { error: MSG_NO_SCRIPT_HOST };
+  if (!scriptHostRuns(ctx) && !ctx.model.processes.includes('tftp')) return { error: MSG_NO_SCRIPT_HOST };
   const file = readStoredFile(ctx, args['file']);
   if ('error' in file) return file;
   return { output: file.content.endsWith('\n') ? file.content.slice(0, -1) : file.content };
@@ -113,7 +127,7 @@ const type: CommandHandler = (ctx, args) => {
 
 /** `del <file>`. */
 const del: CommandHandler = (ctx, args) => {
-  if (!scriptHostRuns(ctx)) return { error: MSG_NO_SCRIPT_HOST };
+  if (!scriptHostRuns(ctx) && !ctx.model.processes.includes('tftp')) return { error: MSG_NO_SCRIPT_HOST };
   const file = readStoredFile(ctx, args['file']);
   if ('error' in file) return file;
   ctx.act([{ type: 'storage', op: 'delete', fs: HOST_FILES_FS, path: file.path }]);
@@ -122,7 +136,7 @@ const del: CommandHandler = (ctx, args) => {
 
 /** `dir`. */
 const dir: CommandHandler = (ctx) => {
-  if (!scriptHostRuns(ctx)) return { error: MSG_NO_SCRIPT_HOST };
+  if (!scriptHostRuns(ctx) && !ctx.model.processes.includes('tftp')) return { error: MSG_NO_SCRIPT_HOST };
   const list = ctxP3(ctx).files;
   if (list === undefined) return { error: MSG_NO_FILE_STORE };
   const files = list(HOST_FILES_FS);
@@ -138,6 +152,7 @@ const dir: CommandHandler = (ctx) => {
 /** @since P3 [S32] Registry fragment: developer-host shell handler id → handler. */
 export const devhostHandlers: Readonly<Record<string, CommandHandler>> = {
   [DEVHOST_HANDLERS.hostPython]: python,
+  [DEVHOST_HANDLERS.hostPlaybook]: playbook,
   [DEVHOST_HANDLERS.hostType]: type,
   [DEVHOST_HANDLERS.hostDel]: del,
   [DEVHOST_HANDLERS.hostDir]: dir,

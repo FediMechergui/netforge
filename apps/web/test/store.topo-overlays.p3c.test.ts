@@ -29,7 +29,7 @@ import { store } from '../src/store/store';
 import type { TopoOverlayState } from '../src/store/types';
 import { device, port, snapshot } from './canvas-fixtures';
 
-const P3C_DEFAULTS = { routePath: false, routeTo: null, neighbours: false, neighbourProtocol: 'both' } as const;
+const P3C_DEFAULTS = { routePath: false, routeTo: null, neighbours: false, neighbourProtocol: 'both', ospfFamily: 4 } as const;
 
 afterEach(() => {
   const st = store.getState();

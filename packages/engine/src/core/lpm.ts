@@ -45,6 +45,21 @@ export function lpmRows(rows: readonly RouteRow[], dst: Ipv4Address): LpmResult 
   return winner === undefined ? { candidates } : { winner, candidates };
 }
 
+/** Resolve a selected route's outgoing interface through recursive next hops. Cycles and missing paths have no egress. */
+export function routeEgress(rows: readonly RouteRow[], dst: Ipv4Address): string | undefined {
+  const seen = new Set<string>();
+  let target = dst;
+  while (seen.size <= rows.length) {
+    const route = lpmRows(rows, target).winner;
+    if (route === undefined || seen.has(route.key)) return undefined;
+    seen.add(route.key);
+    if (route.iface !== undefined) return route.iface;
+    if (route.nextHop === undefined) return undefined;
+    target = route.nextHop;
+  }
+  return undefined;
+}
+
 /** Longest-prefix match of `dst` against `rib`. Never throws on an empty table. */
 export function lpm(rib: Table<RouteRow>, dst: Ipv4Address): LpmResult {
   const d = ipv4ToU32(dst);

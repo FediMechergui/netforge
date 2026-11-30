@@ -305,9 +305,9 @@ describe('P3c lines', () => {
   });
 
   it('[S33] [C23] SNMP: one slot per community, host, trap type, group and user', () => {
-    expect(shape(GLOBAL, 'snmp-server community public ro')).toBe('3/single');
-    expect(shape(GLOBAL, 'snmp-server community private rw 10')).toBe('3/single');
-    expect(shape(GLOBAL, 'snmp-server host 10.0.0.9 traps version 2c public')).toBe('3/single');
+    expect(shape(GLOBAL, 'snmp-server community public ro')).toBe('3/single/secret:2');
+    expect(shape(GLOBAL, 'snmp-server community private rw 10')).toBe('3/single/secret:2');
+    expect(shape(GLOBAL, 'snmp-server host 10.0.0.9 traps version 2c public')).toBe('3/single/secret:6');
     expect(shape(GLOBAL, 'snmp-server location Lab rack 3')).toBe('2/single');
     expect(rf(GLOBAL, t('snmp-server contact ops desk'))?.freeTextFrom).toBe(2);
     expect(shape(GLOBAL, 'snmp-server enable traps snmp linkdown linkup')).toBe('4/single');

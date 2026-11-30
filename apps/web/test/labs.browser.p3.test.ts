@@ -83,6 +83,7 @@ describe('the CCNA 3 labs in the labs browser', () => {
 
   it('put every shipped CCNA 3 lab under the CCNA 3 course, after CCNA 1 and CCNA 2, in course order, losing none', () => {
     const ccna3 = SHIPPED.filter((s) => s.category === 'ccna3-lab');
+    expect(ccna3).toHaveLength(26);
     expect(ccna3.length, 'the CCNA 3 labs are in SCENARIOS (W5 sim, §9.2 item 38)').toBeGreaterThan(0);
     for (const s of ccna3) expect(s.course, s.name).toBe('CCNA 3');
     const groups = labsByCourse(SHIPPED);

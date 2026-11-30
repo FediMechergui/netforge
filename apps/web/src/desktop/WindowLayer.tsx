@@ -53,6 +53,14 @@ export function clampWindowRect(rect: WindowRect, bounds: { readonly w: number; 
   return { x, y, w, h };
 }
 
+/** Opening a window or shrinking its canvas keeps its entire body reachable, including the close button. */
+export function fitWindowRect(rect:WindowRect,bounds:{readonly w:number;readonly h:number}):WindowRect{
+  if(bounds.w<=0||bounds.h<=0)return clampWindowRect(rect,bounds);
+  const bw=Math.max(1,Math.round(bounds.w)),bh=Math.max(1,Math.round(bounds.h));
+  const w=Math.min(bw,Math.max(WINDOW_MIN.w,Math.round(rect.w))),h=Math.min(bh,Math.max(WINDOW_MIN.h,Math.round(rect.h)));
+  return {x:Math.min(Math.max(0,Math.round(rect.x)),bw-w),y:Math.min(Math.max(0,Math.round(rect.y)),bh-h),w,h};
+}
+
 /** Rectangle after a keyboard move (arrows) or resize (Shift + arrows); undefined for other keys. */
 export function keyAdjustedRect(rect: WindowRect, key: string, resize: boolean, step: number = WINDOW_KEY_STEP): WindowRect | undefined {
   const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
@@ -142,6 +150,17 @@ function WindowFrame({ win, top }: { win: DesktopWindow; top: boolean }) {
   useEffect(() => {
     if (drag.current === null) applyRect(frameRef.current, { x: win.x, y: win.y, w: win.w, h: win.h });
   }, [win.x, win.y, win.w, win.h]);
+
+  useEffect(()=>{
+    const parent=frameRef.current?.parentElement;if(!parent)return;
+    const fit=()=>{
+      if(drag.current!==null)return;
+      const current=store.getState().desktopWindows.find(window=>window.id===win.id);if(!current)return;
+      const next=fitWindowRect(current,{w:parent.clientWidth,h:parent.clientHeight});
+      if(next.x!==current.x||next.y!==current.y||next.w!==current.w||next.h!==current.h)moveWindow(win.id,next);
+    };
+    fit();const observer=new ResizeObserver(fit);observer.observe(parent);return()=>observer.disconnect();
+  },[win.id,moveWindow]);
 
   const bringToFront = (): void => {
     if (!top) focusWindow(win.id);

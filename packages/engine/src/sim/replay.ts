@@ -57,6 +57,8 @@ export type ReplayTarget = JournalPosition | { readonly dispatched: number; read
 
 /** Options of `createReplay`. */
 export interface ReplayOptions {
+  /** Record the replayed inputs again when restoring a workspace for continued editing. Default false. */
+  recordInputs?: boolean;
   /** Trace ring capacity of the replay world (default 0: count only, as parked replayers do). */
   traceCapacity?: number;
   /** Cap of the replay's id → PDU registry (default `DEFAULT_TIME_TRAVEL_BUDGET.reviewPduRegistry`). */
@@ -111,6 +113,9 @@ export interface Replay {
 /** Apply one journaled op to a facade (the same call the live world made). */
 export function applyJournalOp(sim: Simulation, op: JournalOp): void {
   switch (op.op) {
+    case 'securityCommand':
+      sim.securityCommand(op.request);
+      return;
     case 'addDevice':
       sim.addDevice(op.spec);
       return;
@@ -168,6 +173,11 @@ export function applyJournalOp(sim: Simulation, op: JournalOp): void {
     case 'cliClose':
       sim.cli.close(op.session);
       return;
+    // P3c [S31] (W2b device): the facade's `sendBreak` (a §2.13 transition `?` on the contract, always present on the
+    // Simulation's own CliRuntime) repeats the break exactly where the live world sent it
+    case 'cliBreak':
+      sim.cli.sendBreak?.(op.session);
+      return;
   }
 }
 
@@ -178,7 +188,7 @@ export function createOriginSimulation(origin: JournalOrigin, opts: ReplayOption
     mode: origin.mode,
     profile: origin.profile,
     resume: origin.counters,
-    journal: false,
+    journal: opts.recordInputs ?? false,
     traceCapacity: opts.traceCapacity ?? 0,
     pduRegistryLimit: opts.pduRegistryLimit ?? DEFAULT_TIME_TRAVEL_BUDGET.reviewPduRegistry,
     ...(opts.catalog === undefined ? {} : { catalog: opts.catalog }),

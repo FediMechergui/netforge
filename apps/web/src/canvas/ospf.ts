@@ -213,7 +213,7 @@ export function describeOspfPort(m: OspfPortMark): string {
   if (m.passive) text += ', passive';
   text += `, ${plural(m.neighbors, 'neighbour', 'neighbours')}, ${m.adjacent} adjacent`;
   if (m.drain !== undefined) text += `, ${Math.round(m.drain * 100)}% of the wait left`;
-  if (m.refused !== undefined) text += `; hello from ${m.refused.routerId} (${m.refused.from}) refused: ${m.refused.reason}`;
+  if (m.refused !== undefined) text += `; hello${m.refused.routerId === undefined ? '' : ` from ${m.refused.routerId} (${m.refused.from})`} refused: ${m.refused.reason}`;
   return text;
 }
 
@@ -225,7 +225,7 @@ export function ospfPortFacts(model: OspfOverlayModel | null): ReadonlyMap<strin
   return out;
 }
 
-/** Text facts per device: the areas it has an interface in (two or more: an area border router). */
+/** Text facts per device: visible areas and its live backbone-qualified area-border role. */
 export function ospfDeviceFacts(model: OspfOverlayModel | null): ReadonlyMap<DeviceId, OverlayFact> {
   const out = new Map<DeviceId, OverlayFact>();
   if (model === null) return out;
@@ -235,8 +235,8 @@ export function ospfDeviceFacts(model: OspfOverlayModel | null): ReadonlyMap<Dev
   for (const p of model.ports) if (p.refused !== undefined) refused.set(p.device, (refused.get(p.device) ?? 0) + 1);
   for (const [device, labels] of areas) {
     const shorts = [labels.join(' · ')];
-    let text = `OSPF in ${labels.join(' and ')}`;
-    if (labels.length > 1 && model.area === null) text += ' (area border router)';
+    let text = `${model.family === 6 ? 'OSPFv3' : 'OSPF'} in ${labels.join(' and ')}`;
+    if (model.abrs.includes(device)) { text += ' (area border router)'; shorts.unshift('ABR'); }
     const n = refused.get(device) ?? 0;
     if (n > 0) {
       shorts.push(OSPF_REFUSED_GLYPH);
@@ -335,6 +335,7 @@ export class OspfLayer {
     const r = (p: Pt): string => `${Math.round(p.x)},${Math.round(p.y)}`;
     const parts: string[] = [String(theme.stamp), viewKey(input.view, input.zoom), input.lod, String(input.textResolution)];
     if (model !== null) {
+      parts.push(`family:${model.family}|ABR:${model.abrs.join(',')}`);
       parts.push(String(model.area), model.areas.join(','));
       for (const z of model.zones) {
         const at = z.devices.map((d) => {
@@ -366,6 +367,17 @@ export class OspfLayer {
 
     if (model !== null) {
       const showText = input.lod !== 'far';
+      if (showText) for (const id of model.abrs) {
+        const geometry = layout.devices.get(id);
+        if (geometry === undefined) continue;
+        const bounds = deviceBounds(geometry, false);
+        if (!rectsIntersect(bounds, view)) continue;
+        const badge = this.badge(`abr:${id}`, theme, 8, false, gen);
+        setText(badge.text, 'ABR', theme.text, theme.sans, input.textResolution);
+        badge.text.anchor.set(0.5, 1);
+        badge.text.position.set((bounds.minX + bounds.maxX) / 2, bounds.minY - 4 * pxq);
+        badge.text.scale.set(pxq); badge.text.visible = true;
+      }
       // area zones (under the underlay)
       for (const z of zoneShapes(model.zones, layout, pxq)) {
         if (!rectsIntersect(z.bounds, view)) continue;

@@ -268,7 +268,8 @@ export function renderSwitchport(ctx: CommandCtx, p: PortView): string {
   const cfg = readSwitchport(ctx.running, p.id, ctx.model);
   const oper = operModeOf(ctx, p);
   lines.push('Switched port: yes');
-  lines.push(`Administrative mode: ${switchportModeText(cfg.mode)}`);
+  lines.push(`Administrative mode: ${cfg.privateVlan?`private-vlan ${cfg.privateVlan.mode}`:switchportModeText(cfg.mode)}`);
+  if(cfg.privateVlan)for(const m of cfg.privateVlan.mappings)lines.push(`Private VLAN: primary ${m.primary}, secondary ${formatVlanList(m.secondaries)||'none'}`);
   lines.push(`Operational mode: ${oper}${p.operUp ? '' : ' (link down)'}`);
   lines.push(`Trunk negotiation: ${cfg.negotiate ? 'on' : 'off'}`);
   lines.push(`Access VLAN: ${vlanText(ctx, cfg.accessVlan)}`);

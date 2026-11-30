@@ -1,0 +1,226 @@
+{
+  "multi area OSPF configuration lab": [],
+  "OSPFv3 configuration lab": [
+    {
+      "id": "1nJXQ89pfCQ",
+      "title": "Configure IPv6 OSPFv3 Routing Protocol on Cisco Routers",
+      "channel": "My Network Training",
+      "duration": "11:26"
+    },
+    {
+      "id": "9LR5Ckcj11E",
+      "title": "\u062a\u0643\u0648\u064a\u0646 \u0645\u062e\u062a\u0628\u0631 OSPF Packet Tracer \u0628\u064a\u0646 3 \u0623\u062c\u0647\u0632\u0629 \u062a\u0648\u062c\u064a\u0647",
+      "channel": "CCNA-CCNP",
+      "duration": "7:47"
+    },
+    {
+      "id": "2p7-MluKAgE",
+      "title": "Complete Network Configuration // CCNA Mega Lab! / OSPF, VLANs, STP, DHCP, Security, Wireless + more",
+      "channel": "Jeremy's IT Lab",
+      "duration": "2:38:50"
+    },
+    {
+      "id": "LaiI_vCDy0k",
+      "title": "\u0634\u0631\u062d OSPFv3: \u0645\u062e\u062a\u0628\u0631 \u0639\u0645\u0644\u064a \u0645\u062a\u0643\u0627\u0645\u0644 \u0644\u062a\u0648\u062c\u064a\u0647 IPv6 \u0639\u0644\u0649 \u0623\u062c\u0647\u0632\u0629 Cisco",
+      "channel": "IT Boost by Formip",
+      "duration": "4:27"
+    },
+    {
+      "id": "Buj8qH4emHM",
+      "title": "Cisco CCNA Packet Tracer Ultimate labs: OSPFv3 IPv6 Lab. Answers Part 1",
+      "channel": "David Bombal",
+      "duration": "10:41"
+    },
+    {
+      "id": "pvuaoJ9YzoI",
+      "title": "Free CCNA | OSPF Part 1 | Day 26 | CCNA 200-301 Complete Course",
+      "channel": "Jeremy's IT Lab",
+      "duration": "39:40"
+    },
+    {
+      "id": "2y2IvslS51E",
+      "title": "\u0645\u062e\u062a\u0628\u0631 OSPF \u0641\u064a Packet Tracer CCNA | \u062a\u0643\u0648\u064a\u0646 \u0645\u062e\u062a\u0628\u0631 OSPF Packet Tracer | \u062a\u0643\u0648\u064a\u0646 OSPF",
+      "channel": "Network for you",
+      "duration": "14:04"
+    },
+    {
+      "id": "3ew26ujkiDI",
+      "title": "Free CCNA | OSPF Part 3 | Day 28 | CCNA 200-301 Complete Course",
+      "channel": "Jeremy's IT Lab",
+      "duration": "47:53"
+    },
+    {
+      "id": "yLqmsomzmPo",
+      "title": "OSPF Basics // CCNP ENCOR 350-401 Complete Course",
+      "channel": "Jeremy's IT Lab",
+      "duration": "40:31"
+    },
+    {
+      "id": "LBj54y5jAl8",
+      "title": "59. Configuring OSPFv3   OSPFv3 for IPv6 Routing | Cisco OSPF on IPv6 configuration Lab",
+      "channel": "Gurutech Cloud",
+      "duration": "12:58"
+    },
+    {
+      "id": "k0VLQP1ze6M",
+      "title": "OSPF Routing Configuration Between PCs Using Cisco Packet Tracer | Computer Networks in Bengla",
+      "channel": "AlgoBangla29",
+      "duration": "17:10"
+    },
+    {
+      "id": "fyWVJ9wNauA",
+      "title": "\u0643\u064a\u0641\u064a\u0629 \u0625\u0639\u062f\u0627\u062f \u0628\u0631\u0648\u062a\u0648\u0643\u0648\u0644 OSPF \u0641\u064a \u0645\u0648\u062c\u0647\u0627\u062a CISCO\u061f \u0645\u062e\u062a\u0628\u0631 \u0623\u0633\u0627\u0633\u064a \u0639\u0644\u0649 Packet Tracer",
+      "channel": "Network for you",
+      "duration": "8:37"
+    }
+  ],
+  "SNMP configuration lab": [
+    {
+      "id": "t8GQYxQeuE0",
+      "title": "Configuring SNMP, Packet Tracer v.7.2",
+      "channel": "Saleh Al-Moghrabi (Sal)",
+      "duration": "6:07"
+    },
+    {
+      "id": "HXu0Ifj0oWU",
+      "title": "Free CCNA | SNMP | Day 40 | CCNA 200-301 Complete Course",
+      "channel": "Jeremy's IT Lab",
+      "duration": "29:21"
+    },
+    {
+      "id": "xa_aKovFnQo",
+      "title": "19 Cisco Packet Tracer SNMP",
+      "channel": "\u0110\u1ee9c To\u00e0n",
+      "duration": "7:30"
+    },
+    {
+      "id": "v8WxIytUdS4",
+      "title": "\u062f\u0648\u0631\u0629 CCNA \u0645\u062c\u0627\u0646\u064a\u0629 | \u0628\u0631\u0648\u062a\u0648\u0643\u0648\u0644 SNMP | \u0645\u062e\u062a\u0628\u0631 \u0627\u0644\u064a\u0648\u0645 40 | \u062f\u0648\u0631\u0629 CCNA 200-301 \u0627\u0644\u0643\u0627\u0645\u0644\u0629",
+      "channel": "Jeremy's IT Lab",
+      "duration": "13:37"
+    },
+    {
+      "id": "bdh87kQA53I",
+      "title": "SNMP Configuration v1,v2,v3 on CISCO Packet Tracer v8.2 | Easy | Simple | Short",
+      "channel": "Hacker X Kalakar",
+      "duration": "8:37"
+    },
+    {
+      "id": "k5OO4XLoCB4",
+      "title": "SNMP Configuration using CISCO Packet Tracer in English",
+      "channel": "Naseema Shaik Ibrahim",
+      "duration": "8:36"
+    },
+    {
+      "id": "hP5yA3hJlAc",
+      "title": "Understanding and Configuring SNMPv3",
+      "channel": "CBT Nuggets",
+      "duration": "11:33"
+    },
+    {
+      "id": "GD931kNzw98",
+      "title": "Cisco CCNA Packet Tracer Ultimate labs: SNMP CCNA Lab. Can you complete the lab?",
+      "channel": "David Bombal",
+      "duration": "3:08"
+    },
+    {
+      "id": "5h0fN0j2XS8",
+      "title": "Cisco CCNA Packet Tracer Ultimate labs: SNMP CCNA Lab. Answers!",
+      "channel": "David Bombal",
+      "duration": "14:19"
+    },
+    {
+      "id": "7q4uTJ_sXSM",
+      "title": "Free CCNA 200-301 Course 34-06: SNMP Lab Demo",
+      "channel": "Flackbox",
+      "duration": "4:39"
+    },
+    {
+      "id": "pQt1i4OhBC4",
+      "title": "How to Configure Basic SNMP in your Cisco Lab Environment",
+      "channel": "ipvdre",
+      "duration": "1:27:02"
+    },
+    {
+      "id": "Lq7j-QipNrI",
+      "title": "\u0634\u0631\u062d \u0628\u0631\u0648\u062a\u0648\u0643\u0648\u0644 \u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0634\u0628\u0643\u0629 \u0627\u0644\u0628\u0633\u064a\u0637 (SNMP) | \u0628\u0631\u0648\u062a\u0648\u0643\u0648\u0644 \u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0634\u0628\u0643\u0629 \u0627\u0644\u0628\u0633\u064a\u0637 | \u0634\u0647\u0627\u062f\u0629 Cisco CCNA 200-301",
+      "channel": "CertBros",
+      "duration": "14:23"
+    }
+  ],
+  "TFTP backup restore lab": [],
+  "network configuration playbook VLAN tutorial": [
+    {
+      "id": "V5DN7LNeJZk",
+      "title": "The Minimum VLAN Setup Every Network Should Have",
+      "channel": "Willie Howe",
+      "duration": "10:37"
+    },
+    {
+      "id": "5TtlAXeaGUM",
+      "title": "\u0643\u064a\u0641\u064a\u0629 \u0625\u0646\u0634\u0627\u0621 \u0634\u0628\u0643\u0629 VLAN - \u062f\u0644\u064a\u0644 \u0627\u0644\u0645\u0628\u062a\u062f\u0626\u064a\u0646 // \u062c\u0647\u0627\u0632 \u062a\u0648\u062c\u064a\u0647 OpenWrt (\u062d\u062a\u0649 \u0627\u0644\u0625\u0635\u062f\u0627\u0631 19.x)",
+      "channel": "Dev Odyssey",
+      "duration": "9:59"
+    },
+    {
+      "id": "JszGeQPTo4w",
+      "title": "VLANs Made Easy: Learn This Today!",
+      "channel": "Crosstalk Solutions",
+      "duration": "41:08"
+    },
+    {
+      "id": "v0B2IDEfnjA",
+      "title": "Configuring VLANs, Firewall Rules, and WiFi Networks - UniFi Network Application",
+      "channel": "Techno Tim",
+      "duration": "30:39"
+    },
+    {
+      "id": "--2qi7H7RHg",
+      "title": "Real-Time Network Configuration For Network Engineers | VLANs, DTP, HSRP, OSPF, NAT, VPN",
+      "channel": "PM Networking",
+      "duration": "1:02:04"
+    },
+    {
+      "id": "lIpckJp7hxk",
+      "title": "\u0625\u0639\u062f\u0627\u062f \u0634\u0628\u0643\u0627\u062a VLAN \u0639\u0644\u0649 \u0623\u062c\u0647\u0632\u0629 \u062d\u0642\u064a\u0642\u064a\u0629 | \u0634\u0631\u062d \u0639\u0645\u0644\u064a \u0644\u062a\u0648\u0635\u064a\u0644 \u0627\u0644\u0643\u0627\u0628\u0644\u0627\u062a \u0648\u0625\u0639\u062f\u0627\u062f \u0634\u0628\u0643\u0627\u062a VLAN",
+      "channel": "Tech With Ravish ",
+      "duration": "6:30"
+    },
+    {
+      "id": "-C6E7fr9rgk",
+      "title": "\u0643\u064a\u0641\u064a\u0629 \u0625\u0639\u062f\u0627\u062f \u0634\u0628\u0643\u0627\u062a VLAN \u0639\u0644\u0649 UniFi",
+      "channel": "IT Solutions Network",
+      "duration": "2:24"
+    },
+    {
+      "id": "cgLr9VZu_Zg",
+      "title": "UniFi \u0644\u0644\u0645\u0628\u062a\u062f\u0626\u064a\u0646 - \u0625\u0639\u062f\u0627\u062f \u0634\u0628\u0643\u0627\u062a VLAN \u0648 WiFi",
+      "channel": "Ethernet Blueprint",
+      "duration": "40:51"
+    },
+    {
+      "id": "2p7-MluKAgE",
+      "title": "Complete Network Configuration // CCNA Mega Lab! / OSPF, VLANs, STP, DHCP, Security, Wireless + more",
+      "channel": "Jeremy's IT Lab",
+      "duration": "2:38:50"
+    },
+    {
+      "id": "ATbzbST_OIw",
+      "title": "VLANs and Trunking - CompTIA Network+ N10-009 - 2.2",
+      "channel": "Professor Messer",
+      "duration": "12:29"
+    },
+    {
+      "id": "stQzK0p59Fc",
+      "title": "Proxmox VLAN Configuration: Linux Bridge Tagging, Management IP, and Virtual Machines",
+      "channel": "VirtualizationHowto",
+      "duration": "14:37"
+    },
+    {
+      "id": "qeuZqRqH-ug",
+      "title": "\u0634\u0628\u0643\u0627\u062a VLAN \u0641\u064a OpenWrt 21",
+      "channel": "OneMarcFifty",
+      "duration": "28:27"
+    }
+  ]
+}

@@ -142,7 +142,7 @@ describe('derived summaries', () => {
       // `desktop.traffic` panel
       processes: ['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'dhcp-client', 'dhcpv6-client', 'dns-client', 'http-client', 'traceroute', 'traffic'],
       shell: 'host',
-      gui: ['physical', 'desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic'],
+      gui: ['physical', 'desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client'],
       hostPorts: ['GigabitEthernet0/1', 'GigabitEthernet0/2', 'GigabitEthernet0/3', 'GigabitEthernet0/4'],
     });
     expect(wlc.ipDefaults).toEqual(HOST_IP_DEFAULTS);

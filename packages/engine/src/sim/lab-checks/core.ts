@@ -30,7 +30,9 @@
  * the NAT rows the ping created), only when the ping met its expectation; the first failing one fails the
  * connectivity assertion with its detail. A connectivity assertion inside `then` is refused. The static checks of
  * `then` run through the registry's `checkStatic`, which the caller passes in (no import cycle with the registry).
- * Pings of one clone run one after another in assertion order, so a later ping starts where the earlier left it.
+ * Pings of one clone run one after another in assertion order, so a later ping starts where the earlier left it. P4
+ * `waitBeforeMs` advances only that clone for a bounded interval before the next probe, which allows deterministic
+ * grading of protocol timer expiry without advancing the learner's world.
  * Job counts are sampled from the icmpv4 / icmpv6 StateView while the job runs AND reconciled afterwards with the
  * daemon's structured completion record, because the reply that completes a job arrives in the dispatch that deletes
  * it. `expect:'success'` needs at least one reply; `expect:'fail'` needs none. `byName` pings a DNS name, which the
@@ -137,6 +139,9 @@ export const LAB_AFTER_SETTLE_EVENTS = 200_000;
 /** @since P3 Default timeout of a TCP or UDP connectivity probe in milliseconds (§2.10: 3 s without an answer fails). */
 export const LAB_PROBE_TIMEOUT_MS = 3000;
 
+/** @since P4 Bound on optional deterministic idle time before a connectivity probe. */
+export const LAB_MAX_PROBE_WAIT_MS = 300_000;
+
 /**
  * @since P3 Drop reasons a flooded copy of a probe meets away from its path (a host's MAC filter, a blocked spanning-tree
  * port): never counted for `droppedAt` unless the assertion names that `dropReason` itself.
@@ -147,6 +152,8 @@ export const LAB_FLOOD_DROP_REASONS: readonly DropReason[] = Object.freeze(['not
 export interface Check {
   pass: boolean;
   detail?: string;
+  /** @since P3b (optional by meaning) An expression limit requires instructor review, not an incorrect-answer verdict. */
+  status?: 'needs-review';
 }
 
 export const PASS: Check = { pass: true };
@@ -534,7 +541,7 @@ export function portAddressMap(clone: Simulation): Map<DeviceId, Map<PortId, Rea
  * arrives in the same dispatch that deletes it, so sampling alone can never see the last reply.
  * P3: `source` (an address of the device; absent = the P2 request) is the echo requests' source address.
  */
-function runPing(
+export function runPing(
   clone: Simulation,
   device: DeviceId,
   family: 4 | 6,
@@ -602,7 +609,7 @@ function probeViewOf(dev: DeviceRuntime, process: 'tcp' | 'udp', session: string
  * transport is dormant (D22), the probe holds it awake for its life, as an outbound session does (rulings R17/R27,
  * `ext.ipv4.transportHold`), so the reply is not dropped; the hold is released when the probe ends (clone only).
  */
-function runTransportProbe(
+export function runTransportProbe(
   clone: Simulation,
   device: DeviceId,
   proto: 'tcp' | 'udp',
@@ -820,7 +827,7 @@ export interface CloneHost {
    * faults), after the checks already run in that clone in this call — or answer from the clone memo when the clone
    * input, the fault set, the check's position in that clone and `key` all match a recorded run (no clone is built).
    */
-  run(faults: readonly ResolvedFault[], settleNs: SimTime, key: string, check: CloneCheck): Check;
+  run(faults: readonly ResolvedFault[], settleNs: SimTime, key: string, check: CloneCheck, options?: { readonly isolated: true }): Check;
 }
 
 /** @since P3 A static check (every kind but `connectivity`) against `sim`: the registry's dispatch, for `then`. */
@@ -880,6 +887,9 @@ function planOf(
   family: 4 | 6,
 ): { ok: true; plan: ConnectivityPlan } | { ok: false; check: Check } {
   const refuse = (detail: string): { ok: false; check: Check } => ({ ok: false, check: fail(detail) });
+  if (a.waitBeforeMs !== undefined && (!Number.isInteger(a.waitBeforeMs) || a.waitBeforeMs < 0 || a.waitBeforeMs > LAB_MAX_PROBE_WAIT_MS)) {
+    return refuse(`A connectivity wait must be an integer from 0 through ${LAB_MAX_PROBE_WAIT_MS} simulated milliseconds.`);
+  }
   const proto: unknown = a.proto ?? 'icmp';
   if (proto !== 'icmp' && proto !== 'tcp' && proto !== 'udp') return refuse(`"${String(proto)}" is not a protocol a connectivity check can use; use icmp, tcp or udp.`);
   const plan: { -readonly [K in keyof ConnectivityPlan]: ConnectivityPlan[K] } = { proto };
@@ -1046,6 +1056,10 @@ function connectivityInClone(
   // the check about the device, not about a string.
   const cloneFrom = clone.device(fromId);
   if (cloneFrom === undefined) return fail(`${a.from} could not be copied for a connectivity check.`);
+  if (a.waitBeforeMs !== undefined && a.waitBeforeMs > 0) {
+    const waited = clone.runFor(a.waitBeforeMs * MS, { maxEvents: LAB_AFTER_SETTLE_EVENTS });
+    if (waited.stopped === 'maxEvents') return fail(`The ${a.waitBeforeMs} ms simulated wait exceeded the event bound.`);
+  }
   let target: string;
   if (toId === undefined) {
     target = a.to;

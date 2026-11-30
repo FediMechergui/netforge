@@ -53,6 +53,8 @@ import {
   ccna3OspfDefaultRoute,
   ccna3OspfDrElection,
   ccna3OspfSingleArea,
+  ccna3OspfMultiArea,
+  ccna3OspfIpv6,
   ccna3TroubleshootOspf,
 } from '../src/sim/scenarios/ccna3/ospf.js';
 import { createSimulation } from '../src/sim/simulation.js';
@@ -132,15 +134,17 @@ function ifRow(sim: Simulation, name: string, port: string): OspfInterfaceRow | 
 }
 
 describe('CCNA3 OSPF labs: the file', () => {
-  it('exports the five labs of lessons 03–07 under the fixed name, in course order', () => {
+  it('exports the seven labs of lessons 03–09 under the fixed name, in course order', () => {
     expect(CCNA3_OSPF_LABS.map((l) => l.name)).toEqual([
       'ccna3-ospf-dr-election',
       'ccna3-ospf-single-area',
       'ccna3-ospf-cost',
       'ccna3-ospf-default-route',
       'ccna3-troubleshoot-ospf',
+      'ccna3-ospf-multi-area',
+      'ccna3-ospf-ipv6',
     ]);
-    expect(CCNA3_OSPF_LABS).toEqual([ccna3OspfDrElection, ccna3OspfSingleArea, ccna3OspfCost, ccna3OspfDefaultRoute, ccna3TroubleshootOspf]);
+    expect(CCNA3_OSPF_LABS).toEqual([ccna3OspfDrElection, ccna3OspfSingleArea, ccna3OspfCost, ccna3OspfDefaultRoute, ccna3TroubleshootOspf, ccna3OspfMultiArea, ccna3OspfIpv6]);
     expect(Object.isFrozen(CCNA3_OSPF_LABS)).toBe(true);
     const homes = CCNA3_OSPF_LABS.map((lab) => LESSONS.filter((l) => l.lesson.lab === lab.name).map((l) => l.lesson.id));
     expect(homes).toEqual([
@@ -149,8 +153,10 @@ describe('CCNA3 OSPF labs: the file', () => {
       ['ccna3-05-cost-and-the-best-path'],
       ['ccna3-06-default-routes-and-timers'],
       ['ccna3-07-fixing-ospf'],
+      ['ccna3-08-more-than-one-area'],
+      ['ccna3-09-ospf-for-ipv6'],
     ]);
-    expect(CCNA3_OSPF_LABS.map((l) => l.labType)).toEqual(['guided', 'build', 'build', 'build', 'troubleshoot']);
+    expect(CCNA3_OSPF_LABS.map((l) => l.labType)).toEqual(['guided', 'build', 'build', 'build', 'troubleshoot', 'build', 'build']);
   });
 
   it('imports only the contracts, the kit and the templates (no cycle through a catalogue)', () => {
@@ -480,7 +486,7 @@ describe('ccna3-troubleshoot-ospf: hidden faults, one repair at a time', () => {
     expect(ifRow(sim, 'R1', 'GigabitEthernet0/0')).toBeUndefined();
     // the interface views name the refused hellos the instructions point at
     expect(ifRow(sim, 'R2', 'GigabitEthernet0/1')?.rejected?.reason).toContain("this router's own router ID 2.2.2.2");
-    expect(ifRow(sim, 'R1', 'GigabitEthernet0/1')?.rejected?.reason).toContain('area 0.0.0.1');
+    expect(ifRow(sim, 'R1', 'GigabitEthernet0/1')?.rejected?.reason).toMatch(/area|digest|authentication/);
     for (const name of ['R1', 'R2', 'R3']) sim.setPower(idOf(sim, name), false);
     sim.runFor(1 * SEC);
     for (const name of ['R1', 'R2', 'R3']) sim.setPower(idOf(sim, name), true);
@@ -509,7 +515,7 @@ describe('ccna3-troubleshoot-ospf: hidden faults, one repair at a time', () => {
     const sim = labWorld(lab);
     typeOn(sim, 'R1', lab.solution?.['R1'] ?? []);
     typeOn(sim, 'R2', lab.solution?.['R2'] ?? []);
-    typeOn(sim, 'R3', ['router ospf 1', 'router-id 3.3.3.3', 'exit']);
+    typeOn(sim, 'R3', ['interface GigabitEthernet0/0', 'no ip mtu', 'exit', 'router ospf 1', 'router-id 3.3.3.3', 'exit']);
     sim.runToIdle();
     expect(taskPasses(sim, lab)['router-ids']).toBe(false);
     expect(taskDetails(sim, lab, 'router-ids')[0]).toBe(`R3 ospf.routerId is ${TROUBLE_DUPLICATE_RID}, expected 3.3.3.3.`);

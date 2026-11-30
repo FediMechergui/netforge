@@ -51,14 +51,15 @@
  *   ruling R43, additive) is the sim time the connection was accepted, so `show users` prints how long it has been
  *   connected.
  *
- * ponytail: IPv4 only; the number of vty lines is not a session limit; `ip ssh version 1` is not simulated (the server
+ * IPv6 sessions enforce the separate `ipv6 access-class` list (P3c S11).
+ * ponytail: the number of vty lines is not a session limit; `ip ssh version 1` is not simulated (the server
  * always speaks 2.0); no idle timeout.
  */
-import { macHash32, type IpAddress } from '../contracts/addr.js';
+import { isIpv4, macHash32, type IpAddress } from '../contracts/addr.js';
 import type { ConfigDelta, ConfigNode } from '../contracts/config.js';
 import type { ProcessName } from '../contracts/ids.js';
 import { IPPROTO_TCP } from '../contracts/pdu.js';
-import type { Action, DebugEvent, PacketTuple, Process, ProcessCtx, ProcessRequest, RemoteCliAction, StateView } from '../contracts/process.js';
+import type { Action, AnyPacketTuple, DebugEvent, Process, ProcessCtx, ProcessRequest, RemoteCliAction, StateView } from '../contracts/process.js';
 import type { VtyLoginRow } from '../contracts/tables.js';
 import { SEC, type SimTime } from '../contracts/time.js';
 import type { AclVerdictEvent, ProcessEvent, SocketId, VtyOutputEvent } from '../contracts/transport.js';
@@ -354,6 +355,8 @@ export interface VtyLineConfig {
   readonly transport: readonly VtyProto[];
   /** `access-class <list> in`. */
   readonly accessClass?: string;
+  /** P3c S11: independent IPv6 inbound access class. */
+  readonly ipv6AccessClass?: string;
   /** `login local` → 'local'; a line password → 'line' (vty lines log in by default); neither → 'none'. */
   readonly login: 'local' | 'line' | 'none';
   /** The stored line password (as `verifySecret` reads it). */
@@ -400,6 +403,8 @@ export interface VtyLineRange {
   readonly transport?: readonly string[];
   /** The `access-class <list> in` list, as typed. */
   readonly accessClass?: string;
+  /** P3c S11: `ipv6 access-class <list> in`. */
+  readonly ipv6AccessClass?: string;
   /** `login local` → 'local'; a plain `login` → 'line'; undefined: no login line (vty lines log in by default). */
   readonly login?: 'local' | 'line';
   /** The stored line password. */
@@ -427,7 +432,7 @@ function vtyRangeOf(tokens: readonly string[]): { first: number; last: number } 
  * as stored. Ascending line numbers (the first range serves the first connection). Negations never count. Pure.
  */
 export function vtyLineRanges(root: ConfigNode): VtyLineRange[] {
-  interface Settings { transport?: string[]; accessClass?: string; login?: 'local' | 'line'; password?: string; sections: string }
+  interface Settings { transport?: string[]; accessClass?: string; ipv6AccessClass?: string; login?: 'local' | 'line'; password?: string; sections: string }
   const perLine = new Map<number, Settings>();
   let section = 0;
   const cover = (r: { first: number; last: number }, apply: (s: Settings) => void): void => {
@@ -458,12 +463,13 @@ export function vtyLineRanges(root: ConfigNode): VtyLineRange[] {
     if (r === undefined) continue;
     if (t[0] === 'transport' && t[1] === 'input') cover(r, (s) => { s.transport = t.slice(2); });
     else if (t[0] === 'access-class' && t[2] === 'in' && t[1] !== undefined) cover(r, (s) => { s.accessClass = t[1]; });
+    else if (t[0] === 'ipv6' && t[1] === 'access-class' && t[3] === 'in' && t[2] !== undefined) cover(r, (s) => { s.ipv6AccessClass = t[2]; });
     else if (t[0] === 'login') cover(r, (s) => { s.login = t[1] === 'local' ? 'local' : 'line'; });
     else if (t[0] === 'password' && t.length > 1) cover(r, (s) => { s.password = t.slice(1).join(' '); });
   }
   const numbers = [...perLine.keys()].sort((a, b) => a - b);
   const same = (a: Settings, b: Settings): boolean =>
-    a.sections === b.sections && a.accessClass === b.accessClass && a.login === b.login && a.password === b.password &&
+    a.sections === b.sections && a.accessClass === b.accessClass && a.ipv6AccessClass === b.ipv6AccessClass && a.login === b.login && a.password === b.password &&
     (a.transport ?? []).join(' ') === (b.transport ?? []).join(' ') && (a.transport === undefined) === (b.transport === undefined);
   const out: VtyLineRange[] = [];
   let start: number | undefined;
@@ -476,6 +482,7 @@ export function vtyLineRanges(root: ConfigNode): VtyLineRange[] {
     const range: { -readonly [K in keyof VtyLineRange]: VtyLineRange[K] } = { first: start, last: n };
     if (s.transport !== undefined) range.transport = s.transport;
     if (s.accessClass !== undefined) range.accessClass = s.accessClass;
+    if (s.ipv6AccessClass !== undefined) range.ipv6AccessClass = s.ipv6AccessClass;
     if (s.login !== undefined) range.login = s.login;
     if (s.password !== undefined) range.password = s.password;
     out.push(range);
@@ -509,6 +516,7 @@ export function readVtyConfig(root: ConfigNode): VtyConfig {
     const login: VtyLineConfig['login'] = r.login === 'local' ? 'local' : r.password !== undefined ? 'line' : 'none';
     const line: { -readonly [K in keyof VtyLineConfig]: VtyLineConfig[K] } = { name: vtyRangeName(r), transport: transportOf(r.transport), login };
     if (r.accessClass !== undefined) line.accessClass = r.accessClass;
+    if (r.ipv6AccessClass !== undefined) line.ipv6AccessClass = r.ipv6AccessClass;
     if (r.password !== undefined) line.password = r.password;
     lines.push(line);
   }
@@ -659,18 +667,20 @@ export function createVty(): Process {
   /** The access-class check of `c` (D14): the tuple of its accepted SYN. */
   function check(ctx: ProcessCtx, c: VtyConn, list: string): Action[] {
     c.phase = 'check';
-    const tuple: PacketTuple = { family: 4, proto: IPPROTO_TCP, src: c.peer, dst: c.local, srcPort: c.peerPort, dstPort: c.localPort, tcpFlags: 0x02 };
+    const family = isIpv4(c.peer) ? 4 : 6;
+    const tuple: AnyPacketTuple = { family, proto: IPPROTO_TCP, src: c.peer, dst: c.local, srcPort: c.peerPort, dstPort: c.localPort, tcpFlags: 0x02 };
     debug(ctx, c.proto, `${c.id}: checking ${c.peer} against access-class ${list}`, { conn: c.id, list });
-    return [{ type: 'request', to: 'acl', req: { kind: 'acl.check', family: 4, list, tuple, token: c.id, owner: NAME } }];
+    return [{ type: 'request', to: 'acl', req: { kind: 'acl.check', family, list, tuple, token: c.id, owner: NAME } }];
   }
 
   /** Does `c` need an access-class check the device can run? */
+  const accessClass = (c: VtyConn): string | undefined => isIpv4(c.peer) ? c.line.accessClass : c.line.ipv6AccessClass;
   const needsCheck = (ctx: ProcessCtx, c: VtyConn): string | undefined =>
-    !c.checked && c.line.accessClass !== undefined && ctx.model.processes.includes('acl') ? c.line.accessClass : undefined;
+    !c.checked && ctx.model.processes.includes('acl') ? accessClass(c) : undefined;
 
   /** access-class refused `c`: a RST after the handshake (listed deviation), a refused row and a log. */
   function refuse(ctx: ProcessCtx, c: VtyConn): Action[] {
-    const list = c.line.accessClass ?? '?';
+    const list = accessClass(c) ?? '?';
     loginRow(ctx, c, 'refused', `access-class ${list}`);
     debug(ctx, c.proto, `${c.id}: ${c.peer} refused by access-class ${list}`, { conn: c.id, list });
     conns.delete(c.id);
@@ -858,7 +868,7 @@ export function createVty(): Process {
     if (c === undefined || c.phase !== 'check') return [];
     if (ev.action === 'deny') return refuse(ctx, c);
     c.checked = true;
-    debug(ctx, c.proto, `${c.id}: access-class ${c.line.accessClass ?? '?'} permits ${c.peer}`, { conn: c.id });
+    debug(ctx, c.proto, `${c.id}: access-class ${accessClass(c) ?? '?'} permits ${c.peer}`, { conn: c.id });
     if (c.proto === 'telnet') return startLogin(ctx, c);
     const password = c.pending ?? '';
     delete c.pending;

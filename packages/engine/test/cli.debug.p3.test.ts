@@ -19,6 +19,7 @@ import {
   HANDLERS,
   P2_DEBUG_CATEGORIES,
   P3_DEBUG_CATEGORIES,
+  P3C_DEBUG_CATEGORIES,
   TRAFFIC_DEBUG_CATEGORIES,
 } from '../src/cli/grammar/index.js';
 import { P3_APPROVED_DEBUG_CATEGORIES } from '../src/cli/grammar/p3-approved.js';
@@ -67,8 +68,8 @@ const offered = (model: typeof ROUTER, category: string): boolean => matchComman
 describe('the registry', () => {
   it('holds every §5.8 MUST category once, in the table order, after the P2 ones; then the approved items\'', () => {
     expect(P3_DEBUG_CATEGORIES.map((d) => d.category)).toEqual(MUST);
-    const tail = DEBUG_CATEGORY_DEFS.slice(-(P3_DEBUG_CATEGORIES.length + P3_APPROVED_DEBUG_CATEGORIES.length));
-    expect(tail).toEqual([...P3_DEBUG_CATEGORIES, ...P3_APPROVED_DEBUG_CATEGORIES]);
+    const tail = DEBUG_CATEGORY_DEFS.slice(-(P3_DEBUG_CATEGORIES.length + P3_APPROVED_DEBUG_CATEGORIES.length + P3C_DEBUG_CATEGORIES.length));
+    expect(tail).toEqual([...P3_DEBUG_CATEGORIES, ...P3_APPROVED_DEBUG_CATEGORIES, ...P3C_DEBUG_CATEGORIES]);
     const p2End = DEBUG_CATEGORY_DEFS.indexOf(P2_DEBUG_CATEGORIES[P2_DEBUG_CATEGORIES.length - 1]!);
     expect(DEBUG_CATEGORY_DEFS.indexOf(P3_DEBUG_CATEGORIES[0]!)).toBe(p2End + 1);
     expect(new Set(DEBUG_CATEGORIES).size).toBe(DEBUG_CATEGORIES.length);

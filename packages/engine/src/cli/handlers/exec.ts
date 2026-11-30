@@ -22,6 +22,7 @@ import { isIpv4Broadcast, isIpv4Multicast, parseIpv4 } from '../../contracts/add
 import { SEC } from '../../contracts/time.js';
 import { DEBUG_CATEGORIES, DEBUG_CATEGORY_ARG, HANDLERS } from '../grammar/index.js';
 import { exitTarget, isConfigClassMode } from '../modes.js';
+import { isHostName } from '../parser.js';
 import { PASSWORD_PROMPT } from '../secrets.js';
 import { enterMode, sessionContext } from './common.js';
 import { enableSecretOf } from './line-auth.js';
@@ -120,7 +121,7 @@ const configure: CommandHandler = (ctx) => {
 };
 
 /** Start the icmpv4 echo job for `target` (an address or, from the name form, a name) and block until `cliDone`. */
-function startPing(ctx: CommandCtx, target: string): CommandOutcome {
+function startPing(ctx: CommandCtx, target: string, options: { size?: number; count?: number; df?: true } = {}): CommandOutcome {
   if (ctx.processState(ICMP_PROCESS) === undefined) return { error: MSG_NO_IP_STACK };
   // Block BEFORE the request: a job that finishes synchronously (no route) sends `cliDone`
   // during the request, which must clear the flag rather than be overwritten by it.
@@ -129,9 +130,10 @@ function startPing(ctx: CommandCtx, target: string): CommandOutcome {
     kind: 'icmp.ping',
     session: ctx.session.id,
     target,
-    count: PING_COUNT,
+    count: options.count ?? PING_COUNT,
     timeoutNs: PING_TIMEOUT_NS,
-    sizeBytes: PING_SIZE_BYTES,
+    sizeBytes: options.size ?? PING_SIZE_BYTES,
+    ...(options.df === true ? { df: true as const } : {}),
   });
   // No header here: the icmpv4 job prints the single "Sending N echo requests …" line itself.
   return {};
@@ -151,6 +153,15 @@ const pingName: CommandHandler = (ctx, args) => {
   const name = (args['name'] ?? '').trim();
   if (name === '') return { error: '% Give the name of the host to reach.' };
   return startPing(ctx, name);
+};
+
+const pingOptions: CommandHandler = (ctx, args) => {
+  const target = args['target']!, address = parseIpv4(target);
+  if (address === null && !isHostName(target)) return { error: '% These datagram options apply to IPv4 addresses or host names.' };
+  if (address === null && !ctx.model.processes.includes('dns-client')) return { error: '% This device cannot resolve host names. Supply an IPv4 address.' };
+  if (address !== null && (address === 0 || isIpv4Broadcast(target) || isIpv4Multicast(target))) return { error: MSG_BAD_PING_TARGET };
+  const size = args['size'] === undefined ? PING_SIZE_BYTES : Number(args['size']) + (args['payload'] === 'true' ? 28 : 0);
+  return startPing(ctx, target, { size, count: args['repeat'] === undefined ? PING_COUNT : Number(args['repeat']), ...(args['df'] === undefined ? {} : { df: true as const }) });
 };
 
 /** `copy running-config startup-config` / `write [memory]`. */
@@ -196,6 +207,7 @@ export const execHandlers: Record<string, CommandHandler> = {
   [HANDLERS.execEnd]: end,
   [HANDLERS.execConfigure]: configure,
   [HANDLERS.execPing]: ping,
+  [HANDLERS.execPingOptions]: pingOptions,
   [HANDLERS.execPingName]: pingName,
   [HANDLERS.execCopyRunStart]: saveConfig,
   [HANDLERS.execWrite]: saveConfig,

@@ -62,6 +62,7 @@ export const DEFAULT_TOPO_OVERLAYS: Readonly<TopoOverlayState> = Object.freeze({
   qos: false,
   ospf: false,
   ospfArea: null,
+  ospfFamily: 4,
   wan: false,
   eigrp: false,
   eigrpPrefix: null,
@@ -212,6 +213,7 @@ export function sanitizePersistedUi(raw: unknown, theme: unknown = undefined): P
     }
     // P3: the two routing selectors (a P2 record has neither: they stay null).
     if (isAreaChoice(raw.topoOverlays.ospfArea)) out.topoOverlays.ospfArea = raw.topoOverlays.ospfArea;
+    if (raw.topoOverlays.ospfFamily === 4 || raw.topoOverlays.ospfFamily === 6) out.topoOverlays.ospfFamily = raw.topoOverlays.ospfFamily;
     if (isPrefixChoice(raw.topoOverlays.eigrpPrefix)) out.topoOverlays.eigrpPrefix = raw.topoOverlays.eigrpPrefix;
     // P3c: the route-path destination (canonical text) and the discovery protocol (a P2/P3 record has neither)
     const routeTo = raw.topoOverlays.routeTo;

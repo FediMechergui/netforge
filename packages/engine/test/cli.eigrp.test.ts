@@ -24,15 +24,25 @@ describe('cli.eigrp grammar', () => {
     expect(handlerOf(R, EIGRP_MODE, 'passive-interface g0/0')).toBe(H.eigrpPassiveInterface);
     expect(handlerOf(R, EIGRP_MODE, 'metric weights 0 1 0 1 0 0')).toBe(H.eigrpMetricWeights);
     expect(handlerOf(R, EIGRP_MODE, 'maximum-paths 2')).toBe(H.eigrpMaximumPaths);
+    expect(handlerOf(R, EIGRP_MODE, 'variance 9')).toBe(H.eigrpVariance);
+    expect(handlerOf(R, EIGRP_MODE, 'eigrp stub')).toBe(H.eigrpStub);
+    expect(handlerOf(R, EIGRP_MODE, 'eigrp stub connected static')).toBe(H.eigrpStub);
+    expect(handlerOf(R, EIGRP_MODE, 'eigrp stub receive-only')).toBe(H.eigrpStub);
+    expect(handlerOf(R, EIGRP_MODE, 'no eigrp stub')).toBe(H.eigrpStub);
     expect(handlerOf(R, EIGRP_MODE, 'no auto-summary')).toBe(H.eigrpAutoSummary);
     expect(handlerOf(R, 'config-if', 'delay 10', { iface: 'GigabitEthernet0/0' })).toBe(H.ifDelay);
     expect(handlerOf(R, 'config-if', 'ip hello-interval eigrp 100 2', { iface: 'GigabitEthernet0/0' })).toBe(H.ifIpHelloEigrp);
     expect(handlerOf(R, 'config-if', 'ip hold-time eigrp 100 6', { iface: 'GigabitEthernet0/0' })).toBe(H.ifIpHoldEigrp);
+    expect(handlerOf(R, 'config-if', 'ip summary-address eigrp 100 10.4.0.0 255.255.252.0', { iface: 'GigabitEthernet0/0' })).toBe(H.ifIpSummaryAddressEigrp);
+    expect(handlerOf(R, 'config-if', 'ip summary-address eigrp 100 10.4.0.0 255.255.252.0 50', { iface: 'GigabitEthernet0/0' })).toBe(H.ifIpSummaryAddressEigrp);
     // a switch without routing has no EIGRP; out-of-range values are refused by the parser
     expect(parse('switch.nfc2960', 'config', 'router eigrp 100').ok).toBe(false);
     expect(parse(R, 'config', 'router eigrp 0').ok).toBe(false);
     expect(parse(R, EIGRP_MODE, 'maximum-paths 5').ok).toBe(false);
+    expect(parse(R, EIGRP_MODE, 'variance 129').ok).toBe(false);
+    expect(parse(R, EIGRP_MODE, 'eigrp stub connected wrong').ok).toBe(true); // semantic validation reports a useful CLI error
     expect(parse(R, EIGRP_MODE, 'metric weights 1 1 0 1 0 0').ok).toBe(false);
+    expect(parse(R, 'config-if', 'ip summary-address eigrp 100 10.4.0.0 255.255.252.0 256', { iface: 'GigabitEthernet0/0' }).ok).toBe(false);
   });
 
   it('offers delay on routed Ethernet and serial ports but not on a VLAN interface', () => {
@@ -73,6 +83,7 @@ describe('cli.eigrp handlers', () => {
     run(g, H.configRouterEigrp, { as: '100' });
     const r = approvedCtx(R, { mode: EIGRP_MODE, context: EIGRP_CTX, running: g.running });
     expect(run(r, H.eigrpMaximumPaths, { paths: '2' })).toEqual({});
+    expect(run(r, H.eigrpVariance, { multiplier: '9' })).toEqual({});
     expect(run(r, H.eigrpNetwork, { address: '10.1.2.3' })).toEqual({}); // classful: 10.0.0.0
     expect(run(r, H.eigrpNetwork, { address: '192.168.1.77', wildcard: '0.0.0.255' })).toEqual({}); // host bits cleared
     expect(run(r, H.eigrpNetwork, { address: '172.16.0.0', wildcard: '0.0.255.0' })).toEqual({ error: MSG_EIGRP_WILDCARD });
@@ -90,12 +101,14 @@ describe('cli.eigrp handlers', () => {
       ' network 192.168.1.0 0.0.0.255',
       ' passive-interface GigabitEthernet0/1',
       ' maximum-paths 2',
+      ' variance 9',
     ]);
     // the `no` forms remove their lines
     run(r, H.eigrpNetwork, { address: '10.0.0.0' }, true);
     run(r, H.eigrpRouterId, {}, true);
     run(r, H.eigrpMetricWeights, {}, true);
     run(r, H.eigrpMaximumPaths, {}, true);
+    run(r, H.eigrpVariance, {}, true);
     run(r, H.eigrpPassiveInterface, { iface: 'GigabitEthernet0/1' }, true);
     expect(body(r)).toEqual(['router eigrp 100', ' network 192.168.1.0 0.0.0.255']);
   });
@@ -115,6 +128,20 @@ describe('cli.eigrp handlers', () => {
     expect(body(r)).toEqual(['router eigrp 100']);
   });
 
+  it('normalizes stub route categories, makes receive-only exclusive, and removes the policy with no eigrp stub', () => {
+    const g = approvedCtx(R);
+    run(g, H.configRouterEigrp, { as: '100' });
+    const r = approvedCtx(R, { mode: EIGRP_MODE, context: EIGRP_CTX, running: g.running });
+    expect(run(r, H.eigrpStub, {})).toEqual({});
+    expect(run(r, H.eigrpStub, { options: 'static connected' })).toEqual({});
+    expect(body(r)).toEqual(['router eigrp 100', ' eigrp stub connected static']);
+    expect(run(r, H.eigrpStub, { options: 'receive-only connected' })).toMatchObject({ error: expect.stringContaining('cannot be combined') });
+    expect(run(r, H.eigrpStub, { options: 'receive-only' })).toEqual({});
+    expect(body(r)).toEqual(['router eigrp 100', ' eigrp stub receive-only']);
+    expect(run(r, H.eigrpStub, {}, true)).toEqual({});
+    expect(body(r)).toEqual(['router eigrp 100']);
+  });
+
   it('refuses process lines outside the section', () => {
     expect(run(approvedCtx(R), H.eigrpNetwork, { address: '10.0.0.0' })).toEqual({ error: MSG_NO_EIGRP_PROCESS });
   });
@@ -129,6 +156,16 @@ describe('cli.eigrp handlers', () => {
     run(r, H.ifIpHelloEigrp, { as: '100' }, true);
     expect(r.running.render()).toContain('interface Serial0/0/0\n ip hold-time eigrp 100 6');
     expect(run(r, H.ifIpHoldEigrp, {}, true)).toEqual({ error: '% Give the autonomous system number.' });
+  });
+
+  it('stores canonical summaries with the default or explicit distance and removes by prefix', () => {
+    const r = approvedCtx(R, { iface: 'GigabitEthernet0/0' });
+    expect(run(r, H.ifIpSummaryAddressEigrp, { as: '100', address: '10.4.1.3', mask: '255.255.252.0' })).toEqual({});
+    expect(run(r, H.ifIpSummaryAddressEigrp, { as: '100', address: '192.0.2.129', mask: '255.255.255.128', 'admin-distance': '50' })).toEqual({});
+    expect(r.running.render()).toContain('interface GigabitEthernet0/0\n ip summary-address eigrp 100 10.4.0.0 255.255.252.0\n ip summary-address eigrp 100 192.0.2.128 255.255.255.128 50');
+    expect(run(r, H.ifIpSummaryAddressEigrp, { as: '100', address: '10.4.0.9', mask: '255.255.252.0' }, true)).toEqual({});
+    expect(r.running.render()).not.toContain('summary-address eigrp 100 10.4.0.0');
+    expect(run(r, H.ifIpSummaryAddressEigrp, { as: '100', address: '192.0.2.0', mask: '255.0.255.0' })).toMatchObject({ error: expect.stringContaining('contiguous') });
   });
 
   it('classful networks follow the address class', () => {

@@ -136,12 +136,12 @@ function settledClone(sim: Simulation, topo: Topology): Simulation {
   // broken world as reachable. Re-cut those links before the clone settles.
   for (const l of topo.links) {
     if (sim.link(l.id)?.downReason === 'cut') {
-      fresh.injectFault(0, { id: `lab-clone-cut:${l.id}`, kind: 'cable-cut', target: { link: l.id } });
+      fresh.injectFault(fresh.now, { id: `lab-clone-cut:${l.id}`, kind: 'cable-cut', target: { link: l.id } });
     }
   }
   // An err-disabled port is runtime state too (P2 §3.8 step 7): re-apply it the same way, with the live cause.
   const disabled = errDisabledPorts(sim);
-  for (const [device, port, cause] of disabled) fresh.injectFault(0, errDisableFault(device, port, cause));
+  for (const [device, port, cause] of disabled) fresh.injectFault(fresh.now, errDisableFault(device, port, cause));
   fresh.runToIdle(LAB_CLONE_BOOT_EVENTS, LAB_CLONE_SETTLE);
   // A port that did not exist at t = 0 (a virtual port the boot creates) is err-disabled now, and the clone settles.
   const late = disabled.filter(([device, port]) => {
@@ -310,6 +310,7 @@ function copyCheck(r: Check): Check {
 function createCloneHost(sim: Simulation): CloneHost {
   const memo = memoOf(sim);
   const clones = new Map<string, CallClone>();
+  let isolated = 0;
   let topo: Topology | undefined;
   let records: Map<string, MemoRecord[]> | undefined;
 
@@ -355,7 +356,7 @@ function createCloneHost(sim: Simulation): CloneHost {
     };
 
   return {
-    run(faults: readonly ResolvedFault[], settleNs: SimTime, key: string, check: CloneCheck): Check {
+    run(faults: readonly ResolvedFault[], settleNs: SimTime, key: string, check: CloneCheck, options?: { readonly isolated: true }): Check {
       let input: { topo: Topology; seq: Map<string, MemoRecord[]> };
       try {
         input = recorded();
@@ -363,7 +364,9 @@ function createCloneHost(sim: Simulation): CloneHost {
         return { pass: false, detail: e instanceof Error ? e.message : String(e) };
       }
       const seq = input.seq;
-      const cloneKey = faults.length === 0 ? '' : `${JSON.stringify(faults.map(faultKey))}@${settleNs}`;
+      const sharedKey = faults.length === 0 ? '' : `${JSON.stringify(faults.map(faultKey))}@${settleNs}`;
+      // A measurement starts at its fault, never where a preceding measurement left a shared clone (RC14).
+      const cloneKey = options?.isolated === true ? `${sharedKey}|isolated:${isolated++}` : sharedKey;
       let cc = clones.get(cloneKey);
       if (cc === undefined) {
         cc = { pos: 0, sessions: 0, pending: [] };
@@ -429,14 +432,15 @@ export const evaluateLab: EvaluateLab = (sim: Simulation, lab: ScenarioInfo): La
     }
     const assertions = task.assertions.map((a, index) => {
       const r = runCheck({ sim, host }, a);
-      return r.detail === undefined ? { index, pass: r.pass } : { index, pass: r.pass, detail: r.detail };
+      return {...(r.detail === undefined ? { index, pass: r.pass } : { index, pass: r.pass, detail: r.detail }),...(r.status?{status:r.status}:{})};
     });
     const pass = assertions.every((r) => r.pass);
     total += task.points;
     if (pass) score += task.points;
     const result: LabCheckResult = { task: task.id, pass, points: pass ? task.points : 0, assertions };
+    if(assertions.some(assertion=>assertion.status==='needs-review'))result.status='needs-review';
     // P3 (R18): the analytics tag of the first failing assertion that carries one (never on a passing task)
-    const misconception = pass ? undefined : misconceptionOf(task.assertions, assertions);
+    const misconception = pass ? undefined : misconceptionOf(task.assertions, assertions.map(assertion=>assertion.status?{...assertion,pass:true}:assertion));
     if (misconception !== undefined) result.misconception = misconception;
     results.push(result);
   }

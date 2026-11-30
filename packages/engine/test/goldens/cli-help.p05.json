@@ -17,6 +17,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -32,6 +34,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -42,6 +45,8 @@
       "clock",
       "controllers",
       "crypto",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -55,9 +60,12 @@
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version"
     ],
@@ -76,9 +84,11 @@
       "ntp",
       "ppp",
       "restconf",
+      "snmp",
       "standby",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
@@ -86,9 +96,11 @@
     "config": [
       "access-list",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -107,6 +119,10 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
+      "tftp-server",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/routed": [
@@ -140,7 +156,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -173,6 +190,33 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -182,6 +226,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -205,6 +250,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -220,6 +267,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -230,6 +278,8 @@
       "clock",
       "controllers",
       "crypto",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -242,9 +292,12 @@
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version"
     ],
@@ -263,9 +316,11 @@
       "ntp",
       "ppp",
       "restconf",
+      "snmp",
       "standby",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
@@ -273,9 +328,11 @@
     "config": [
       "access-list",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -294,6 +351,10 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
+      "tftp-server",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/routed": [
@@ -345,7 +406,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -378,6 +440,33 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -387,6 +476,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -410,6 +500,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -425,6 +517,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -435,6 +528,8 @@
       "clock",
       "controllers",
       "crypto",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -448,9 +543,12 @@
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version"
     ],
@@ -469,9 +567,11 @@
       "ntp",
       "ppp",
       "restconf",
+      "snmp",
       "standby",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
@@ -479,9 +579,11 @@
     "config": [
       "access-list",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -500,6 +602,10 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
+      "tftp-server",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/routed": [
@@ -533,7 +639,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -566,6 +673,33 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -575,6 +709,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -598,6 +733,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -613,6 +750,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -623,6 +761,8 @@
       "clock",
       "controllers",
       "crypto",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -636,9 +776,12 @@
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version"
     ],
@@ -657,9 +800,11 @@
       "ntp",
       "ppp",
       "restconf",
+      "snmp",
       "standby",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
@@ -667,9 +812,11 @@
     "config": [
       "access-list",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -688,6 +835,10 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
+      "tftp-server",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/routed": [
@@ -721,7 +872,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -754,6 +906,33 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -763,6 +942,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -786,6 +966,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -801,6 +983,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -811,6 +994,8 @@
       "clock",
       "controllers",
       "crypto",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -824,9 +1009,12 @@
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version"
     ],
@@ -845,9 +1033,11 @@
       "ntp",
       "ppp",
       "restconf",
+      "snmp",
       "standby",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
@@ -855,9 +1045,11 @@
     "config": [
       "access-list",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -876,6 +1068,10 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
+      "tftp-server",
+      "time-range",
+      "track",
       "username"
     ],
     "config-router-eigrp": [
@@ -888,7 +1084,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -921,6 +1118,33 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -930,6 +1154,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -952,6 +1177,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -966,6 +1193,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -976,20 +1204,27 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "interfaces",
       "ip",
+      "ipv6",
       "lacp",
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "port-security",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "startup-config",
+      "storm-control",
+      "time-range",
       "users",
       "version",
       "vlan"
@@ -1006,17 +1241,23 @@
       "ntp",
       "port-security",
       "restconf",
+      "snmp",
       "spanning-tree",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -1026,15 +1267,20 @@
       "hostname",
       "interface",
       "ip",
+      "ipv6",
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "port-channel",
       "restconf",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
       "username",
       "vlan"
     ],
@@ -1047,12 +1293,14 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if virtual/svi": [
@@ -1061,8 +1309,63 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "no",
+      "private-vlan",
       "shutdown"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
     ]
   },
   "switch.nfc2960": {
@@ -1082,6 +1385,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -1096,6 +1401,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -1106,20 +1412,27 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "interfaces",
       "ip",
+      "ipv6",
       "lacp",
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "port-security",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "startup-config",
+      "storm-control",
+      "time-range",
       "users",
       "version",
       "vlan"
@@ -1136,17 +1449,23 @@
       "ntp",
       "port-security",
       "restconf",
+      "snmp",
       "spanning-tree",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -1156,15 +1475,20 @@
       "hostname",
       "interface",
       "ip",
+      "ipv6",
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "port-channel",
       "restconf",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
       "username",
       "vlan"
     ],
@@ -1177,12 +1501,14 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if virtual/svi": [
@@ -1191,8 +1517,63 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "no",
+      "private-vlan",
       "shutdown"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
     ]
   },
   "switch.nfc2960-48": {
@@ -1212,6 +1593,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -1226,6 +1609,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -1236,20 +1620,27 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "interfaces",
       "ip",
+      "ipv6",
       "lacp",
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "port-security",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "startup-config",
+      "storm-control",
+      "time-range",
       "users",
       "version",
       "vlan"
@@ -1266,17 +1657,23 @@
       "ntp",
       "port-security",
       "restconf",
+      "snmp",
       "spanning-tree",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -1286,15 +1683,20 @@
       "hostname",
       "interface",
       "ip",
+      "ipv6",
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "port-channel",
       "restconf",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
       "username",
       "vlan"
     ],
@@ -1307,12 +1709,14 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if virtual/svi": [
@@ -1321,8 +1725,63 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "no",
+      "private-vlan",
       "shutdown"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
     ]
   },
   "switch.nfc2960-24pg": {
@@ -1342,6 +1801,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -1356,6 +1817,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -1366,20 +1828,27 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "interfaces",
       "ip",
+      "ipv6",
       "lacp",
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "port-security",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "startup-config",
+      "storm-control",
+      "time-range",
       "users",
       "version",
       "vlan"
@@ -1396,17 +1865,23 @@
       "ntp",
       "port-security",
       "restconf",
+      "snmp",
       "spanning-tree",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -1416,15 +1891,20 @@
       "hostname",
       "interface",
       "ip",
+      "ipv6",
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "port-channel",
       "restconf",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
       "username",
       "vlan"
     ],
@@ -1437,12 +1917,14 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if virtual/svi": [
@@ -1451,8 +1933,63 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "no",
+      "private-vlan",
       "shutdown"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
     ]
   },
   "switch.nfc9200-48": {
@@ -1472,6 +2009,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -1486,6 +2025,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -1496,20 +2036,27 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "interfaces",
       "ip",
+      "ipv6",
       "lacp",
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "port-security",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "startup-config",
+      "storm-control",
+      "time-range",
       "users",
       "version",
       "vlan"
@@ -1526,17 +2073,23 @@
       "ntp",
       "port-security",
       "restconf",
+      "snmp",
       "spanning-tree",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -1546,15 +2099,20 @@
       "hostname",
       "interface",
       "ip",
+      "ipv6",
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "port-channel",
       "restconf",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
       "username",
       "vlan"
     ],
@@ -1567,12 +2125,14 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if virtual/svi": [
@@ -1581,8 +2141,63 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "no",
+      "private-vlan",
       "shutdown"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
     ]
   },
   "mlswitch.nfc3650-24": {
@@ -1603,6 +2218,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -1618,6 +2235,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -1631,6 +2249,8 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -1640,16 +2260,21 @@
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "policy-map",
       "port-security",
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "standby",
       "startup-config",
+      "storm-control",
+      "time-range",
+      "track",
       "users",
       "version",
       "vlan"
@@ -1672,21 +2297,27 @@
       "port-security",
       "ppp",
       "restconf",
+      "snmp",
       "spanning-tree",
       "standby",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -1700,6 +2331,7 @@
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "policy-map",
@@ -1707,7 +2339,11 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
+      "track",
       "username",
       "vlan"
     ],
@@ -1720,6 +2356,7 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
@@ -1727,6 +2364,7 @@
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if ethernet/routed": [
@@ -1761,6 +2399,7 @@
       "ip",
       "ipv6",
       "no",
+      "private-vlan",
       "service-policy",
       "shutdown",
       "standby"
@@ -1775,7 +2414,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -1808,6 +2448,69 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -1817,6 +2520,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -1840,6 +2544,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -1855,6 +2561,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -1868,6 +2575,8 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -1877,16 +2586,21 @@
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "policy-map",
       "port-security",
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "standby",
       "startup-config",
+      "storm-control",
+      "time-range",
+      "track",
       "users",
       "version",
       "vlan"
@@ -1909,21 +2623,27 @@
       "port-security",
       "ppp",
       "restconf",
+      "snmp",
       "spanning-tree",
       "standby",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -1937,6 +2657,7 @@
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "policy-map",
@@ -1944,7 +2665,11 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
+      "track",
       "username",
       "vlan"
     ],
@@ -1957,6 +2682,7 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
@@ -1964,6 +2690,7 @@
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if ethernet/routed": [
@@ -1998,6 +2725,7 @@
       "ip",
       "ipv6",
       "no",
+      "private-vlan",
       "service-policy",
       "shutdown",
       "standby"
@@ -2012,7 +2740,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -2045,6 +2774,69 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -2054,6 +2846,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -2077,6 +2870,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -2092,6 +2887,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -2105,6 +2901,8 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -2114,16 +2912,21 @@
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "policy-map",
       "port-security",
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "standby",
       "startup-config",
+      "storm-control",
+      "time-range",
+      "track",
       "users",
       "version",
       "vlan"
@@ -2146,21 +2949,27 @@
       "port-security",
       "ppp",
       "restconf",
+      "snmp",
       "spanning-tree",
       "standby",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -2174,6 +2983,7 @@
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "policy-map",
@@ -2181,7 +2991,11 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
+      "track",
       "username",
       "vlan"
     ],
@@ -2194,6 +3008,7 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
@@ -2201,6 +3016,7 @@
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if ethernet/routed": [
@@ -2235,6 +3051,7 @@
       "ip",
       "ipv6",
       "no",
+      "private-vlan",
       "service-policy",
       "shutdown",
       "standby"
@@ -2249,7 +3066,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -2282,6 +3100,69 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -2291,6 +3172,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -2314,6 +3196,8 @@
       "configure",
       "copy",
       "debug",
+      "delete",
+      "dir",
       "disable",
       "enable",
       "erase",
@@ -2329,6 +3213,7 @@
       "terminal",
       "traceroute",
       "undebug",
+      "verify",
       "write"
     ],
     "priv-exec show": [
@@ -2342,6 +3227,8 @@
       "dtp",
       "errdisable",
       "etherchannel",
+      "file",
+      "flash:",
       "history",
       "hosts",
       "interfaces",
@@ -2351,16 +3238,21 @@
       "lldp",
       "logging",
       "mac",
+      "monitor",
       "ntp",
       "policy-map",
       "port-security",
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "spanning-tree",
       "ssh",
       "standby",
       "startup-config",
+      "storm-control",
+      "time-range",
+      "track",
       "users",
       "version",
       "vlan"
@@ -2383,21 +3275,27 @@
       "port-security",
       "ppp",
       "restconf",
+      "snmp",
       "spanning-tree",
       "standby",
+      "storm-control",
       "sw-vlan",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
     ],
     "config": [
       "access-list",
+      "arp",
       "banner",
+      "boot",
       "cdp",
       "class-map",
       "clock",
+      "config-register",
       "crypto",
       "do",
       "enable",
@@ -2411,6 +3309,7 @@
       "line",
       "lldp",
       "logging",
+      "monitor",
       "no",
       "ntp",
       "policy-map",
@@ -2418,7 +3317,11 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
       "spanning-tree",
+      "tftp-server",
+      "time-range",
+      "track",
       "username",
       "vlan"
     ],
@@ -2431,6 +3334,7 @@
       "end",
       "exit",
       "ip",
+      "ipv6",
       "lldp",
       "mac-address",
       "no",
@@ -2438,6 +3342,7 @@
       "shutdown",
       "spanning-tree",
       "speed",
+      "storm-control",
       "switchport"
     ],
     "config-if ethernet/routed": [
@@ -2472,6 +3377,7 @@
       "ip",
       "ipv6",
       "no",
+      "private-vlan",
       "service-policy",
       "shutdown",
       "standby"
@@ -2486,7 +3392,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -2519,6 +3426,69 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
+    "config-arp-nacl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit"
+    ],
+    "rommon": [
+      "boot",
+      "confreg",
+      "dir",
+      "reset"
+    ],
+    "config-ra-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-dhcp-guard": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "trusted-port",
+      "unknown-next-header"
+    ],
+    "config-nd-inspection": [
+      "device-role",
+      "do",
+      "end",
+      "exit",
+      "limit",
+      "no",
+      "tracking",
+      "trusted-port"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -2528,6 +3498,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -2941,6 +3912,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -3000,9 +3972,12 @@
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version"
     ],
@@ -3021,9 +3996,11 @@
       "ntp",
       "ppp",
       "restconf",
+      "snmp",
       "standby",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
@@ -3052,6 +4029,9 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/routed": [
@@ -3085,7 +4065,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -3118,6 +4099,27 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -3127,6 +4129,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -3187,9 +4190,12 @@
       "ppp",
       "restconf",
       "running-config",
+      "snmp",
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version"
     ],
@@ -3208,9 +4214,11 @@
       "ntp",
       "ppp",
       "restconf",
+      "snmp",
       "standby",
       "tcp",
       "telnet",
+      "tftp",
       "traceroute",
       "tunnel",
       "udp"
@@ -3239,6 +4247,9 @@
       "restconf",
       "router",
       "service",
+      "snmp-server",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/routed": [
@@ -3272,7 +4283,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -3305,6 +4317,27 @@
       "no",
       "set"
     ],
+    "config-rtr": [
+      "auto-cost",
+      "do",
+      "end",
+      "exit",
+      "maximum-paths",
+      "no",
+      "passive-interface",
+      "router-id"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
+    ],
     "config-if virtual/tunnel": [
       "bandwidth",
       "delay",
@@ -3314,6 +4347,7 @@
       "exit",
       "ip",
       "ipv6",
+      "keepalive",
       "no",
       "shutdown",
       "tunnel"
@@ -3345,6 +4379,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -3884,6 +4919,8 @@
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version",
       "wireless"
@@ -3935,6 +4972,8 @@
       "restconf",
       "router",
       "service",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/wan": [
@@ -4010,7 +5049,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -4042,6 +5082,17 @@
       "exit",
       "no",
       "set"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
     ]
   },
   "wrouter.nfhome-ax": {
@@ -4103,6 +5154,8 @@
       "ssh",
       "standby",
       "startup-config",
+      "time-range",
+      "track",
       "users",
       "version",
       "wireless"
@@ -4154,6 +5207,8 @@
       "restconf",
       "router",
       "service",
+      "time-range",
+      "track",
       "username"
     ],
     "config-if ethernet/wan": [
@@ -4229,7 +5284,8 @@
       "metric",
       "network",
       "no",
-      "passive-interface"
+      "passive-interface",
+      "variance"
     ],
     "config-ikev2-keyring": [
       "do",
@@ -4261,6 +5317,17 @@
       "exit",
       "no",
       "set"
+    ],
+    "config-ipv6-acl": [
+      "deny",
+      "do",
+      "end",
+      "exit",
+      "no",
+      "permit",
+      "remark",
+      "sequence",
+      "<1-2147483647>"
     ]
   },
   "tv.nfsmarttv": {
@@ -4290,6 +5357,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -4967,6 +6035,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -4998,6 +6067,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5030,6 +6100,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5051,10 +6122,15 @@
       "no",
       "nslookup",
       "ping",
+      "playbook",
       "python",
       "python3",
       "rest",
+      "service",
       "show",
+      "snmpget",
+      "snmpset",
+      "snmpwalk",
       "ssh",
       "telnet",
       "tracert",
@@ -5066,6 +6142,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -5074,6 +6151,8 @@
     "user-exec": [
       "adapter",
       "arp",
+      "del",
+      "dir",
       "exit",
       "flow",
       "ip",
@@ -5087,9 +6166,13 @@
       "rest",
       "service",
       "show",
+      "snmpget",
+      "snmpset",
+      "snmpwalk",
       "ssh",
       "telnet",
-      "tracert"
+      "tracert",
+      "type"
     ],
     "user-exec show": [
       "arp",
@@ -5097,6 +6180,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -5105,6 +6189,8 @@
     "user-exec": [
       "adapter",
       "arp",
+      "del",
+      "dir",
       "exit",
       "flow",
       "ip",
@@ -5118,9 +6204,13 @@
       "rest",
       "service",
       "show",
+      "snmpget",
+      "snmpset",
+      "snmpwalk",
       "ssh",
       "telnet",
-      "tracert"
+      "tracert",
+      "type"
     ],
     "user-exec show": [
       "arp",
@@ -5128,6 +6218,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -5159,6 +6250,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5191,6 +6283,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5223,6 +6316,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5255,6 +6349,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -5286,6 +6381,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5318,6 +6414,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5349,6 +6446,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version"
     ]
@@ -5380,6 +6478,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5412,6 +6511,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"
@@ -5444,6 +6544,7 @@
       "hosts",
       "interfaces",
       "ip",
+      "ipv6",
       "running-config",
       "version",
       "wireless"

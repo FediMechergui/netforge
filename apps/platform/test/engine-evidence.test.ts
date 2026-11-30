@@ -1,0 +1,64 @@
+import { describe,it,expect } from 'vitest';
+import { createSimulation } from '../../../packages/engine/src/sim/simulation.js';
+import { labDocumentOf,type LabDocument } from '../../../packages/engine/src/contracts/lab-document.js';
+import { ccna3TimeAndLogs } from '../../../packages/engine/src/sim/scenarios/ccna3/time.js';
+import { parseLabDocument } from '../../../packages/engine/src/io/lab-schema.js';
+import { replayEvidence,parseEvidence } from '../src/engine/evidence.ts';
+import { engineOperation,validateContent } from '../src/engine/operations.ts';
+import { contentFixture } from './content-fixture.ts';
+import {endpointFixture} from '../../../packages/engine/test/security.endpoint-fixture.js';
+
+function recording(doc:LabDocument){
+  const world=createSimulation({seed:doc.meta.seed});world.loadTopology(doc.topology);
+  for(const f of doc.faults??[])world.injectFault(f.at,f.fault);
+  world.runFor(90e9,{maxEvents:200_000});
+  for(const [name,lines] of Object.entries(doc.solution??{})){
+    const device=world.devices().find(d=>d.spec.name===name)!;expect(world.configure(device.id,lines).ok).toBe(true);
+  }
+  world.runFor(20e9,{maxEvents:200_000});
+  return {journal:world.journal(),at:world.position(),topology:world.exportTopology()};
+}
+describe('recorded input evidence',()=>{
+  it('replays the published range actor and refuses instructor identities, replacement endpoints and forged security state',()=>{
+    const base=parseLabDocument(contentFixture().document),doc=parseLabDocument({...base,topology:{...base.topology,schema:'netforge.topology/1.5',devices:[...base.topology.devices,{id:'endpoint',type:'pc.nfpc',name:'WORKSTATION',position:{logical:[100,0]},endpoint:endpointFixture()}],security:{at:0,range:{
+      format:'netforge.range/1',id:'school-security',scopeVersion:1,title:'Endpoint investigation',purpose:'Inspect a contained endpoint.',learnerActor:'student',duration:60e9,maxActions:20,maxConcurrent:4,
+      actors:[{id:'student',role:'blue',devices:['endpoint']},{id:'teacher',role:'instructor',devices:['endpoint']}],targets:[{device:'endpoint',label:'Workstation',actions:['endpoint-command'],principals:{student:'alice',teacher:'root'}}],
+    }}}});
+    const world=createSimulation({seed:doc.meta.seed});world.loadTopology(doc.topology);world.securityCommand({kind:'range.accept',actor:'student',version:1,confirmation:true});
+    world.securityCommand({kind:'range.start',actor:'student',family:'endpoint-command',source:'endpoint',target:'endpoint',input:{command:'echo observed > /docs/proof.txt',delay:5e9}});world.runUntil(7e9);
+    const evidence=()=>({journal:world.journal(),at:world.position(),topology:world.exportTopology()}),good=evidence();
+    expect(replayEvidence(doc,good,good.topology).sim.endpointState('endpoint')).toEqual(world.endpointState('endpoint'));
+    const forged=structuredClone(good);if(forged.topology.devices[1]!.endpoint?.format==='netforge.endpoint-state/1')forged.topology.devices[1]!.endpoint.fixture.files.find(f=>f.path==='/docs/proof.txt')!.content='forged';
+    expect(()=>replayEvidence(doc,forged,forged.topology)).toThrow('does not match');
+    world.securityCommand({kind:'range.accept',actor:'teacher',version:1,confirmation:true});const instructor=evidence();
+    expect(()=>replayEvidence(doc,instructor,instructor.topology)).toThrow('unauthorized range actor');
+    const newHost={...structuredClone(good),journal:{...good.journal,entries:[...good.journal.entries,{at:good.at,traceHead:0,op:{op:'addDevice' as const,spec:{type:'pc.nfpc',endpoint:endpointFixture()}}}]}};
+    expect(()=>replayEvidence(doc,newHost,newHost.topology)).toThrow('cannot add endpoint');
+  });
+  it('replays real commands and rejects changed origins, changed outputs and divergent positions',async()=>{
+    const doc=parseLabDocument(contentFixture().document),evidence=recording(doc);
+    expect(replayEvidence(doc,evidence,evidence.topology).applied).toBeGreaterThan(0);
+    const origin=structuredClone(evidence);origin.journal.origin.topology!.devices[0]!.config='hostname Forged';
+    expect(()=>replayEvidence(doc,origin,evidence.topology)).toThrow(/start/);
+    const output=structuredClone(evidence.topology);output.devices[0]!.runningConfig='hostname Forged';
+    expect(()=>replayEvidence(doc,evidence,output)).toThrow(/does not match/);
+    const divergent=JSON.parse(JSON.stringify(evidence));divergent.journal.entries[0].traceHead++;
+    expect(()=>replayEvidence(doc,divergent,evidence.topology)).toThrow(/different|trace/);
+    const result=await engineOperation('grade',{content:contentFixture(),topology:evidence.topology,evidence}) as {score:number;evidence:{kind:string}};
+    expect(result.score).toBe(10);expect(result.evidence.kind).toBe('replayed-input-journal');
+  });
+  it('grades runtime syslog evidence that a topology file alone cannot retain',async()=>{
+    const all=labDocumentOf(ccna3TimeAndLogs),doc={...all,tasks:all.tasks.filter(t=>t.id==='syslog').map(t=>({...t,dependsOn:[]}))};
+    expect(doc.tasks).toHaveLength(1);const evidence=recording(doc);
+    const content={...contentFixture(),document:doc,solution:evidence.topology,hints:[]};
+    expect(validateContent(content).issues.join(' ')).toContain('recorded runtime evidence');
+    const report=validateContent({...content,solutionEvidence:evidence});
+    expect(report.ready,report.issues.join(' ')).toBe(true);expect(report.solution!.score).toBe(report.solution!.total);expect(report.initial.score).toBe(0);
+  },60_000);
+  it('rejects excessive event budgets and unapproved scheduled faults',()=>{
+    const doc=parseLabDocument(contentFixture().document),evidence=recording(doc);
+    expect(()=>parseEvidence({...evidence,at:{dispatched:1_000_001,now:evidence.at.now}})).toThrow();
+    const hostile=JSON.parse(JSON.stringify(evidence));hostile.journal.entries.unshift({at:{dispatched:0,now:0},traceHead:0,op:{op:'injectFault',at:0,fault:{id:'forged',kind:'power-loss',target:{device:'d_1'}}}});
+    expect(()=>replayEvidence(doc,hostile,evidence.topology)).toThrow(/faults/);
+  });
+});

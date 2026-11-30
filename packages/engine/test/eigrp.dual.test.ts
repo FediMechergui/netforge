@@ -42,7 +42,7 @@ const VIA_R3 = eigrpMetric(eigrpVectorThrough(eigrpVectorThrough(LAN, GIGE), R1R
 const RD_R3_SLOW = eigrpMetric(eigrpVectorThrough(LAN, R1R3));
 const VIA_R3_SLOW = eigrpMetric(eigrpVectorThrough(eigrpVectorThrough(LAN, R1R3), R1R3));
 
-const ctx = (neighbors: readonly DualNeighbor[], maximumPaths = 4): DualContext => ({ maximumPaths, neighbors });
+const ctx = (neighbors: readonly DualNeighbor[], maximumPaths = 4, variance = 1): DualContext => ({ maximumPaths, variance, neighbors });
 const upd = (from: DualNeighbor, rd: number, metric: number): DualInput => ({ kind: 'update', from, rd, metric });
 
 /** Apply inputs in order; return the last outcome. */
@@ -123,6 +123,45 @@ describe('eigrp dual: feasibility (§3.12 step 2)', () => {
     expect(o.routesChanged || o.distanceChanged).toBe(false);
     expect(dualIsEmpty(o.entry)).toBe(true);
     expect(dualIsEmpty(converged())).toBe(false);
+  });
+});
+
+describe('eigrp dual: feasible unequal-cost paths (P5)', () => {
+  it('installs a feasible path only when it is within variance × FD', () => {
+    const first = dualStep(dualEntry(PREFIX), upd(R2, 3072, 3328), ctx([R2, R3]));
+    const withinNine = dualStep(first.entry, upd(R3, 3072, 28672), ctx([R2, R3], 4, 9));
+    expect(withinNine.entry.fd).toBe(3328);
+    expect(withinNine.entry.successors.map((p) => [p.nextHop, p.metric])).toEqual([
+      ['10.0.12.2', 3328],
+      ['10.0.13.3', 28672],
+    ]);
+    expect(withinNine.routesChanged).toBe(true);
+
+    const outsideEight = dualStep(first.entry, upd(R3, 3072, 28672), ctx([R2, R3], 4, 8));
+    expect(outsideEight.entry.successors.map((p) => p.nextHop)).toEqual(['10.0.12.2']);
+  });
+
+  it('keeps the feasibility condition, maximum-paths limit, and equal-cost default', () => {
+    const first = dualStep(dualEntry(PREFIX), upd(R2, 3072, 3328), ctx([R2, R3]));
+    const notFeasible = dualStep(first.entry, upd(R3, 3328, 4000), ctx([R2, R3], 4, 9));
+    expect(notFeasible.entry.successors.map((p) => p.nextHop)).toEqual(['10.0.12.2']);
+
+    const capped = dualStep(first.entry, upd(R3, 3072, 28672), ctx([R2, R3], 1, 9));
+    expect(capped.entry.successors.map((p) => p.nextHop)).toEqual(['10.0.12.2']);
+
+    const defaultVariance = dualStep(first.entry, upd(R3, 3072, 28672), ctx([R2, R3]));
+    expect(defaultVariance.entry.successors.map((p) => p.nextHop)).toEqual(['10.0.12.2']);
+  });
+
+  it('re-evaluates paths when variance changes, while keeping FD at the best metric', () => {
+    const first = dualStep(dualEntry(PREFIX), upd(R2, 3072, 3328), ctx([R2, R3]));
+    const second = dualStep(first.entry, upd(R3, 3072, 28672), ctx([R2, R3]));
+    const widened = dualStep(second.entry, { kind: 'recompute' }, ctx([R2, R3], 4, 9));
+    expect(widened.entry.fd).toBe(3328);
+    expect(widened.entry.successors.map((p) => p.nextHop)).toEqual(['10.0.12.2', '10.0.13.3']);
+    const narrowed = dualStep(widened.entry, { kind: 'recompute' }, ctx([R2, R3], 4, 8));
+    expect(narrowed.entry.fd).toBe(3328);
+    expect(narrowed.entry.successors.map((p) => p.nextHop)).toEqual(['10.0.12.2']);
   });
 });
 
@@ -248,6 +287,20 @@ describe('eigrp dual: active and passive with replies (§3.12 step 4)', () => {
     const stale = dualStep(a.entry, { kind: 'reply', from: R6, rd: 50_000, metric: 51_000 }, ctx([R3, R5]));
     expect(stale.entry.state).toBe('active');
     expect(stale.entry.waiting).toEqual([R3, R5]);
+  });
+
+  it('a stub peer is removed from an active query scope, and an unstubbed peer is queried again', () => {
+    const first = dualStep(dualEntry(PREFIX), upd(R2, RD_R2, VIA_R2), ctx([R2, R3, R5])).entry;
+    const active = dualStep(first, { kind: 'neighbor-down', neighbor: R2 }, ctx([R3, R5])).entry;
+    expect(active).toMatchObject({ state: 'active', waiting: [R3, R5] });
+
+    const stubbed = dualStep(active, { kind: 'neighbor-stub', neighbor: R3 }, ctx([R5]));
+    expect(stubbed.entry).toMatchObject({ state: 'active', waiting: [R5] });
+    expect(stubbed.queries).toEqual([]);
+
+    const unstubbed = dualStep(stubbed.entry, { kind: 'neighbor-unstub', neighbor: R3 }, ctx([R3, R5]));
+    expect(unstubbed.entry).toMatchObject({ state: 'active', waiting: [R5, R3] });
+    expect(unstubbed.queries).toEqual([R3]);
   });
 
   it('with no neighbour left to query, the lost route becomes unreachable at once', () => {

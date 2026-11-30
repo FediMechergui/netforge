@@ -1,3 +1,4 @@
+import { decodeReversibleSecret, isTaggedSecret } from '../../cli/secrets.js';
 /**
  * protocols/ospf/config.ts — the OSPF configuration reader and the rules that derive from it (ARCHITECTURE-P3 D7,
  * §3.1, §5.1; §7 W1 ospf). Pure: reads a running-configuration tree, never changes it; no module state.
@@ -247,12 +248,15 @@ function readInterface(port: PortId, node: ConfigNode): OspfInterfaceConfig | un
       else if (b === 'null') cfg.authentication = 'null';
       else continue;
     } else if (a === 'authentication-key' && t.length === 4 && b !== undefined) {
-      cfg.authKey = b;
+      const key = isTaggedSecret(b) ? decodeReversibleSecret(b) : b;
+      if (key !== null) cfg.authKey = key;
     } else if (a === 'message-digest-key' && t.length === 6 && c === 'md5' && t[5] !== undefined) {
       const id = int(b, 1, 255);
       if (id === undefined) continue;
       const keys = (cfg.md5Keys ?? []).filter((k) => k.id !== id);
-      keys.push({ id, key: t[5] });
+      const key = isTaggedSecret(t[5]) ? decodeReversibleSecret(t[5]) : t[5];
+      if (key === null) continue;
+      keys.push({ id, key });
       cfg.md5Keys = keys;
     } else if (a === 'mtu-ignore' && t.length === 3) {
       cfg.mtuIgnore = true;

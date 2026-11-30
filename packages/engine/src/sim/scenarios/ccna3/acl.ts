@@ -600,16 +600,23 @@ function editSw1Config(): string {
 function editR1Config(): string {
   return configText([
     ['hostname R1'],
-    section('interface GigabitEthernet0/0', [`ip address ${A17.r1Staff} ${MASK24}`, `ip access-group ${ACL_EDIT_LIST} in`, 'no shutdown']),
-    section('interface GigabitEthernet0/1', [`ip address ${A17.r1Servers} ${MASK24}`, 'no shutdown']),
+    ['ipv6 unicast-routing'],
+    section('interface GigabitEthernet0/0', [`ip address ${A17.r1Staff} ${MASK24}`, 'ipv6 address 2001:db8:10::1/64', `ip access-group ${ACL_EDIT_LIST} in`, 'no shutdown']),
+    section('interface GigabitEthernet0/1', [`ip address ${A17.r1Servers} ${MASK24}`, 'ipv6 address 2001:db8:20::1/64', 'no shutdown']),
     section(`ip access-list extended ${ACL_EDIT_LIST}`, [DESKS_WEB, DESKS_PING]),
   ]);
 }
 
 /** SRV: the web server of the server LAN. */
 function editSrvConfig(): string {
-  return configText([['hostname SRV'], section('interface GigabitEthernet0', [`ip address ${A17.srv} ${MASK24}`]), [`ip default-gateway ${A17.r1Servers}`, 'ip http server']]);
+  return configText([['hostname SRV'], section('interface GigabitEthernet0', [`ip address ${A17.srv} ${MASK24}`, 'ipv6 address 2001:db8:20::10/64']), [`ip default-gateway ${A17.r1Servers}`, 'ipv6 route ::/0 2001:db8:20::1', 'ip http server']]);
 }
+
+function editDualStackHost(name: string, ipv4: string, suffix: string): string {
+  return configText([[`hostname ${name}`], section('interface GigabitEthernet0', [`ip address ${ipv4} ${MASK24}`, `ipv6 address 2001:db8:10::${suffix}/64`]), [`ip default-gateway ${A17.r1Staff}`, 'ipv6 route ::/0 2001:db8:10::1']]);
+}
+
+export const ACL_EDIT_IPV6_LIST = 'SERVERS6-IN';
 
 /**
  * The colleague's edit (hidden, saved): entry 20 retyped with a /29 wildcard, and the kiosk's deny appended as entry
@@ -626,6 +633,7 @@ const COLLEAGUE_EDIT = configFragmentFault(ACL_EDIT_FAULT_AT, 'r1', [
 /** Three desks, R1 and a web server; a colleague's edit of SERVERS-IN lands once R1 has booted. */
 export const ccna3AclEditVerify: ScenarioInfo = {
   name: 'ccna3-acl-edit-verify',
+  version: 2,
   category: 'ccna3-lab',
   labType: 'troubleshoot',
   course: 'CCNA 3',
@@ -639,10 +647,11 @@ export const ccna3AclEditVerify: ScenarioInfo = {
     'Replace and remove entries by sequence number',
     'Log the packets an entry denies',
     'Document a list with a remark',
+    'Apply an IPv6 traffic filter without breaking neighbor discovery',
   ],
   tags: ['acl', 'extended acl', 'sequence numbers', 'remark', 'log', 'counters', 'troubleshooting'],
   difficulty: 3,
-  estimatedMinutes: 25,
+  estimatedMinutes: 35,
   requires: [PC, ROUTER, SERVER, SWITCH],
   seed: 317,
   faults: [COLLEAGUE_EDIT],
@@ -666,6 +675,12 @@ export const ccna3AclEditVerify: ScenarioInfo = {
     '  - add a **remark** that says what the list is for.',
     '- Try again and read the counters: the kiosk is refused (and R1 logs it), the desks browse and ping, and each attempt counts on the entry you expect.',
     '',
+    '## Extend the policy to IPv6',
+    '',
+    'The staff LAN is also 2001:db8:10::/64: R1 is ::1, PC1 ::10, PC2 ::11 and KIOSK ::20. SRV is 2001:db8:20::10/64 behind R1 ::1 on that subnet. IPv6 forwarding and host default routes are ready.',
+    'Create ipv6 access-list SERVERS6-IN. First deny TCP from host 2001:db8:10::20 to host 2001:db8:20::10 eq www; then permit TCP from 2001:db8:10::/64 to that server eq www, and permit icmp any any echo-request. Apply ipv6 traffic-filter SERVERS6-IN in on R1 GigabitEthernet0/0. IPv4 access-group does not filter IPv6.',
+    'Use the ACL workbench with family IPv6 to compare PC1 and KIOSK. Ping 2001:db8:20::10 from PC1. Now append deny ipv6 any any: this catches neighbor solicitation and advertisement before the implicit ND permits. Clear or let neighbor entries expire and observe the failure, then remove the explicit deny to restore the implicit ND tail. Leave the IPv6 ping working for Check, which uses a fresh copy with cold neighbor caches.',
+    '',
     '*The sequence numbers live only in the running list: the saved configuration does not keep them, so a reload numbers the entries again from 10 in steps of 10. Make the repair without reloading R1.*',
     '',
     `*R1 takes about 45 s to boot, and the colleague's change reaches it about ${ACL_EDIT_FAULT_AT / SEC} s after the lab loads: allow about a minute before you start. Until then Check says the lab is still being prepared.*`,
@@ -674,9 +689,9 @@ export const ccna3AclEditVerify: ScenarioInfo = {
     topology(
       317,
       [
-        device('pc1', PC, 'PC1', 80, 100, pcConfig('PC1', A17.pc1, MASK24, A17.r1Staff)),
-        device('pc2', PC, 'PC2', 80, 210, pcConfig('PC2', A17.pc2, MASK24, A17.r1Staff)),
-        device('kiosk', PC, 'KIOSK', 80, 320, pcConfig('KIOSK', A17.kiosk, MASK24, A17.r1Staff)),
+        device('pc1', PC, 'PC1', 80, 100, editDualStackHost('PC1', A17.pc1, '10')),
+        device('pc2', PC, 'PC2', 80, 210, editDualStackHost('PC2', A17.pc2, '11')),
+        device('kiosk', PC, 'KIOSK', 80, 320, editDualStackHost('KIOSK', A17.kiosk, '20')),
         device('sw1', SWITCH, 'SW1', 250, 210, editSw1Config()),
         device('r1', ROUTER, 'R1', 450, 210, editR1Config()),
         device('srv', SERVER, 'SRV', 650, 210, editSrvConfig()),
@@ -697,7 +712,7 @@ export const ccna3AclEditVerify: ScenarioInfo = {
       id: 'kiosk-first',
       title: 'Stop the kiosk before the web permit',
       description: `Entry 5 of ${ACL_EDIT_LIST} denies the kiosk's web traffic to SRV and counts it; the other desks still browse, counted on entry 10.`,
-      points: 30,
+      points: 20,
       hint: `In \`ip access-list extended ${ACL_EDIT_LIST}\`, an entry typed with a number goes to that place: \`5 deny tcp host … host … eq www\`.`,
       assertions: [
         { kind: 'aclDecision', device: 'R1', list: ACL_EDIT_LIST, packet: { proto: 'tcp', src: 'KIOSK', dst: 'SRV', dstPort: 80 }, expect: 'deny', entry: 5 },
@@ -740,7 +755,7 @@ export const ccna3AclEditVerify: ScenarioInfo = {
       id: 'ping-servers',
       title: 'Let every desk ping the server LAN',
       description: 'Entry 20 again permits ICMP from the whole staff LAN to the server LAN, and PC2 pings SRV through it.',
-      points: 25,
+      points: 20,
       hint: 'The wildcard 0.0.0.7 covers only .0 to .7; a whole /24 is 0.0.0.255. Remove entry 20 and type it again with its number.',
       assertions: [
         { kind: 'aclDecision', device: 'R1', list: ACL_EDIT_LIST, packet: { proto: 'icmp', src: 'PC2', dst: 'SRV' }, expect: 'permit', entry: 20 },
@@ -768,7 +783,7 @@ export const ccna3AclEditVerify: ScenarioInfo = {
       id: 'no-dead-entries',
       title: 'Keep only entries that can match',
       description: `${ACL_EDIT_LIST} holds exactly the logged kiosk deny, the web permit and the ping permit, in that order, and is still applied inbound on GigabitEthernet0/0.`,
-      points: 25,
+      points: 20,
       dependsOn: ['kiosk-first', 'ping-servers'],
       hint: 'The deny the colleague appended below the web permit can never match: `no` with its number removes it.',
       assertions: [
@@ -784,6 +799,17 @@ export const ccna3AclEditVerify: ScenarioInfo = {
       ],
       feedbackOnFail: 'Compare show access-lists with the three entries the list should hold, in order.',
     },
+    {
+      id: 'ipv6-policy', title: 'Filter IPv6 and preserve neighbor discovery', points: 20,
+      description: 'An inbound IPv6 list blocks the kiosk’s web traffic, permits the desks and lets PC1 reach SRV over IPv6 with fresh neighbor caches.',
+      assertions: [
+        { kind: 'acl', device: 'R1', list: ACL_EDIT_IPV6_LIST, family: 6, type: 'ipv6', applied: [{ iface: 'GigabitEthernet0/0', dir: 'in' }], exists: true },
+        { kind: 'aclDecision', device: 'R1', list: ACL_EDIT_IPV6_LIST, family: 6, packet: { proto: 'tcp', src: 'KIOSK', dst: 'SRV', dstPort: 80 }, expect: 'deny' },
+        { kind: 'aclDecision', device: 'R1', list: ACL_EDIT_IPV6_LIST, family: 6, packet: { proto: 'tcp', src: 'PC1', dst: 'SRV', dstPort: 80 }, expect: 'permit' },
+        { kind: 'connectivity', from: 'PC1', to: 'SRV', family: 6, expect: 'success' },
+      ],
+      feedbackOnFail: 'IPv6 needs its own inbound traffic-filter. An explicit deny ipv6 any any also blocks the implicit neighbor-discovery permits.',
+    },
   ],
   solution: {
     R1: [
@@ -794,6 +820,11 @@ export const ccna3AclEditVerify: ScenarioInfo = {
       `20 ${DESKS_PING}`,
       'remark desks browse and ping the servers; the kiosk may not browse',
       'exit',
+      `ipv6 access-list ${ACL_EDIT_IPV6_LIST}`,
+      '10 deny tcp host 2001:db8:10::20 host 2001:db8:20::10 eq www',
+      '20 permit tcp 2001:db8:10::/64 host 2001:db8:20::10 eq www',
+      '30 permit icmp any any echo-request',
+      'exit', 'interface GigabitEthernet0/0', `ipv6 traffic-filter ${ACL_EDIT_IPV6_LIST} in`, 'exit',
     ],
   },
 };

@@ -88,6 +88,7 @@ import {
 } from '../contracts/transport.js';
 import { flowKey, parseIpv6 } from '../core/addr6.js';
 import { canonical, flowEndpoint, ipIndexFrom, nextEphemeralPort, trimProbeLog, udpBindsConflict, udpErrorCodeFor, udpWildcard, upperIndex } from './udp.js';
+import { dormantTransportEligible, transportWakeLine } from './ip-upper.js';
 
 const NAME = 'tcp';
 const CAT = 'tcp';
@@ -733,14 +734,20 @@ export function createTcp(): Process {
     return undefined;
   }
 
-  function findListener(family: IpFamily, dst: IpAddress, port: number): Listener | undefined {
+  function findListener(ctx: ProcessCtx, family: IpFamily, dst: IpAddress, port: number): Listener | undefined {
     let wild: Listener | undefined;
     for (const l of listeners.values()) {
       if (l.family !== family || l.localPort !== port) continue;
       if (l.localAddr === dst) return l;
       if (wild === undefined && l.localAddr === udpWildcard(family)) wild = l;
     }
-    return wild;
+    if (wild !== undefined || family !== 6) return wild;
+    // P3c S11: a hidden IPv6 view of the VTY listener. Read readiness at SYN time so DAD/SLAAC and removals are
+    // effective immediately, without new timers, socket rows or events in existing IPv4 worlds.
+    if (!ctx.config.root.children.some((n) => n.key === 'line' && n.args[0] === 'vty')) return undefined;
+    if (dormantTransportEligible(ctx.model, 'tcp') && transportWakeLine(ctx.config.root) === undefined) return undefined;
+    if (![...ctx.ports.values()].some((p) => p.operUp && p.l3.ipv6?.some((a) => a.scope !== 'link-local' && a.state === 'preferred'))) return undefined;
+    return [...listeners.values()].find((l) => l.family === 4 && l.owner === 'vty' && l.service === true && l.localPort === port);
   }
 
   function rtt(c: Conn, r: SimTime): void {
@@ -1036,7 +1043,7 @@ export function createTcp(): Process {
     const unicast = family === 4 ? ctx.ownAddress(dst) !== undefined && !isIpv4Broadcast(dst) && !isIpv4Multicast(dst) : parseIpv6(dst)?.[0] !== 0xff;
     if (!unicast) return [drop(ctx, pdu, 'not-for-me', `tcp segment to ${dst} is not a unicast address of this device`, port)];
     if (s.flags.includes('S') && !s.flags.includes('A') && !s.flags.includes('R')) {
-      const l = findListener(family, dst, f.dstPort);
+      const l = findListener(ctx, family, dst, f.dstPort);
       if (l !== undefined) return passiveOpen(ctx, l, family, dst, src, f.srcPort, s, port);
     }
     const out: Action[] = [drop(ctx, pdu, 'unsupported-protocol', `tcp port ${f.dstPort} closed`, port)];

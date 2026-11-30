@@ -58,6 +58,7 @@ export const SURFACE_PANEL_TAB: Readonly<Record<GuiPanelId, InspectorTab>> = Obj
   // [S27] API client are Desktop apps of hosts (stage P3c: derived only after the W4b flip).
   'desktop.snmp-manager': 'desktop',
   'desktop.api-client': 'desktop',
+  'desktop.endpoint': 'desktop',
 });
 
 const INSPECTOR_TABS: readonly InspectorTab[] = ['overview', 'ports', 'config', 'tables', 'processes', 'physical', 'desktop', 'wireless', 'services'];

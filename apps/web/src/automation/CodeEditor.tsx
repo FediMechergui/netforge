@@ -17,6 +17,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { PyHighlight, lineStarts, type PySyntaxMark } from './py-highlight';
+import { YamlHighlight, yamlNewlineEdit } from './yaml-highlight';
 
 /** A layout effect in the browser (the caret moves before paint), a plain effect where there is no DOM. */
 const useBrowserLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
@@ -167,6 +168,7 @@ export interface CodeEditorHandle {
 }
 
 export interface CodeEditorProps {
+  readonly language?: 'python' | 'yaml';
   readonly value: string;
   readonly onChange: (value: string) => void;
   /** The accessible name of the textarea. */
@@ -204,7 +206,7 @@ function applyToTextarea(ta: HTMLTextAreaElement, edit: TextEdit, onChange: (v: 
 }
 
 export function CodeEditor(props: CodeEditorProps) {
-  const { value, onChange, label, describedBy, marks = [], failedLine, failedText, readOnly = false, onSave, onRun, handleRef } = props;
+  const { value, onChange, label, describedBy, marks = [], failedLine, failedText, readOnly = false, onSave, onRun, handleRef, language = 'python' } = props;
   const uid = useId();
   const taRef = useRef<HTMLTextAreaElement>(null);
   const hlRef = useRef<HTMLPreElement>(null);
@@ -277,7 +279,7 @@ export function CodeEditor(props: CodeEditorProps) {
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      applyToTextarea(ta, newlineEdit(ta.value, ta.selectionStart, ta.selectionEnd), onChange, pendingSel);
+      applyToTextarea(ta, (language === 'yaml' ? yamlNewlineEdit : newlineEdit)(ta.value, ta.selectionStart, ta.selectionEnd), onChange, pendingSel);
     }
   };
 
@@ -293,7 +295,7 @@ export function CodeEditor(props: CodeEditorProps) {
       </div>
       <div className="auto-code">
         <pre ref={hlRef} className="auto-hl" aria-hidden="true">
-          <PyHighlight source={value} marks={marks} />
+          {language === 'yaml' ? <YamlHighlight source={value} marks={marks} /> : <PyHighlight source={value} marks={marks} />}
           {'\n'}
         </pre>
         <textarea

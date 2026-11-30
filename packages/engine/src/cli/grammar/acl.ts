@@ -26,7 +26,7 @@
  */
 import type { ArgSpec, CommandSpec, PortRequirement } from '../../contracts/cli.js';
 import type { Capability, PortRole } from '../../contracts/catalog.js';
-import { ACL_ICMP_NAMES, ACL_TCP_PORT_NAMES, ACL_UDP_PORT_NAMES } from '../../core/acl.js';
+import { ACL_ICMP_NAMES, ACL_TCP_PORT_NAMES, ACL_UDP_PORT_NAMES, ACL_DSCP_NAMES, ACL_PRECEDENCE_NAMES } from '../../core/acl.js';
 import { choiceArg, debugSpecs, type GrammarDebugCategory, ifaceArg, intArg, ipv4Arg, NFOS_ONLY, restArg, wordArg } from './core-exec.js';
 
 /** Handler ids of the access-list fragment. Never rename. */
@@ -163,6 +163,7 @@ export const ACL_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>(
 
 /** @since P3 Handler ids of the P3 access-list lines and shows. Never rename. */
 export const ACL_P3_HANDLERS = {
+  ifIpUnreachables: 'if.ip-unreachables',
   configAccessListEntry: 'config.access-list-entry',
   configAccessListRemark: 'config.access-list-remark',
   configIpAccessListExtended: 'config.ip-access-list-extended',
@@ -192,6 +193,9 @@ export const ACL_FORM = Object.freeze({
   icmp: 'icmpForm',
   action: 'action',
   log: 'log',
+  reflectName: 'reflectName',
+  reflectTail: 'reflectTail',
+  evaluateName: 'evaluateName',
 } as const);
 
 /** @since P3 Largest list number (extended 2000-2699); the handler checks the four ranges (`aclNumberRange`). */
@@ -386,7 +390,46 @@ function extendedEntrySpecs(lead: EntryLead): CommandSpec[] {
       }
     }
   }
-  return out;
+  const expanded = out.flatMap((spec): CommandSpec[] => {
+    const base: CommandSpec = { ...spec, args: { ...spec.args, log: choiceArg('Log matches, optionally including the ingress interface', ['log', 'log-input'], true) } };
+    const result = [base];
+    const noL4 = (spec.fixedArgs?.[ACL_FORM.sport] ?? 'none') === 'none' && (spec.fixedArgs?.[ACL_FORM.dport] ?? 'none') === 'none'
+      && (spec.fixedArgs?.[ACL_FORM.icmp] ?? 'none') === 'none' && spec.fixedArgs?.[ACL_FORM.established] === undefined;
+    for (const mark of ['none', 'dscp', 'precedence'] as const) for (const fragments of noL4 ? [false, true] : [false]) {
+      if (mark === 'none' && !fragments) continue;
+      const args = { ...base.args };
+      if (mark !== 'none') args[mark] = lazyNamedNumber(mark === 'dscp' ? 'DSCP value or class name' : 'IP precedence value or name', mark === 'dscp' ? 63 : 7, () => (mark === 'dscp' ? ACL_DSCP_NAMES : ACL_PRECEDENCE_NAMES).map(([n]) => n).sort());
+      result.push({ ...base, since: 'P3c', path: [...base.path.slice(0, -1), ...(mark === 'none' ? [] : [mark, `<${mark}>`]), ...(fragments ? ['fragments'] : []), '<log>'], args, fixedArgs: { ...base.fixedArgs, ...(fragments ? { fragments: 'fragments' } : {}) } });
+    }
+    return result;
+  });
+  if (lead.base.mode !== 'config-ext-nacl') return expanded;
+  const reflectionName = wordArg('Temporary reverse-flow list name', { maxLength: 64 });
+  const reflectionTail = { ...restArg('Optional timeout, time-range, or log settings', 128), optional: true };
+  const reflected: CommandSpec[] = expanded
+    .filter(spec =>
+      spec.path.at(-1) === '<log>'
+      && spec.fixedArgs?.type === 'extended'
+      && (spec.fixedArgs?.[ACL_FORM.proto] === 'tcp' || spec.fixedArgs?.[ACL_FORM.proto] === 'udp')
+      && (spec.fixedArgs?.[ACL_FORM.action] === undefined || spec.fixedArgs?.[ACL_FORM.action] === 'permit'),
+    )
+    .map((spec): CommandSpec => {
+      const args = { ...spec.args };
+      delete args.log;
+      // The shared sequenced lead accepts either action for ordinary rows. Reflection is permit-only, so give its
+      // generated form a literal action while retaining the sequence number argument.
+      delete args[ACL_FORM.action];
+      return {
+        ...spec,
+        since: 'P4' as const,
+        objectives: ['NETSEC.acl.dynamic'],
+        path: [...spec.path.slice(0, -1).map(part => part === '<action>' ? 'permit' : part), 'reflect', '<reflectName>', '<reflectTail>'],
+        help: 'Permit this TCP or UDP flow and create a bounded reverse-flow entry',
+        args: { ...args, reflectName: reflectionName, reflectTail: reflectionTail },
+        fixedArgs: { ...spec.fixedArgs, [ACL_FORM.action]: 'permit' },
+      };
+    });
+  return [...expanded, ...reflected];
 }
 
 /**
@@ -471,6 +514,7 @@ const ACCESS_GROUP_PORT: PortRequirement = Object.freeze<PortRequirement>({ role
 
 /** @since P3 The P3 access-list command table (fragment `acl-p3`). */
 export const ACL_P3_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
+  { mode: ['config-if', 'config-subif'], privilege: 15, grammars: NFOS_ONLY, requiresAnyProcess: ['acl'], since: 'P3c', path: ['ip', 'unreachables'], allowNo: true, help: 'Send ICMP unreachable replies for refused IPv4 traffic', handler: ACL_P3_HANDLERS.ifIpUnreachables, portRequires: { roles: ['routed', 'wan', 'subif', 'svi', 'virtual', 'tunnel'], mismatch: '% ICMP unreachable behavior is configured on routed interfaces.' }, objectives: ['CCNA3.acl.8'] },
   // numbered lists: standard entries with `log`, every extended form, remarks
   ...standardEntrySpecs(NUMBERED_LEAD, true),
   ...extendedEntrySpecs(NUMBERED_LEAD),
@@ -509,6 +553,28 @@ export const ACL_P3_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[
   ...extendedEntrySpecs(sectionLead('config-ext-nacl', 'permit')),
   ...extendedEntrySpecs(sectionLead('config-ext-nacl', 'deny')),
   ...extendedEntrySpecs(seqLead('config-ext-nacl')),
+  {
+    ...P3_GLOBAL,
+    mode: 'config-ext-nacl',
+    since: 'P4',
+    path: ['evaluate', '<evaluateName>'],
+    args: { evaluateName: wordArg('Temporary reverse-flow list name', { maxLength: 64 }) },
+    fixedArgs: { [ACL_FORM.type]: 'extended' },
+    handler: ACL_P3_HANDLERS.naclEntryP3,
+    help: 'Match an active reverse-flow session at this point in the list',
+    objectives: ['NETSEC.acl.dynamic'],
+  },
+  {
+    ...P3_GLOBAL,
+    mode: 'config-ext-nacl',
+    since: 'P4',
+    path: ['<seq>', 'evaluate', '<evaluateName>'],
+    args: { seq: SEQ_ARG, evaluateName: wordArg('Temporary reverse-flow list name', { maxLength: 64 }) },
+    fixedArgs: { [ACL_FORM.type]: 'extended' },
+    handler: ACL_P3_HANDLERS.naclEntryP3,
+    help: 'Add a sequenced reverse-flow evaluation point',
+    objectives: ['NETSEC.acl.dynamic'],
+  },
   ...(['config-std-nacl', 'config-ext-nacl'] as const).flatMap((mode): CommandSpec[] => [
     {
       ...P3_GLOBAL,
@@ -530,6 +596,19 @@ export const ACL_P3_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[
       objectives: OBJ_EDIT,
     },
   ]),
+  {
+    path: ['show', 'access-lists', 'dynamic'],
+    mode: '@exec',
+    privilege: 1,
+    help: 'Show active temporary reflexive ACL sessions and their packet provenance',
+    handler: H.showAccessLists,
+    fixedArgs: { dynamic: 'true' },
+    filterable: true,
+    grammars: NFOS_ONLY,
+    requiresAnyProcess: ['acl'],
+    since: 'P4',
+    objectives: ['NETSEC.acl.dynamic'],
+  },
   {
     path: ['ip', 'access-group', '<list>', '<direction>'],
     mode: ['config-if', 'config-subif'],

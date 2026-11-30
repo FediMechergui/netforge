@@ -53,6 +53,8 @@ export * from './core/vlan-list.js';
 // core — P3 W1 core (ARCHITECTURE-P3 D10, D12, D16)
 export * from './core/ospf-lsa.js';
 export * from './core/ospf-spf.js';
+export * from './core/ospf6-lsa.js';
+export * from './core/ospf6-spf.js';
 export * from './core/queueing.js';
 // core — P3 W1 wan [S19]: MD5 for CHAP (ARCHITECTURE-P3 D17)
 export * from './core/md5.js';
@@ -344,3 +346,14 @@ export * from './protocols/ike.js';
 
 // automation — P3 W5 auto [S32] (ARCHITECTURE-P3 D21, §3.8 step 8): the NF-Py script host (registered by the W6 flip)
 export * from './protocols/script-host.js';
+
+// P4: deterministic endpoint and scoped range state; course availability is gated separately.
+export * from './security/endpoint.js';
+export * from './security/endpoint-schema.js';
+export * from './security/endpoint-shell.js';
+export * from './security/range.js';
+export * from './security/range-schema.js';
+export * from './security/commands.js';
+export * from './security/endpoint-policy.js';
+
+export * from './core/time-range.js';

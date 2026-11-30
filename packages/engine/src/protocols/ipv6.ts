@@ -72,6 +72,15 @@
  *      Next header 89 is delivered through the `IPV6_UPPER` table to ospfv3 when the model runs it.
  *    Renderers: `route6SourceCode` (`O`, `OI`, `OE2`) and `route6Cause` (`ospfv3 1: O 2001:db8:3::/64 [110/3] via
  *    fe80::2`, the process number read from `ipv6 router ospf <pid>`).
+ *  • @since P3c [S11] The traffic-filter hooks (ARCHITECTURE-P3C §3.6; RC8 (c); the IPv6 mirror of P3a D12). They
+ *    exist only while an `ipv6 traffic-filter <name> in|out` line is stored AND the model runs `acl`, so every world
+ *    without the line keeps its bytes. The bindings are read with acl's own reader (`readTrafficFilters`), one 'ipv6
+ *    routing' line per (port, direction) whose list changed. Inbound: right after the rx line, BEFORE the for-me test
+ *    and forwarding, so ND addressed to the router is filtered too: `acl.filter {family 6, dir 'in', iface, pdu,
+ *    onPermit: request ipv6 'ipv6.resume' {pdu, inPort, after: 'acl-in'}}`; the resumed packet continues at the
+ *    for-me test and is never filtered again. Outbound (transit only; `ipv6.send` is never filtered): after the MTU
+ *    check and the hop-limit decrement, `acl.filter {family 6, dir 'out', iface: egress, inPort: the ingress port,
+ *    pdu, onPermit: request nd 'nd.sendVia'}` (acl sources its ICMPv6 1/1 from `inPort`).
  *
  * Timer keys: `life:<iface>` (periodic; SLAAC and ND-default lifetimes).
  * Debug categories: 'ipv6 packet' (rx / deliver / forward / send / drop), 'ipv6 routing' (routes, addresses, DAD).
@@ -81,6 +90,8 @@
  *     addresses: [{ address, prefixLen, origin, state }], defaultRouters: [router] }], staticRoutes, forwarded,
  *     delivered, sent, dropped } }
  */
+import { inspectIpv6Extensions } from '../core/ipv6-options.js';
+import { IpFragmentReceiver, IP_REASSEMBLY_TIMER } from './ip-fragments.js';
 import type { Ipv6Address } from '../contracts/addr.js';
 import { IPV6_ALL_NODES, IPV6_ALL_ROUTERS } from '../contracts/addr.js';
 import { DHCPV6_ALL_AGENTS } from '../contracts/pdu.js';
@@ -121,6 +132,7 @@ import {
   solicitedNodeMulticast,
 } from '../core/addr6.js';
 import { createRibArbiter, type RibArbiter, type RibRemoveReason } from '../core/rib-arbiter.js';
+import { readTrafficFilters, type AclInterfaceGroups } from './acl.js';
 import { ipv6UpperProcess } from './ip-upper.js';
 
 /** Process name, as registered in the protocol registry. */
@@ -152,6 +164,8 @@ export const STATIC6_RECURSION_MAX = 8;
 export const IPV6_MAX_PATHS = 4;
 /** @since P2 The daemon that receives `ipv6.ra` flag events (D16). */
 const DHCPV6_CLIENT: ProcessName = 'dhcpv6-client';
+/** @since P3c [S11] The daemon the traffic-filter hooks hand packets to. */
+const ACL_HOOK_PROCESS: ProcessName = 'acl';
 
 /** Fold an IPv6 address into one u32 (XOR of its four 32-bit words). Invalid text folds to 0. */
 function fold6(a: string): number {
@@ -183,6 +197,8 @@ export const IPV6_HANDLES: readonly DemuxSelector[] = Object.freeze([
   Object.freeze({ layer: 'hdlc', ethertype: HDLC_PROTO_IPV6, roles: Object.freeze(['wan'] as PortRole[]) }),
   // ── [S19] PPP framing on a serial WAN port ──
   Object.freeze({ layer: 'ppp', ethertype: PPP_PROTO.ipv6, roles: Object.freeze(['wan'] as PortRole[]) }),
+  // P3c S36b: the GRE tail injects the bare IPv6 payload on its tunnel interface.
+  Object.freeze({ layer: 'ipv6', roles: Object.freeze(['tunnel'] as PortRole[]) }),
   // ── end [S19] ──
 ]) as readonly DemuxSelector[];
 
@@ -744,6 +760,7 @@ interface Egress6 {
  * delivered by other daemons; answers `ipv6.send`, `ipv6.dadResult` and `ipv6.raLearned`.
  */
 export function createIpv6(): Process {
+  const reassembly = new IpFragmentReceiver(6);
   const ports = new Map<PortId, Port6>();
   /** Static route lines by canonical text, in configuration order (D13). */
   const statics = new Map<string, Static6Entry>();
@@ -756,6 +773,8 @@ export function createIpv6(): Process {
   const routeOrder = new Map<ProcessName, Map<string, (number | undefined)[]>>();
   /** @since P3c [S6] `ipv6.group` joins per port: (owner, group) pairs in request order. Empty in every P1/P2 world. */
   const joins = new Map<PortId, { owner: ProcessName; group: Ipv6Address }[]>();
+  /** @since P3c [S11] `ipv6 traffic-filter` bindings by port id. Empty in every world without the line. */
+  let filters: ReadonlyMap<PortId, AclInterfaceGroups> = new Map();
   const ring: DebugEvent[] = [];
   let arbiter: RibArbiter<Route6Row> | undefined;
   let routing = false;
@@ -1533,6 +1552,65 @@ export function createIpv6(): Process {
   // ── packet paths ────────────────────────────────────────────────────────
 
   /** Index of the first ipv6 layer of `pdu`, or -1. */
+  // ── P3c [S11]: the traffic-filter hooks (§3.6) ─────────────────────────
+
+  /**
+   * Re-read every `ipv6 traffic-filter` binding (acl's reader, so the two never disagree); one 'ipv6 routing' line per
+   * (port, direction) whose list changed. Nothing is logged in a world without the line.
+   */
+  function syncTrafficFilters(ctx: ProcessCtx): void {
+    const next = new Map<PortId, AclInterfaceGroups>();
+    for (const [name, g] of readTrafficFilters(ctx.config)) next.set(findPort6(ctx, name) ?? name, g);
+    if (next.size === 0 && filters.size === 0) return;
+    const all = Array.from(new Set([...filters.keys(), ...next.keys()]));
+    for (const port of all) {
+      for (const dir of ['in', 'out'] as const) {
+        const before = filters.get(port)?.[dir];
+        const after = next.get(port)?.[dir];
+        if (before === after) continue;
+        const word = dir === 'in' ? 'inbound' : 'outbound';
+        if (after === undefined) debug(ctx, CAT_ROUTING, `interface ${port} no longer filters ${word} IPv6 packets (access list ${before ?? '?'})`, { port, dir });
+        else debug(ctx, CAT_ROUTING, `interface ${port} filters ${word} IPv6 packets with access list ${after}`, { port, dir, list: after });
+      }
+    }
+    filters = next;
+  }
+
+  /** The IPv6 list bound on `port` for `dir`, when the hooks exist (a line is stored and the model runs acl). */
+  function filterOn(ctx: ProcessCtx, port: PortId, dir: 'in' | 'out'): string | undefined {
+    if (filters.size === 0 || !hasProcess(ctx, ACL_HOOK_PROCESS)) return undefined;
+    return filters.get(port)?.[dir];
+  }
+
+  function extensionFailure(ctx: ProcessCtx, pdu: Pdu, ip: LayerView, port: PortId, local: boolean): Action[] | undefined {
+    if (!reassembly.active) return undefined;
+    const failure = inspectIpv6Extensions(pdu, ip, local);
+    if (!failure) return undefined;
+    return [drop(ctx, pdu, 'other', failure.reason, port), ...(failure.code === undefined ? [] : [icmpError(pdu, ICMPV6_PARAM_PROBLEM, failure.code, port, failure.pointer)])];
+  }
+
+  /** The receive path after the inbound filter: the for-me test, else forwarding. */
+  function afterInboundFilter(ctx: ProcessCtx, pdu: Pdu, idx: number, ip: LayerView, port: PortId): Action[] {
+    const dst = String(ip.fields.dst);
+    const local = ipv6Helpers(ctx).isLocalDestination6(dst, port);
+    const invalid = extensionFailure(ctx, pdu, ip, port, local);
+    if (invalid) return invalid;
+    if (local) return deliverLocal(ctx, pdu, idx, port);
+    if (!isForwarding(ctx)) {
+      return [drop(ctx, pdu, 'not-for-me', `${dst} is not a local address and this device does not route IPv6`, port)];
+    }
+    return forward(ctx, pdu, ip, port);
+  }
+
+  /** `ipv6.resume {after: 'acl-in'}`: a packet the inbound list permitted continues at the for-me test. */
+  function resume(ctx: ProcessCtx, req: Extract<ProcessRequest, { kind: 'ipv6.resume' }>): Action[] {
+    const idx = ipIndex(req.pdu);
+    if (idx < 0) return [drop(ctx, req.pdu, 'other', 'ipv6.resume without an IPv6 header', req.inPort)];
+    const ip = req.pdu.layers[idx]!;
+    debug(ctx, CAT_PACKET, `resume ${describe(ip)} on ${req.inPort} after the inbound access list`, { pdu: req.pdu.id, port: req.inPort });
+    return afterInboundFilter(ctx, req.pdu, idx, ip, req.inPort);
+  }
+
   function ipIndex(pdu: Pdu): number {
     for (let i = 0; i < pdu.layers.length; i++) if (pdu.layers[i]!.proto === 'ipv6') return i;
     return -1;
@@ -1544,6 +1622,10 @@ export function createIpv6(): Process {
    */
   function deliverLocal(ctx: ProcessCtx, pdu: Pdu, idx: number, port: PortId): Action[] {
     const ip = pdu.layers[idx]!;
+    const invalid = extensionFailure(ctx, pdu, ip, port, true);
+    if (invalid) return invalid;
+    const fragments = reassembly.receive(ctx, pdu, ip, port);
+    if (fragments) return [...fragments.actions, ...(fragments.packet ? deliverLocal(ctx, fragments.packet, ipIndex(fragments.packet), port) : [])];
     let nextHeaderPointer = FIXED_NEXT_HEADER_POINTER;
     let nextHeader = Number(ip.fields.nextHeader);
     for (let i = idx + 1; i < pdu.layers.length; i++) {
@@ -1672,7 +1754,8 @@ export function createIpv6(): Process {
       return [drop(ctx, pdu, 'no-route', `link-local source ${src} cannot leave ${port}`, port), icmpError(pdu, ICMPV6_DEST_UNREACHABLE, 2, port)];
     }
     const out = ctx.ports.get(egress.iface);
-    if (out !== undefined && ip.length > out.mtu) {
+    // GRE owns its effective payload MTU (underlay minus headers), including the ICMPv6 PTB reply.
+    if (out !== undefined && roleOf6(ctx, out) !== 'tunnel' && ip.length > out.mtu) {
       return [
         drop(ctx, pdu, 'other', `packet of ${ip.length} bytes is larger than the ${out.mtu}-byte MTU of ${egress.iface}`, port),
         icmpError(pdu, ICMPV6_PACKET_TOO_BIG, 0, port, out.mtu),
@@ -1683,7 +1766,16 @@ export function createIpv6(): Process {
     debug(ctx, CAT_PACKET, `forward ${describe(pdu.layer('ipv6') ?? ip)} via ${egress.iface} next hop ${egress.nextHop} (${cause})`, {
       pdu: pdu.id, route: route.key, nextHop: egress.nextHop, iface: egress.iface, inPort: port,
     });
-    return [{ type: 'request', to: 'nd', req: { kind: 'nd.sendVia', pdu, nextHop: egress.nextHop, iface: egress.iface, cause } }];
+    const sendVia: Action = { type: 'request', to: 'nd', req: { kind: 'nd.sendVia', pdu, nextHop: egress.nextHop, iface: egress.iface, cause } };
+    // P3c [S11]: the outbound list of the egress port, when the hooks exist; acl sources a deny's ICMPv6 from inPort
+    const outList = filterOn(ctx, egress.iface, 'out');
+    if (outList !== undefined) {
+      debug(ctx, CAT_PACKET, `filtering ${describe(pdu.layer('ipv6') ?? ip)} on the way out ${egress.iface} (ipv6 traffic-filter ${outList} out)`, {
+        pdu: pdu.id, inPort: port, iface: egress.iface, list: outList,
+      });
+      return [{ type: 'request', to: ACL_HOOK_PROCESS, req: { kind: 'acl.filter', family: 6, dir: 'out', iface: egress.iface, inPort: port, pdu, onPermit: sendVia } }];
+    }
+    return [sendVia];
   }
 
   /** Locally originated packet (`ipv6.send`). */
@@ -1758,11 +1850,11 @@ export function createIpv6(): Process {
     handles: IPV6_HANDLES,
 
     init(ctx: ProcessCtx): Action[] {
-      return [...syncGlobal(ctx), ...reconcileAll(ctx)];
+      syncTrafficFilters(ctx);
+      return [...reassembly.configure(ctx), ...syncGlobal(ctx), ...reconcileAll(ctx)];
     },
 
     onPdu(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
-      const h = ipv6Helpers(ctx);
       const idx = ipIndex(pdu);
       if (idx < 0) return [drop(ctx, pdu, 'other', 'no IPv6 header', port)];
       const ip = pdu.layers[idx]!;
@@ -1773,17 +1865,21 @@ export function createIpv6(): Process {
         return [drop(ctx, pdu, 'unsupported-protocol', `IPv6 is not enabled on ${port}`, port)];
       }
       const src = String(ip.fields.src);
-      const dst = String(ip.fields.dst);
       if (isMulticast6(src)) return [drop(ctx, pdu, 'other', 'multicast source address', port)];
       debug(ctx, CAT_PACKET, `rx ${describe(ip)} on ${port}`, { pdu: pdu.id, port });
-      if (h.isLocalDestination6(dst, port)) return deliverLocal(ctx, pdu, idx, port);
-      if (!isForwarding(ctx)) {
-        return [drop(ctx, pdu, 'not-for-me', `${dst} is not a local address and this device does not route IPv6`, port)];
+      // P3c [S11]: the inbound list runs BEFORE the for-me test and forwarding (ND to the router is filtered too);
+      // acl answers with the resume (after 'acl-in') or a drop
+      const inList = filterOn(ctx, port, 'in');
+      if (inList !== undefined) {
+        debug(ctx, CAT_PACKET, `filtering ${describe(ip)} on ${port} (ipv6 traffic-filter ${inList} in)`, { pdu: pdu.id, port, list: inList });
+        const onPermit: Action = { type: 'request', to: NAME, req: { kind: 'ipv6.resume', pdu, inPort: port, after: 'acl-in' } };
+        return [{ type: 'request', to: ACL_HOOK_PROCESS, req: { kind: 'acl.filter', family: 6, dir: 'in', iface: port, pdu, onPermit } }];
       }
-      return forward(ctx, pdu, ip, port);
+      return afterInboundFilter(ctx, pdu, idx, ip, port);
     },
 
     onTimer(ctx: ProcessCtx, key: string): Action[] {
+      if (key === IP_REASSEMBLY_TIMER) return reassembly.timer(ctx, key);
       if (key.startsWith(TIMER_LIFE_PREFIX)) return onLife(ctx, key.slice(TIMER_LIFE_PREFIX.length));
       return [];
     },
@@ -1794,12 +1890,14 @@ export function createIpv6(): Process {
       const ifacePort = delta.context.length === 1 && head !== undefined && head[0] === 'interface' ? head[1] : undefined;
       const switchport = line[0] === 'switchport' || (line[0] === 'no' && line[1] === 'switchport');
       if (ifacePort !== undefined && (line[0] === 'ipv6' || switchport)) {
+        if (line[0] === 'ipv6' && line[1] === 'traffic-filter') syncTrafficFilters(ctx);
         const port = findPort6(ctx, ifacePort) ?? ifacePort;
         return reconcile(ctx, port, portUp(ctx, port));
       }
-      if (delta.context.length === 0 && (line[0] === 'ipv6' || (line[0] === 'no' && line[1] === 'ipv6'))) return syncGlobal(ctx);
+      if (delta.context.length === 0 && (line[0] === 'ipv6' || (line[0] === 'no' && line[1] === 'ipv6'))) return [...reassembly.configure(ctx), ...syncGlobal(ctx)];
       if (delta.context.length === 0 && line[0] === 'interface') {
-        // `no interface LoopbackN` removes a virtual port together with its section
+        // `no interface LoopbackN` removes a virtual port together with its section (and [S11] its filters)
+        if (delta.op === 'unset' && filters.size > 0) syncTrafficFilters(ctx);
         const out: Action[] = [];
         for (const id of Array.from(ports.keys())) if (!ctx.ports.has(id)) out.push(...reconcile(ctx, id, false));
         return out;
@@ -1835,6 +1933,8 @@ export function createIpv6(): Process {
           return routesRequest(ctx, req);
         case 'ipv6.group':
           return groupRequest(ctx, req);
+        case 'ipv6.resume':
+          return resume(ctx, req);
         default:
           return [];
       }
@@ -1857,7 +1957,7 @@ export function createIpv6(): Process {
       }
       return {
         process: NAME,
-        state: { forwarding: routing, interfaces, staticRoutes: statics.size, forwarded, delivered, sent, dropped },
+        state: { forwarding: routing, interfaces, staticRoutes: statics.size, forwarded, delivered, sent, dropped, ...(reassembly.snapshot() ? { reassembly: reassembly.snapshot() } : {}) },
       };
     },
 

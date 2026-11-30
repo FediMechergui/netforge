@@ -55,6 +55,10 @@ import {
   createVtyClient,
   createLogger,
   createNtp,
+  createTftp,
+  createSnmpAgent,
+  createSnmpManager,
+  createOspfv3,
   createSyslogServer,
   createOspf,
   createEigrp,
@@ -118,9 +122,13 @@ describe('protocols registry', () => {
       'vty-client': createVtyClient,
       logger: createLogger,
       ntp: createNtp,
+      tftp: createTftp,
+      'snmp-agent': createSnmpAgent,
+      'snmp-manager': createSnmpManager,
       'syslog-server': createSyslogServer,
       hsrp: createHsrp,
       ospf: createOspf,
+      ospfv3: createOspfv3,
       eigrp: createEigrp,
       ike: createIke,
       'dhcp-client': createDhcpClient,
@@ -159,8 +167,8 @@ describe('protocols registry', () => {
   it('processFactory returns undefined for unknown and inherited names', () => {
     // ARCHITECTURE-P3 §9.2 W4 item 31: 'ppp' [S19] and 'ospf' are registered now; the pins name daemons that stay
     // unregistered in P3a: [S29] 'tftp' and [S6] 'ospfv3' (not approved; 'script-host' is registered since the W6 flip)
-    expect(processFactory('tftp')).toBeUndefined();
-    expect(processFactory('ospfv3')).toBeUndefined();
+    expect(processFactory('netconf')).toBeUndefined();
+    expect(processFactory('ftp')).toBeUndefined();
     expect(processFactory('toString')).toBeUndefined();
     expect(processFactory('__proto__')).toBeUndefined();
   });

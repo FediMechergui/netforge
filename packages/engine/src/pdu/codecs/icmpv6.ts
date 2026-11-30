@@ -44,7 +44,7 @@ import { ND_RA_PREFERRED_LIFETIME_S, ND_RA_VALID_LIFETIME_S } from '../../contra
 import { bytesToIpv6, ipv6NetworkOf } from '../../core/addr6.js';
 import { finishChecksum, numField, onesSum, readU16, readU32, strField, writeU16, writeU32 } from '../checksum.js';
 import { ipv6FieldBytes } from './ipv6.js';
-import { isQuotedContext, nearestIpLayer, pseudoHeaderSumFor } from './udp.js';
+import { isFragmentContext, isQuotedContext, nearestIpLayer, pseudoHeaderSumFor } from './udp.js';
 
 const BASE = 8;
 const RA_FIXED = 16;
@@ -173,7 +173,7 @@ function decode(bytes: Uint8Array, offset: number, length: number, ctx?: CodecCo
   fieldRanges.checksum = [offset + 2, 2];
   const type = fields.type as number;
 
-  if (!quoted && nearestIpLayer(ctx)?.family === 6) {
+  if (!quoted&&!isFragmentContext(ctx) && nearestIpLayer(ctx)?.family === 6) {
     const pseudo = pseudoHeaderSumFor(ctx, IPPROTO_ICMPV6, avail);
     if (pseudo !== undefined) fields.checksumValid = finishChecksum(onesSum(bytes, offset, avail, pseudo)) === 0;
   }

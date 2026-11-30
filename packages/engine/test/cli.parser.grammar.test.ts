@@ -126,7 +126,7 @@ const EXPECTED_IDS = [
   'pmap-c.queue-limit', 'pmap-c.fair-queue', 'pmap-c.police', 'pmap-c.shape', 'if.fair-queue',
   'config.logging-buffered', 'config.logging-console', 'config.logging-monitor', 'config.logging-host',
   'config.logging-trap', 'config.logging-source-interface', 'config.logging-facility', 'config.service-timestamps',
-  'exec.terminal-monitor', 'host.service-syslog', 'exec.telnet', 'exec.ssh', 'host.python', 'host.type', 'host.del',
+  'exec.terminal-monitor', 'host.service-syslog', 'exec.telnet', 'exec.ssh', 'host.python', 'host.playbook', 'host.type', 'host.del',
   'host.dir',
   // ARCHITECTURE-P3 §9.2 W3 item 30e: W3 cli part 2, the 20 cli-a ids (the MUST shows and clears) and the 12 cli-b ids
   // (the approved items' shows and clears), and ruling R39's `clear cdp counters` (the W3 fix step)
@@ -137,6 +137,21 @@ const EXPECTED_IDS = [
   'show.ip-eigrp-neighbors', 'show.ip-eigrp-topology', 'show.ip-eigrp-interfaces', 'exec.clear-ip-eigrp-neighbors',
   'show.interfaces-tunnel', 'show.ppp-interface', 'show.crypto-ikev2-sa', 'show.crypto-ipsec-sa', 'show.logging',
   'exec.clear-logging', 'show.users', 'show.ssh', 'exec.clear-cdp-counters',
+  // P3c W3a integration: routing, ACLs, access-layer hardening, management and recovery.
+  'exec.ping-options', 'if.tunnel-key', 'if.tunnel-keepalive', 'if.ip-unreachables',
+  'ospf.area-authentication', 'ospf.if-authentication', 'show.ip-ospf-border-routers',
+  'ospf6.router', 'ospf6.router-id', 'ospf6.passive', 'ospf6.auto-cost', 'ospf6.paths', 'ospf6.iface',
+  'show.ipv6-ospf', 'show.ipv6-ospf-neighbor', 'show.ipv6-ospf-interface', 'show.ipv6-ospf-database',
+  'show.ipv6-protocols', 'exec.clear-ipv6-ospf-process',
+  'acl6.section', 'acl6.entry', 'acl6.remark', 'acl6.sequence', 'acl6.apply', 'acl6.show', 'acl6.clear',
+  'hardening.source', 'hardening.storm', 'hardening.arp-section', 'hardening.arp-entry',
+  'hardening.arp-filter', 'hardening.arp-validate', 'hardening.show-source', 'hardening.show-storm', 'hardening.show-arp',
+  'files.copy', 'files.dir', 'files.delete', 'files.systems', 'files.config', 'files.verify', 'files.register', 'files.boot', 'files.service',
+  'snmp.config', 'snmp.show', 'snmp.manager', 'monitor.configure', 'monitor.show',
+  'config.ip-fragmentation', 'config.ip-fragment-overlap', 'config.ipv6-reassembly', 'show.ip-reassembly', 'show.ipv6-reassembly',
+  'guard6.policy', 'guard6.setting', 'guard6.attach', 'guard6.show',
+  'nd-inspection.policy', 'nd-inspection.setting', 'nd-inspection.attach', 'nd-inspection.binding', 'nd-inspection.show',
+  'pvlan.role', 'pvlan.association', 'pvlan.port', 'pvlan.map', 'pvlan.trunk', 'pvlan.show',
 ];
 
 /** Test label of a context (the device kind is no longer part of MatchContext: scope is grammar and capabilities). */
@@ -183,7 +198,7 @@ describe('HANDLERS', () => {
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh',
       'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan',
     ]);
   });
 });
@@ -196,7 +211,7 @@ describe('spec structure', () => {
       const named = new Set<string>();
       for (const el of s.path) {
         if (!isArgToken(el)) {
-          expect(el, s.path.join(' ')).toMatch(/^[a-z0-9|-]+$/);
+          expect(el, s.path.join(' ')).toMatch(/^(?:[a-z0-9|-]+|flash:|\/md5|noAuthNoPriv|authNoPriv|authPriv|-A|-X)$/);
           continue;
         }
         const name = el.slice(1, -1);
@@ -219,6 +234,9 @@ describe('spec structure', () => {
       }
     }
     expect([...leading].sort()).toEqual([
+      `${HANDLERS.acl6Entry} config-ipv6-acl`,
+      `${HANDLERS.acl6Remark} config-ipv6-acl`,
+      `${HANDLERS.acl6Sequence} config-ipv6-acl`,
       `${HANDLERS.naclEntryP3} config-ext-nacl`,
       `${HANDLERS.naclEntryP3} config-std-nacl`,
       `${HANDLERS.naclSeq} config-ext-nacl`,

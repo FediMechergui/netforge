@@ -9,9 +9,10 @@
  * The rules (D26):
  *   - Feasibility: a neighbour is a feasible successor when its RD < FD. An old successor whose metric did not rise
  *     stays eligible.
- *   - Passive: the successors are the minimum-metric feasible paths (equal cost only, up to `maximum-paths`, ordered
- *     by metric, next hop u32, then interface, §4.5), and FD becomes their metric (as the verification commands show
- *     it). A better path lowers FD; the first path of an unreachable prefix is always feasible (FD is infinite).
+ *   - Passive: the lowest-metric feasible path sets FD. With the default variance of 1, successors remain equal-cost
+ *     paths. A configured variance may add paths whose RD is strictly below FD and whose metric is at most variance ×
+ *     FD, up to `maximum-paths`, ordered by metric, next hop u32, then interface. A better path lowers FD; the first
+ *     path of an unreachable prefix is always feasible (FD is infinite).
  *   - Local computation: when a successor is lost or its metric rises and a feasible successor exists, the route stays
  *     passive in the same step; if a path that was not a successor is promoted, the transition is passive → passive
  *     with the cause `feasible successor promoted`. No query is sent.
@@ -77,6 +78,8 @@ export interface DualEntry {
 export interface DualContext {
   /** `maximum-paths` (1–4). */
   readonly maximumPaths: number;
+  /** EIGRP unequal-cost multiplier (1–128); one preserves equal-cost-only selection. */
+  readonly variance?: number;
   /** Every neighbour that is up, in neighbour order (§4.5: interface canonical order, then address u32). */
   readonly neighbors: readonly DualNeighbor[];
 }
@@ -87,6 +90,8 @@ export type DualInput =
   | { readonly kind: 'query'; readonly from: DualNeighbor; readonly rd: number; readonly metric: number }
   | { readonly kind: 'reply'; readonly from: DualNeighbor; readonly rd: number; readonly metric: number }
   | { readonly kind: 'neighbor-down'; readonly neighbor: DualNeighbor }
+  /** A live peer changed its advertised query-boundary capability. */
+  | { readonly kind: 'neighbor-stub' | 'neighbor-unstub'; readonly neighbor: DualNeighbor }
   | { readonly kind: 'connected'; readonly iface: PortId; readonly metric: number }
   | { readonly kind: 'connected-down' }
   /** Re-select under a changed `maximum-paths` (no path changed). */
@@ -144,10 +149,14 @@ function withoutNbr<T extends { iface: PortId }>(list: readonly T[], n: DualNeig
   return list.filter((x) => !sameNbr(x, n));
 }
 
-function bestOf(paths: readonly EigrpPath[], maximumPaths: number): readonly EigrpPath[] {
+function bestOf(paths: readonly EigrpPath[], maximumPaths: number, variance = 1): readonly EigrpPath[] {
   if (paths.length === 0) return [];
   const m = paths.reduce((acc, p) => (p.metric < acc ? p.metric : acc), EIGRP_INFINITY);
-  return paths.filter((p) => p.metric === m).sort(dualPathOrder).slice(0, Math.max(1, maximumPaths));
+  const best = paths.find((p) => p.metric === m)!;
+  const selected = variance <= 1
+    ? paths.filter((p) => p.metric === m)
+    : paths.filter((p) => p === best || (p.rd < m && p.metric <= m * variance));
+  return selected.sort(dualPathOrder).slice(0, Math.max(1, maximumPaths));
 }
 
 /** Whether `iface` carries a successor of `entry` (split horizon: the route is not advertised there). */
@@ -199,7 +208,7 @@ function outcome(before: DualEntry, entry: DualEntry, extra: Pick<DualOutcome, '
 function settle(e: DualEntry, ctx: DualContext): DualEntry {
   const base = { prefix: e.prefix, state: 'passive' as const, paths: e.paths, waiting: [] as readonly DualNeighbor[] };
   if (e.connected !== undefined) return { ...base, connected: e.connected, fd: e.connected.metric, distance: e.connected.metric, successors: [] };
-  const succ = bestOf(e.paths, ctx.maximumPaths);
+  const succ = bestOf(e.paths, ctx.maximumPaths, ctx.variance);
   const m = succ.length > 0 ? succ[0]!.metric : EIGRP_INFINITY;
   return { ...base, fd: m, distance: m, successors: succ };
 }
@@ -216,7 +225,7 @@ function evaluatePassive(old: DualEntry, next: DualEntry, ctx: DualContext, quer
   const lostOrRose = old.connected !== undefined || oldSucc.some((s) => !next.paths.some((p) => sameNbr(p, s) && p.metric <= s.metric));
   const feasible = next.paths.filter((p) => p.rd < old.fd || retained(p));
   if (feasible.length > 0) {
-    const succ = bestOf(feasible, ctx.maximumPaths);
+    const succ = bestOf(feasible, ctx.maximumPaths, ctx.variance);
     const m = succ[0]!.metric;
     const e: DualEntry = { ...next, state: 'passive', fd: m, distance: m, successors: succ, waiting: [] };
     const promoted = lostOrRose && succ.some((p) => !oldSucc.some((s) => sameNbr(s, p)));
@@ -297,6 +306,18 @@ function stepActive(old: DualEntry, input: DualInput, ctx: DualContext): DualOut
       if (waiting.length === 0) return finishActive(old, e, ctx, DUAL_CAUSE.replies);
       return outcome(old, e, { queries: [], replies: [] });
     }
+    case 'neighbor-stub': {
+      const waiting = withoutNbr(old.waiting, input.neighbor);
+      if (waiting.length === old.waiting.length) return outcome(old, old, { queries: [], replies: [] });
+      const e = { ...old, waiting };
+      if (waiting.length === 0) return finishActive(old, e, ctx, DUAL_CAUSE.replies);
+      return outcome(old, e, { queries: [], replies: [] });
+    }
+    case 'neighbor-unstub': {
+      if (old.waiting.some((n) => sameNbr(n, input.neighbor))) return outcome(old, old, { queries: [], replies: [] });
+      const waiting = [...old.waiting, input.neighbor];
+      return outcome(old, { ...old, waiting }, { queries: [input.neighbor], replies: [] });
+    }
     case 'connected':
       return finishActive(old, { ...old, connected: { iface: input.iface, metric: input.metric } }, ctx, DUAL_CAUSE.connected);
     case 'connected-down':
@@ -314,6 +335,9 @@ function stepPassive(old: DualEntry, input: DualInput, ctx: DualContext): DualOu
       return evaluatePassive(old, { ...old, paths: withPath(old.paths, input.from, input.rd, input.metric) }, ctx, input.from);
     case 'neighbor-down':
       return evaluatePassive(old, { ...old, paths: withoutNbr(old.paths, input.neighbor) }, ctx, undefined);
+    case 'neighbor-stub':
+    case 'neighbor-unstub':
+      return outcome(old, old, { queries: [], replies: [] });
     case 'connected':
       return evaluatePassive(old, { ...old, connected: { iface: input.iface, metric: input.metric } }, ctx, undefined);
     case 'connected-down': {

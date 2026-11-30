@@ -58,7 +58,10 @@ describe('modes', () => {
     expect(specModeAllows('@all', 'login')).toBe(true);
     expect(specModeAllows(['user-exec', '@auth'], 'login')).toBe(true);
     expect(specModeAllows(['config', 'config-if'], 'config-line')).toBe(false);
-    expect(modesOfClass('exec')).toEqual(['user-exec', 'priv-exec']);
+    expect(modesOfClass('exec')).toEqual(['user-exec', 'priv-exec', 'rommon']);
+    expect(specModeAllows('@exec', 'rommon')).toBe(false);
+    expect(specModeAllows('@all', 'rommon')).toBe(false);
+    expect(specModeAllows('rommon', 'rommon')).toBe(true);
     // ARCHITECTURE-P2 §9.2 W2 item 12b: the W2 cli item entered config-subif, config-vlan and config-if-range;
     // the W3 cli item entered config-dhcpv6 and config-std-nacl; the W5 cli item config-wlan and config-wlc-if
     // (declaration order)
@@ -68,7 +71,7 @@ describe('modes', () => {
       'config', 'config-if', 'config-line', 'dhcp-config', 'config-router', 'config-subif', 'config-vlan', 'config-if-range',
       'config-dhcpv6', 'config-std-nacl', 'config-wlan', 'config-wlc-if', 'config-ext-nacl', 'config-cmap', 'config-pmap',
       'config-pmap-c', 'config-router-eigrp', 'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile',
-      'config-ipsec-profile',
+      'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection',
     ]);
     expect(modesOfClass('exec', { grammar: 'host' })).toEqual(['user-exec']);
   });

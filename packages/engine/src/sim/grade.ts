@@ -87,6 +87,7 @@ import { LAB_CLONE_BOOT_EVENTS, evaluateLab, misconceptionOf } from './lab-check
 import { LAB_CLONE_SETTLE, canonicalJson } from './lab-checks/core.js';
 import { FACT_READERS } from './lab-checks/facts.js';
 import { createSimulation } from './simulation.js';
+import { expressionNeedsEvidence } from '../core/expression.js';
 
 /**
  * @since P3 [S37] Simulated time a submission runs before it is settled to idle (file header): the slowest boot of a
@@ -104,7 +105,7 @@ export type NotGradableHeadless = typeof NOT_GRADABLE_HEADLESS;
  * not carry (file header), in the rulings' order. For `acl` it is the hit members of a row only (ACL_HIT_MEMBERS): the
  * rows themselves, one per entry of a list applied as a filter, are configuration, which a reload rebuilds alike.
  */
-export const RUNTIME_ONLY_TABLES: readonly TableName[] = Object.freeze(['vty-logins', 'acl', 'flows', 'syslog-messages', 'restconf-log', 'script-runs']);
+export const RUNTIME_ONLY_TABLES: readonly TableName[] = Object.freeze(['vty-logins', 'acl', 'flows', 'syslog-messages', 'restconf-log', 'script-runs', 'snmp-traps']);
 
 /**
  * @since P3 (ruling R58 (b): "`acl` hit rows") The members of an `acl` row a hit writes (`AclRow`: the hit count, the
@@ -124,14 +125,14 @@ export interface HeadlessAssertionResult {
   pass: boolean;
   detail?: string;
   /** Present only on an assertion that is not gradable headless. */
-  status?: NotGradableHeadless;
+  status?: NotGradableHeadless | 'needs-review';
 }
 
 /** @since P3 (ruling R58 (b)) One task's result in a headless grade (file header). */
 export interface HeadlessCheckResult extends LabCheckResult {
   assertions: HeadlessAssertionResult[];
   /** Present only on a task whose gradable assertions all pass and that has one not gradable headless. */
-  status?: NotGradableHeadless;
+  status?: NotGradableHeadless | 'needs-review';
 }
 
 /**
@@ -215,7 +216,10 @@ function errDisableFault(p: TopologyErrDisabledPort): FaultSpec {
  */
 export function headlessStatus(lab: ScenarioInfo, live: LabStatus): HeadlessLabStatus {
   const tasks = lab.tasks ?? [];
-  const tables = tasks.map((t) => t.assertions.map(runtimeTableOf));
+  const tables = tasks.map(t=>t.assertions.map(a=>{
+    const table=runtimeTableOf(a);if(table!==undefined)return notGradableHeadlessDetail(table);
+    return a.kind==='expression'&&expressionNeedsEvidence(a.source)?'Not graded from a saved file: this expression reads runtime state. Submit recorded simulation evidence for this check.':undefined;
+  }));
   if (tables.every((ts) => ts.every((t) => t === undefined))) return live;
   let score = 0;
   let total = 0;
@@ -231,7 +235,7 @@ export function headlessStatus(lab: ScenarioInfo, live: LabStatus): HeadlessLabS
     }
     const assertions = r.assertions.map((a, j): HeadlessAssertionResult => {
       const table = ts[j];
-      return table === undefined ? a : { index: a.index, pass: false, detail: notGradableHeadlessDetail(table), status: NOT_GRADABLE_HEADLESS };
+      return table === undefined ? a : { index: a.index, pass: false, detail: table, status: NOT_GRADABLE_HEADLESS };
     });
     const gradableFailed = assertions.some((a, j) => ts[j] === undefined && !a.pass);
     if (!gradableFailed) {
@@ -240,6 +244,7 @@ export function headlessStatus(lab: ScenarioInfo, live: LabStatus): HeadlessLabS
     }
     total += task.points;
     const out: HeadlessCheckResult = { task: r.task, pass: false, points: 0, assertions };
+    if(assertions.some(assertion=>assertion.status==='needs-review'))out.status='needs-review';
     const misconception = misconceptionOf(
       task.assertions,
       assertions.map((a, j) => (ts[j] === undefined ? a : { pass: true })),
@@ -268,7 +273,7 @@ export function gradeTopology(doc: LabDocument, submission: Topology): HeadlessL
   const saved = pristine ? NOTHING_SAVED : parseSavedLabState(submission);
   const faults: readonly TopologyPendingFault[] = pristine ? (doc.faults ?? []) : saved.pendingFaults;
   for (const f of faults) world.injectFault(f.at, f.fault);
-  for (const p of saved.errDisabled) world.injectFault(0, errDisableFault(p));
+  for (const p of saved.errDisabled) world.injectFault(world.now, errDisableFault(p));
   const cap = { maxEvents: LAB_CLONE_BOOT_EVENTS };
   world.runFor(GRADE_SETTLE_MS * MS, cap);
   world.runToIdle(LAB_CLONE_BOOT_EVENTS, LAB_CLONE_SETTLE);

@@ -56,20 +56,19 @@ import { createStagedSimulation } from './staged.world.js';
 const isP3Daemon = (name: unknown): boolean => P3_SILENCE_DAEMONS.includes(name as ProcessName);
 
 /** Tables whose descriptor is `since: 'P3'` (read at call time, rule 12). */
-const p3Tables = (): Set<string> => new Set(Object.values(TABLE_DESCRIPTORS).filter((d) => d.since === 'P3').map((d) => d.name as string));
+const p3Tables = (): Set<string> => new Set(Object.values(TABLE_DESCRIPTORS).filter((d) => d.since === 'P3' || d.since === 'P3c').map((d) => d.name as string));
 
 /** Drop reasons P3 emits first (contracts/link.ts: 'acl-deny' exists since P0 but is first emitted in P3). */
-const P3_DROP_REASONS: readonly string[] = ['acl-deny', 'dhcp-snooping', 'arp-inspection', 'mtu-exceeded', 'policed', 'ipsec-no-sa'];
+const P3_DROP_REASONS: readonly string[] = ['acl-deny', 'dhcp-snooping', 'arp-inspection', 'mtu-exceeded', 'policed', 'ipsec-no-sa', 'ip-source-guard', 'storm-control', 'span-destination'];
 
 /**
  * Wire protocols only P3 code speaks (contracts/pdu.ts ProtoName, P3 block). `ospf` is IP protocol 89, `eigrp` 88,
  * `esp` 50 and `ikev2` UDP 500; `cdp` and `lldp` are the discovery frames.
  */
 const P3_PROTOS: readonly string[] = [
-  'ospf', 'ospf-lsa', 'cdp', 'lldp', 'ntp', 'telnet', 'ssh', 'gre', 'ppp', 'lcp', 'pap', 'chap', 'ipcp', 'ipv6cp', 'syslog', 'eigrp', 'esp', 'ikev2',
-];
+  'ospf', 'ospf-lsa', 'cdp', 'lldp', 'ntp', 'telnet', 'ssh', 'gre', 'ppp', 'lcp', 'pap', 'chap', 'ipcp', 'ipv6cp', 'syslog', 'eigrp', 'esp', 'ikev2', 'ospf6', 'ospf6-lsa', 'tftp', 'snmp'];
 /** Frame tags only P3 daemons set. */
-const P3_TAG_PREFIXES: readonly string[] = ['cdp', 'lldp', 'ospf', 'ntp', 'traffic', 'eigrp', 'ike', 'esp', 'gre', 'ppp', 'lcp', 'chap', 'pap', 'ipcp', 'syslog', 'restconf', 'telnet', 'ssh'];
+const P3_TAG_PREFIXES: readonly string[] = ['cdp', 'lldp', 'ospf', 'ntp', 'traffic', 'eigrp', 'ike', 'esp', 'gre', 'ppp', 'lcp', 'chap', 'pap', 'ipcp', 'syslog', 'restconf', 'telnet', 'ssh', 'ospf6', 'tftp', 'snmp'];
 
 /** Debug categories of the P3 daemons and of eth-switch's snooping and DAI messages (§5.8, binding). */
 const P3_DEBUG_CATEGORIES: readonly string[] = [
@@ -78,20 +77,20 @@ const P3_DEBUG_CATEGORIES: readonly string[] = [
   'ppp negotiation', 'ppp authentication', 'syslog', 'script', 'eigrp packets', 'eigrp fsm', 'crypto ikev2',
 ];
 /** State machines added by P3 (contracts/process.ts FsmMachine, P3 block). */
-const P3_FSM_MACHINES: readonly string[] = ['ospf-if', 'ospf-nbr', 'ntp', 'tunnel', 'ppp-lcp', 'ppp-auth', 'ppp-ncp', 'eigrp-nbr', 'eigrp-route', 'ike'];
+const P3_FSM_MACHINES: readonly string[] = ['ospf-if', 'ospf-nbr', 'ntp', 'tunnel', 'ppp-lcp', 'ppp-auth', 'ppp-ncp', 'eigrp-nbr', 'eigrp-route', 'ike', 'ospf6-if', 'ospf6-nbr'];
 /** Log facilities of the P3 daemons and the snooping/DAI paths (the extended-logging facilities carry a mnemonic). */
-const P3_LOG_FACILITIES: readonly string[] = ['OSPF', 'ACL', 'EIGRP', 'TUNNEL', 'IKE', 'DAI', 'PPP', 'VTY', 'NTP', 'CDP', 'LLDP', 'RESTCONF', 'SYSLOG', 'DHCP_SNOOPING'];
+const P3_LOG_FACILITIES: readonly string[] = ['OSPF', 'ACL', 'EIGRP', 'TUNNEL', 'IKE', 'DAI', 'PPP', 'VTY', 'NTP', 'CDP', 'LLDP', 'RESTCONF', 'SYSLOG', 'DHCP_SNOOPING', 'OSPFV3', 'SNMP', 'TFTP'];
 /** Mutation reasons only P3 records (QosMark, D16; Encrypt and Decrypt are first recorded by [C13]). */
 const P3_MUTATIONS: readonly string[] = ['QosMark', 'Encrypt', 'Decrypt'];
 /** The multicast groups of OSPF (AllSPFRouters, AllDRouters) and [C1] EIGRP. */
-const P3_GROUPS: readonly string[] = ['224.0.0.5', '224.0.0.6', '224.0.0.10'];
+const P3_GROUPS: readonly string[] = ['224.0.0.5', '224.0.0.6', '224.0.0.10', 'ff02::5', 'ff02::6'];
 
 /**
  * The same facts read from a summary whose payload no codec decoded: the IPv4 summary names its protocol
  * (`proto=89`, pdu/codecs/ipv4.ts) and the UDP summary its ports (`a:500 > b:500`, pdu/codecs/udp.ts).
  */
-const P3_IP_PROTOCOL_SUMMARY = /\bproto=(88|89|50)\b/;
-const UDP_500_SUMMARY = /^UDP \S*:500 > |^UDP \S* > \S*:500\b/;
+const P3_IP_PROTOCOL_SUMMARY = /\b(?:proto=(88|89|50)|next=89)\b/;
+const UDP_500_SUMMARY = /^UDP \S*:(500|69|161|162) > |^UDP \S* > \S*:(500|69|161|162)\b/;
 
 const layersOf = (pdu: { proto: string; layers?: readonly string[] }): readonly string[] => pdu.layers ?? [pdu.proto];
 const carriesP3 = (pdu: { proto: string; layers?: readonly string[]; tag?: string; summary?: string }): boolean =>
@@ -362,7 +361,7 @@ describe('accept P3 silence (a): every template, CCNA 1 lab and CCNA 2 lab stays
     expect(CCNA2_LABS.every((s) => s.category === 'ccna2-lab')).toBe(true);
     expect(worlds).toHaveLength(TEMPLATES.length + CCNA1_LABS.length + CCNA2_LABS.length + 2);
     // the attribution list is exactly the row's
-    expect([...P3_SILENCE_DAEMONS]).toEqual(['ospf', 'acl', 'cdp', 'lldp', 'ntp', 'restconf', 'traffic', 'ppp', 'gre', 'vty', 'vty-client', 'logger', 'syslog-server', 'eigrp', 'ike']);
+    expect([...P3_SILENCE_DAEMONS]).toEqual(['ospf', 'acl', 'cdp', 'lldp', 'ntp', 'restconf', 'traffic', 'ppp', 'gre', 'vty', 'vty-client', 'logger', 'syslog-server', 'eigrp', 'ike', 'ospfv3', 'tftp', 'snmp-agent', 'snmp-manager']);
   });
 
   for (const w of worlds) {

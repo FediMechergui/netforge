@@ -119,6 +119,17 @@ describe('[S19] PPP framing (ruling R4): FramingProto ppp, its rules, its demux 
     expect(validateFraming('ppp', f, true, 1500)).toEqual({ kind: 'drop', reason: 'fcs-error', counters: ['crcErrors', 'inErrors'] });
   });
 
+  it('relays valid PPP control and data on a serial access line while retaining framing checks', () => {
+    const port = serialPort('hdlc', true, { carrier: true, lineProtocol: true });
+    port.role = 'access-line';
+    const index = indexOf([['eth-switch', [{ layer: 'ppp', roles: ['access-line'] }]]]);
+    for (const frame of [LCP, CHAP, IPV4]) {
+      expect(arrive(port, frame, { index })).toMatchObject({ kind: 'deliver', process: 'eth-switch', layer: 'ppp' });
+      expect(arrive(port, frame, { index, corrupted: true })).toMatchObject({ kind: 'drop', reason: 'fcs-error' });
+    }
+    expect(port.encap).toBe('hdlc');
+  });
+
   it('no destination MAC: the MAC filter never applies to PPP (as for HDLC); the demux key is ppp.protocol', () => {
     for (const role of L3_ROLES) {
       expect(macFilterApplies(role, 'ppp', false)).toBe(false);
@@ -208,13 +219,13 @@ describe('[S19] the runtime: encapsulation ppp accepted on a serial WAN port (§
     expect(DEVICE_CONFIG_MESSAGES).not.toHaveProperty('pppUnavailable');
   });
 
-  it('a serial access line (NF-CSU-DSU) stays HDLC only', () => {
+  it('a serial access line (NF-CSU-DSU) cannot terminate PPP or change its stored HDLC setting', () => {
     const h = harness({ type: 'csu.nfcsu', name: 'CSU1' });
     boot(h);
     const d = h.device;
     expect(d.port('Serial0')?.role).toBe('access-line');
     expect(d.applyConfigLine([['interface', 'Serial0']], ['encapsulation', 'ppp'], false)).toEqual({ ok: false, error: DEVICE_CONFIG_MESSAGES.pppAccessLine });
-    expect(DEVICE_CONFIG_MESSAGES.pppAccessLine).toBe('This serial access line carries HDLC only.');
+    expect(DEVICE_CONFIG_MESSAGES.pppAccessLine).toBe('This serial access line relays framing transparently; configure PPP on the endpoint routers.');
     expect(d.port('Serial0')?.encap).toBe('hdlc');
   });
 

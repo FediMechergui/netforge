@@ -53,6 +53,22 @@ export function AutomationWindow(props: DesktopAppProps) {
 }
 registerDesktopWindowApp('desktop.automation', AutomationWindow);
 
+const LazySnmpManagerApp = lazy(() => import('./apps/SnmpManagerApp').then((m) => ({ default: m.SnmpManagerApp })));
+export function SnmpManagerWindow(props: DesktopAppProps) {
+  return <Suspense fallback={<p className="desk-empty">Loading the SNMP manager…</p>}><LazySnmpManagerApp {...props} /></Suspense>;
+}
+registerDesktopWindowApp('desktop.snmp-manager', SnmpManagerWindow);
+
+const LazyApiClientApp = lazy(() => import('./apps/ApiClientApp').then((m) => ({ default: m.ApiClientApp })));
+export function ApiClientWindow(props: DesktopAppProps) {
+  return <Suspense fallback={<p className="desk-empty">Loading the API client…</p>}><LazyApiClientApp {...props} /></Suspense>;
+}
+registerDesktopWindowApp('desktop.api-client', ApiClientWindow);
+
+const LazyEndpointApp=lazy(()=>import('../security/EndpointApp').then(module=>({default:module.EndpointApp})));
+export function EndpointWindow(props:DesktopAppProps){return <Suspense fallback={<p className="desk-empty">Loading the endpoint workspace…</p>}><LazyEndpointApp {...props}/></Suspense>;}
+registerDesktopWindowApp('desktop.endpoint',EndpointWindow);
+
 /** Launchers per row in the grid (arrow-key geometry; the CSS grid uses the same count). */
 export const DESKTOP_GRID_COLUMNS = 3;
 

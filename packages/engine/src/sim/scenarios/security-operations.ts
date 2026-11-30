@@ -1,0 +1,183 @@
+import type { EndpointFixture } from '../../contracts/security.js';
+import type { LabAssertion, ScenarioInfo } from '../../contracts/scenario.js';
+import { SEC } from '../../contracts/time.js';
+import { configText, device, topology, section } from './kit.js';
+import { pcRouterPc } from './templates.js';
+
+type EndpointOs = EndpointFixture['os'];
+
+const endpointPath = (os: EndpointOs, value: string): string => os === 'windows' ? `C:${value.toLowerCase()}` : value;
+
+function operationsFixture(os: EndpointOs): EndpointFixture {
+  const path = (value: string) => endpointPath(os, value);
+  const directory = (value: string) => ({ path: path(value), kind: 'directory' as const, owner: 'analyst', group: 'analysts', mode: 0o755, classification: 0, content: '', acl: [], quarantined: false });
+  const executable = (value: string, content: string) => ({ path: path(value), kind: 'file' as const, owner: 'analyst', group: 'analysts', mode: 0o755, classification: 0, content, acl: [], quarantined: false });
+  const contentFile = (value: string, content: string) => ({ path: path(value), kind: 'file' as const, owner: 'analyst', group: 'analysts', mode: 0o600, classification: 0, content, acl: [], quarantined: false });
+  const bin = os === 'windows' ? '/NetForge/bin' : '/usr/local/bin';
+  const directories = os === 'windows'
+    ? ['/', '/Users', '/Users/analyst', '/NetForge', bin, '/NetForge/logs']
+    : ['/', '/home', '/home/analyst', '/usr', '/usr/local', bin, '/var', '/var/log'];
+  const users: EndpointFixture['users'] = [
+    { id: 'analyst', name: 'Security analyst', groups: ['analysts'], roles: ['analyst'], clearance: 2, administrator: true, disabled: false, attributes: { department: 'security', location: 'lab' } },
+  ];
+  const base = os === 'windows' ? '/Users/analyst' : '/home/analyst';
+  const loader = `${bin}/fixture-loader`;
+  const child = `${bin}/fixture-beacon`;
+  const portal = `${bin}/portal-service`;
+  const policy: EndpointFixture['policy'] = {
+    accessModels: ['dac'], roleRules: [], attributeRules: [],
+    applicationAllowlist: { enabled: false, paths: [] },
+    firewall: { enabled: false, defaultIn: 'deny', defaultOut: 'allow', rules: [] },
+    protection: { enabled: false, quarantineOnExecute: true },
+  };
+  return {
+    format: 'netforge.endpoint/1', os, hostname: os === 'windows' ? 'soc-win-01' : 'soc-linux-01', groups: ['analysts'], users,
+    files: [
+      ...directories.map(directory),
+      contentFile(`${base}/case.txt`, 'A bounded fixture scheduled the loader once. The loader has no approved service owner. A child beacon process is inert simulator state; no network action is configured.'),
+      executable(portal, 'Approved simulated portal service.'),
+      executable(loader, 'Authored fixture process used for analyst training.'),
+      executable(child, 'Authored fixture child process used for analyst training.'),
+      contentFile(os === 'windows' ? '/NetForge/logs/Security.evtx' : '/var/log/auth.log', 'Simulator events are available through the endpoint activity viewer.'),
+    ],
+    policy,
+    services: [{ id: 'web', executable: path(portal), user: 'analyst', arguments: [], enabled: true, listen: { protocol: 'tcp', port: 8080 } }],
+    jobs: [{ id: 'fixture-beacon-task', user: 'analyst', executable: path(loader), arguments: ['--fixture', 'scheduled'], at: SEC, interval: 60 * SEC, runs: 1, enabled: true }],
+  };
+}
+
+const endpointExpression = (source: string): LabAssertion => ({ kind: 'expression', source });
+
+function processInvestigation(os: EndpointOs, seed: number): ScenarioInfo {
+  const windows = os === 'windows';
+  const bin = windows ? '/NetForge/bin' : '/usr/local/bin';
+  const loader = `${bin}/fixture-loader`;
+  const child = `${bin}/fixture-beacon`;
+  const taskList = windows ? 'tasklist' : 'ps';
+  const eventLog = windows ? 'Get-WinEvent' : 'journalctl';
+  const stopProcess = (pid: string) => windows ? `taskkill /PID ${pid}` : `kill ${pid}`;
+  const moduleTitle = windows ? 'Windows process and event investigation' : 'Linux process and journal investigation';
+  const noLoader = "endpoint('HOST').processes.some(p => p.executable.includes('fixture-loader') && p.state === 'killed')";
+  const noChild = "endpoint('HOST').processes.some(p => p.executable.includes('fixture-beacon') && p.parent !== null && p.state === 'killed')";
+  const jobRun = "endpoint('HOST').events.find(event => event.action === 'job.run' && event.target === 'fixture-beacon-task')";
+  const parentStart = `endpoint('HOST').events.find(event => event.action === 'process.start' && event.reason.includes(${JSON.stringify('Started ' + endpointPath(os, loader))}))`;
+  const childStart = `endpoint('HOST').events.find(event => event.action === 'process.start' && event.reason.includes(${JSON.stringify('Started ' + endpointPath(os, child))}))`;
+  const parentProcess = `endpoint('HOST').processes.find(p => p.executable === ${JSON.stringify(endpointPath(os, loader))})`;
+  const parentStop = `endpoint('HOST').events.find(event => event.action === 'process.stop' && event.target === String(${parentProcess}.pid))`;
+  return {
+    name: windows ? 'soc-windows-events' : 'soc-linux-processes',
+    title: windows ? 'Reconstruct and contain a Windows fixture process tree' : 'Investigate and contain a Linux fixture process tree',
+    description: windows
+      ? 'Use simulated Windows event and process views to identify a scheduled fixture, inspect its child process and contain the tree without interrupting the portal service.'
+      : 'Use simulated Linux journal and process views to identify a scheduled fixture, inspect its child process and contain the tree without interrupting the portal service.',
+    category: 'security-lab', labType: 'build', course: 'Security operations',
+    topic: windows ? 'Windows event triage' : 'Linux process triage',
+    version: 1, difficulty: 2, estimatedMinutes: 24, seed,
+    tags: ['security-operations', windows ? 'windows' : 'linux', 'endpoint-events', 'process-tree', 'manual-response'],
+    objectives: ['Correlate fixture events and contain a process tree.'],
+    instructions: [
+      '## Situation', '',
+      'HOST contains a healthy simulated portal and a scheduled, one-shot fixture loader. The loader and its child are authored training processes. They do not contain executable malware and have no network driver.',
+      '', '## Investigate', '',
+      `1. Open HOST's Endpoint desktop as \`analyst\`. Read the case file and inspect processes with \`${taskList}\`.`,
+      `2. Review recent events with \`${eventLog}\`. Match the scheduled-job record to the loader process and note its PID.`,
+      `3. Create the child fixture with \`spawn <loader-pid> ${endpointPath(os, child)} --fixture\`, then inspect its parent PID.`,
+      '4. Remove the scheduled entry with `schedule remove fixture-beacon-task`, then stop the loader PID. Stopping its parent should end its child too.',
+      '5. Inspect the events again. Preserve the event records and verify the portal process and TCP/8080 listener remain available.',
+      '', '## Assessment', '',
+      'The grader checks the parent and child process states, removal of the scheduled task, ordered source events, and continued service health. Killing only the child, deleting the case file, or stopping the portal does not complete the investigation.',
+    ].join('\n'),
+    build: () => {
+      const host = device(`d_${windows ? 'soc_windows' : 'soc_linux'}`, 'pc.nfpc', 'HOST', 0, 0);
+      host.endpoint = operationsFixture(os);
+      return topology(seed, [host], [], ['Correlate evidence and contain the fixture process tree.'], `${moduleTitle}: identify the scheduled loader, stop its child tree, and retain portal service.`, { profile: 'P3' });
+    },
+    tasks: [
+      {
+        id: 'contain-tree', title: 'Stop the unauthorized process tree', description: 'Stop the scheduled loader and its observed child while preserving the event record.', points: 35,
+        hint: 'Use the parent PID shown by the process viewer; the simulator stops owned descendants with it.',
+        assertions: [endpointExpression(`${noLoader} && ${noChild}`)],
+      },
+      {
+        id: 'remove-persistence', title: 'Remove the scheduled persistence', description: 'Delete the one-shot scheduled entry so it cannot run again after a restart.', points: 25,
+        hint: 'Use `schedule list` to identify the exact fixture job ID, then remove that ID.',
+        assertions: [endpointExpression("!endpoint('HOST').fixture.jobs.some(job => job.id === 'fixture-beacon-task')")],
+      },
+      {
+        id: 'correlate-events', title: 'Preserve and correlate the event sequence', description: 'Show that the job ran, the loader and child started, and parent containment followed the child start.', points: 20,
+        hint: 'The endpoint activity view records sequence numbers and process start/stop events.',
+        assertions: [endpointExpression(`${parentStart} !== undefined && ${jobRun} !== undefined && ${childStart} !== undefined && ${parentStop} !== undefined && ${parentStart}.sequence < ${jobRun}.sequence && ${jobRun}.sequence < ${childStart}.sequence && ${childStart}.sequence < ${parentStop}.sequence`)],
+      },
+      {
+        id: 'preserve-service', title: 'Keep the portal available', description: 'Retain the approved portal process and its simulated listener after containment.', points: 20,
+        hint: 'Check the Services and netstat views after stopping the loader tree.',
+        assertions: [endpointExpression("endpoint('HOST').processes.some(p => p.service === 'web' && p.state === 'running') && endpoint('HOST').sockets.some(s => s.localPort === 8080 && s.state === 'listening')")],
+      },
+    ],
+  };
+}
+
+export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
+  processInvestigation('linux', 42001),
+  processInvestigation('windows', 42002),
+  {
+    name: 'soc-session-reconstruction',
+    title: 'Reconstruct a captured HTTP conversation',
+    description: 'Enable a controlled fixture page, capture its real simulated TCP exchange, and reconstruct the request and response while accounting for capture gaps.',
+    category: 'security-lab', labType: 'build', course: 'Security operations',
+    topic: 'Capture and session reconstruction', version: 1, difficulty: 2, estimatedMinutes: 25, seed: 42003,
+    tags: ['security-operations', 'capture-analysis', 'tcp-reassembly', 'http', 'evidence-quality'],
+    objectives: ['Reassemble a TCP conversation from captured frames and state what the capture cannot prove.'],
+    instructions: [
+      '## Situation', '',
+      'PC1 is an analyst workstation. R1 routes the lab subnets but its HTTP service is disabled. The requested page is an authored fixture and contains no user data.',
+      '', '## Prepare the service', '',
+      '1. Open R1 and enter configuration mode.',
+      '2. Enable the HTTP service with `ip http server`.',
+      '3. Add the fixture page with `ip http page /incident CASE-417: approved test request; source 10.0.0.1`.',
+      '', '## Capture and reconstruct', '',
+      '4. From PC1, start a NetScope capture on GigabitEthernet0, then open the browser and request `http://10.0.0.254/incident`.',
+      '5. Filter for `tcp`, find the conversation between PC1 and R1, and open Follow stream. Confirm the client request, server status, and fixture body from the reconstructed directions.',
+      '6. Read the capture completeness note. Internal sequence gaps identify missing bytes between observed segments; no reported internal gap does not prove that capture began before the conversation or continued through its end. HTTPS payload is not readable as HTTP text.',
+      '', '## Assessment', '',
+      'The grader checks that R1 is configured and independently captures the actual simulated exchange at PC1. It requires the HTTP request and fixture response body to be reconstructed from TCP payload. The stream view also reports sequence gaps and the limits of a capture with no observed gap.',
+    ].join('\n'),
+    build: () => {
+      const world = pcRouterPc();
+      const router = world.devices.find((d) => d.id === 'r1')!;
+      router.config = configText([
+        ['hostname R1'],
+        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
+        section('interface GigabitEthernet0/1', ['ip address 10.0.1.254 255.255.255.0', 'no shutdown']),
+      ]);
+      return world;
+    },
+    tasks: [
+      {
+        id: 'enable-fixture-service', title: 'Enable the controlled HTTP fixture', description: 'Start the simulated HTTP listener on R1 and serve the authored incident page.', points: 25,
+        hint: 'Configure `ip http server` and add the `/incident` page with the exact CASE-417 fixture body.',
+        assertions: [
+          { kind: 'config', device: 'R1', path: 'ip.http.server', exists: true },
+          { kind: 'config', device: 'R1', path: 'ip.http.page', contains: 'CASE-417: approved test request' },
+        ],
+      },
+      {
+        id: 'reconstruct-session', title: 'Rebuild the request and response', description: 'Prove the request, response and authored body are present in one reassembled TCP conversation.', points: 55,
+        hint: 'A packet list shows individual frames; Follow stream orders payload bytes by TCP sequence number and labels each endpoint.',
+        assertions: [{
+          kind: 'captureStream', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1', url: 'http://10.0.0.254/incident',
+          requestContains: 'GET /incident HTTP/1.1', responseContains: 'CASE-417: approved test request; source 10.0.0.1',
+          runMs: 30_000, minPayloadBytes: 80, maxRetransmissions: 8,
+        }],
+      },
+      {
+        id: 'interpret-capture-limits', title: 'Interpret capture completeness', description: 'Use sequence-gap and retransmission evidence without claiming the capture proves the entire conversation.', points: 20,
+        hint: 'A gap is observable only when later payload has a higher sequence number. A capture window cannot prove that earlier or later frames do not exist.',
+        assertions: [{
+          kind: 'captureStream', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1', url: 'http://10.0.0.254/incident',
+          requestContains: 'GET /incident HTTP/1.1', responseContains: 'HTTP/1.1 200', minPayloadBytes: 80, maxRetransmissions: 8,
+        }],
+      },
+    ],
+  },
+];

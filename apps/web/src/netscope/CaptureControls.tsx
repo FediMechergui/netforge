@@ -12,6 +12,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { CaptureId, CaptureInfo, CaptureSpec, DeviceSnapshot, PcapFormat, PortRef } from '@netforge/engine';
 import { runningBadge, sourceBadge } from './netscope-client';
+import { spanCaptureSpec, type SpanCapturePoint } from './span-shortcut';
 import './netscope.css';
 
 export interface CapturePoint {
@@ -49,6 +50,8 @@ export interface CaptureControlsProps {
   captures: readonly CaptureInfo[];
   activeId: CaptureId | null;
   points: readonly CapturePoint[];
+  /** @since P3c Configured SPAN destinations; absent when the caller has no live topology. */
+  spanPoints?: readonly SpanCapturePoint[];
   busy?: boolean;
   /** Last thing that went wrong (an export of mixed link types, a refused file, …). */
   problem?: string;
@@ -60,7 +63,7 @@ export interface CaptureControlsProps {
   onImport(file: File): void;
 }
 
-export function CaptureControls({ captures, activeId, points, busy, problem, onSelect, onStart, onStop, onRemove, onExport, onImport }: CaptureControlsProps) {
+export function CaptureControls({ captures, activeId, points, spanPoints = [], busy, problem, onSelect, onStart, onStop, onRemove, onExport, onImport }: CaptureControlsProps) {
   const [pointKey, setPointKey] = useState('');
   const [dir, setDir] = useState<'tx' | 'rx' | 'both'>('both');
   const [background, setBackground] = useState(false);
@@ -73,6 +76,10 @@ export function CaptureControls({ captures, activeId, points, busy, problem, onS
   return (
     <div className="ns-pane">
       <h4 id="ns-captures-title">Captures</h4>
+      {spanPoints.length > 0 && <section aria-label="SPAN capture shortcuts" className="ns-note">
+        <p>Capture the copies sent by a configured monitor session.</p>
+        {spanPoints.map((span) => <button key={span.key} type="button" className="btn" disabled={busy === true || !span.ready} onClick={() => onStart(spanCaptureSpec(span))}>Capture {span.label}{span.ready ? '' : ' (port down)'}</button>)}
+      </section>}
 
       <div className="ns-form">
         <label htmlFor="ns-point">Capture point</label>

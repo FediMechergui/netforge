@@ -46,7 +46,7 @@
 import type { DeviceRuntime } from '../../contracts/device.js';
 import type { PortState } from '../../contracts/port.js';
 import type { LabFactName, NeighborProtocol } from '../../contracts/scenario.js';
-import type { OspfInterfaceRow, OspfLsaRow, OspfNeighborRow } from '../../contracts/tables.js';
+import type { Ospf6InterfaceRow, Ospf6NeighborRow, OspfInterfaceRow, OspfLsaRow, OspfNeighborRow } from '../../contracts/tables.js';
 import { parseOspfArea, readOspfConfig } from '../../protocols/ospf/config.js';
 import { lsdbForArea, sortedLsdb } from '../../protocols/ospf/lsdb.js';
 import { noPort, portNamed } from './core.js';
@@ -64,6 +64,12 @@ function neighborView(r: OspfNeighborRow): NeighborView {
 
 /** NEIGHBOR_SOURCES entries of the ospf area. */
 export const OSPF_NEIGHBOR_SOURCES: Partial<Record<NeighborProtocol, NeighborSource>> = {
+  ospfv3: {
+    table: 'ospf6-neighbors',
+    read(dev) {
+      return dev.tables.get<Ospf6NeighborRow>('ospf6-neighbors')?.rows().map((row): NeighborView => ({ iface: row.port, peer: [row.routerId, row.linkLocal], label: row.routerId, state: row.state, role: row.role === 'DR' ? 'dr' : row.role === 'BDR' ? 'bdr' : row.role === 'DROTHER' ? 'drother' : 'none' }));
+    },
+  },
   ospf: {
     table: 'ospf-neighbors',
     read(dev) {
@@ -150,6 +156,18 @@ function readLsdbSynced(ctx: FactContext): FactReading {
 
 /** FACT_READERS entries of the ospf area. */
 export const OSPF_FACT_READERS: Partial<Record<LabFactName, FactReader>> = {
+  'ospf.abr': { type: 'boolean', source: 'ospf-interfaces (active areas)', read({ dev }) {
+    const areas = new Set((interfaceRows(dev) ?? []).filter((row) => row.state !== 'down').map((row) => row.area));
+    return { value: areas.has('0.0.0.0') && areas.size > 1 };
+  } },
+  'ospf.asbr': { type: 'boolean', source: 'ospf-lsdb (self-originated type 5)', read({ dev }) {
+    return { value: (dev.tables.get<OspfLsaRow>('ospf-lsdb')?.rows() ?? []).some((row) => row.type === 5 && row.self && row.maxAge !== true) };
+  } },
+  'ospfv3.routerId': { type: 'address', source: 'ospf6-interfaces.routerId', read({ dev }) {
+    return { value: dev.tables.get<Ospf6InterfaceRow>('ospf6-interfaces')?.rows()[0]?.routerId };
+  } },
+  'ospfv3.ifaceArea': interfaceFact6('ospfv3.ifaceArea', 'string', 'area'),
+  'ospfv3.ifaceCost': interfaceFact6('ospfv3.ifaceCost', 'number', 'cost'),
   'ospf.routerId': { type: 'address', source: 'ospf-interfaces.routerId', read: readRouterId },
   'ospf.referenceBandwidthMbps': { type: 'number', source: 'configuration: router ospf / auto-cost reference-bandwidth', read: readReferenceBandwidth },
   'ospf.defaultOriginate': { type: 'string', source: 'configuration: router ospf / default-information originate', read: readDefaultOriginate },
@@ -161,3 +179,11 @@ export const OSPF_FACT_READERS: Partial<Record<LabFactName, FactReader>> = {
   'ospf.passive': interfaceFact('ospf.passive', 'boolean', 'passive', (r) => r.passive),
   'ospf.lsdbSynced': { type: 'boolean', source: 'ospf-lsdb (every router with an interface in the area)', read: readLsdbSynced },
 };
+
+function interfaceFact6(fact: LabFactName, type: FactReader['type'], column: 'area' | 'cost'): FactReader {
+  return { type, source: `ospf6-interfaces.${column}`, read(ctx) {
+    const at = subjectPort(ctx, fact);
+    if ('problem' in at) return at;
+    return { value: ctx.dev.tables.get<Ospf6InterfaceRow>('ospf6-interfaces')?.get(at.port.id)?.[column] };
+  } };
+}

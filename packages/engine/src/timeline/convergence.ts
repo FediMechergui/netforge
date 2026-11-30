@@ -64,10 +64,10 @@ const ONLY: Readonly<Record<'ospf' | 'eigrp', { readonly prefixes: readonly stri
 const VOLATILE: ReadonlySet<string> = new Set<string>(VOLATILE_ROW_KEYS);
 
 /** True when two rows differ in a member other than VOLATILE_ROW_KEYS. */
-function rowsDiffer(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): boolean {
+function rowsDiffer(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>, table: string): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const k of keys) {
-    if (VOLATILE.has(k)) continue;
+    if (VOLATILE.has(k) || (table === 'ospf6-neighbors' && k === 'deadAt')) continue;
     if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return true;
   }
   return false;
@@ -91,7 +91,7 @@ function changeOf(ev: TraceEvent, index: number, opts: ConvergenceOptions): Chan
     case 'tableWrite':
     case 'tableExpire': {
       const previous = ev.kind === 'tableWrite' ? ev.previous : undefined;
-      if (ev.kind === 'tableWrite' && previous !== undefined && !rowsDiffer(ev.row, previous)) return undefined;
+      if (ev.kind === 'tableWrite' && previous !== undefined && !rowsDiffer(ev.row, previous, ev.table)) return undefined;
       if (only !== undefined) {
         const rib = ev.table === 'rib' || ev.table === 'rib6';
         if (rib ? !ribOwned(ev.row, previous, only.source) : !hasPrefix(ev.table, only.prefixes)) return undefined;

@@ -40,6 +40,7 @@ import {
   NETFORGE_FORMAT_VERSION,
   TOPOLOGY_SCHEMA_ID_1_3,
   TOPOLOGY_SCHEMA_ID_1_4,
+  TOPOLOGY_SCHEMA_ID_1_5,
   type NetforgeProject,
   type Topology,
   type TopologyDevice,
@@ -50,6 +51,7 @@ import {
 } from '../contracts/topology.js';
 import { parseSavedLabState } from './lab-schema.js';
 import { MAX_NETFORGE_BYTES, parseManifest, parseTopology, validateManifest } from './schema.js';
+import {canonicalSecurity,parsePersistedEndpoint,parseTopologySecurity,securityTopologyBudget} from '../security/topology.js';
 
 // ── constants ─────────────────────────────────────────────────────────────
 
@@ -141,6 +143,7 @@ function canonicalDevice(d: TopologyDevice, withConfig: boolean): TopologyDevice
   if (d.files !== undefined && d.files.length > 0) out.files = d.files.map(canonicalFile);
   // @since P3c [S31] (1.4): the configuration register after `files`; an `nvram` without a register is no content
   if (d.nvram !== undefined && d.nvram.configRegister !== undefined) out.nvram = { configRegister: d.nvram.configRegister };
+  if (d.endpoint !== undefined) out.endpoint=canonicalSecurity(parsePersistedEndpoint(d.endpoint));
   return out;
 }
 
@@ -197,6 +200,7 @@ function canonicalLink(l: TopologyLink): TopologyLink {
  * that sets host `files` (ARCHITECTURE-P3 §2.9), because a document read as 1.0–1.2 drops them.
  */
 export function canonicalTopology(t: Topology, withConfig = true): Topology {
+  if(t.schema===TOPOLOGY_SCHEMA_ID_1_5)securityTopologyBudget(t);
   const out: Topology = {
     schema: t.schema,
     seed: t.seed,
@@ -208,6 +212,7 @@ export function canonicalTopology(t: Topology, withConfig = true): Topology {
   if (t.canvas !== undefined) out.canvas = { metresPerUnit: t.canvas.metresPerUnit };
   if (t.lab !== undefined) out.lab = canonicalLab(t.lab);
   if (t.profile !== undefined) out.profile = t.profile;
+  if (t.security !== undefined) out.security=canonicalSecurity(parseTopologySecurity(t.security,t.devices));
   return out;
 }
 
@@ -248,7 +253,7 @@ function canonicalPendingFault(f: TopologyPendingFault): TopologyPendingFault {
  * A 1.0–1.2 document never carries the members (its field set strips them), as it never carries host `files`.
  */
 function withSavedLabState(parsed: Topology, raw: unknown): Topology {
-  if ((parsed.schema !== TOPOLOGY_SCHEMA_ID_1_3 && parsed.schema !== TOPOLOGY_SCHEMA_ID_1_4) || parsed.lab === undefined) return parsed;
+  if ((parsed.schema !== TOPOLOGY_SCHEMA_ID_1_3 && parsed.schema !== TOPOLOGY_SCHEMA_ID_1_4 && parsed.schema!==TOPOLOGY_SCHEMA_ID_1_5) || parsed.lab === undefined) return parsed;
   const saved = parseSavedLabState(raw);
   if (saved.pendingFaults.length > 0) parsed.lab.pendingFaults = saved.pendingFaults;
   if (saved.errDisabled.length > 0) parsed.lab.errDisabled = saved.errDisabled;

@@ -26,10 +26,10 @@ import { HOUR, MIN, SEC } from './time.js';
  * panel and stage constant is `since: 'P3c'`; the real catalog flips to it only in the W4b catalog change. No new
  * defaults profile comes with it (`DefaultsProfile` and `LATEST_DEFAULTS_PROFILE` are unchanged).
  */
-export type BuildStage = 'P0' | 'P0.5' | 'P1' | 'P2' | 'P3' | 'P3c';
+export type BuildStage = 'P0' | 'P0.5' | 'P1' | 'P2' | 'P3' | 'P3c' | 'P4';
 
 /** Stages in delivery order. 'P3c' @since P3c (appended). */
-export const BUILD_STAGES: readonly BuildStage[] = ['P0', 'P0.5', 'P1', 'P2', 'P3', 'P3c'];
+export const BUILD_STAGES: readonly BuildStage[] = ['P0', 'P0.5', 'P1', 'P2', 'P3', 'P3c', 'P4'];
 
 /** True when something delivered in stage `since` exists in a build of stage `current`. */
 export function stageIncluded(since: BuildStage, current: BuildStage): boolean {
@@ -676,6 +676,8 @@ export const GUI_PANELS = [
   'desktop.snmp-manager',
   /** @since P3c [S27] The API client desktop app of hosts that have the web browser. */
   'desktop.api-client',
+  /** P4: present on an explicitly authored endpoint, without changing any model's network defaults. */
+  'desktop.endpoint',
 ] as const;
 export type GuiPanelId = (typeof GUI_PANELS)[number];
 
@@ -756,9 +758,13 @@ export const PROCESS_ORDER: readonly ProcessName[] = Object.freeze([
   'vty-client', // P3 [S13]
   'logger', // P3 [S24]
   'ntp', // P3
+  'tftp', // P3c [S29]
+  'snmp-agent', // P3c [S33]
+  'snmp-manager', // P3c [S33]
   'syslog-server', // P3 [S25]
   'hsrp',
   'ospf', // P3
+  'ospfv3', // P3c [S6]
   'eigrp', // P3 [C1]
   'ike', // P3 [C13]
   'dhcp-client',
@@ -803,6 +809,7 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
     cp('dhcp-server', 'P1'), cp('dns-server', 'P1'), cp('http-server', 'P1'),
     // P3 (W4 catalog flip): the NTP server role, [S25] the syslog server
     cp('ntp', 'P3'), cp('syslog-server', 'P3'),
+    cp('tftp', 'P3c'), cp('snmp-manager', 'P3c'),
   ],
   switching: [cp('eth-switch', 'P0'), cp('arp', 'P1'), cp('ipv4', 'P1'), cp('icmpv4', 'P1'), cp('host', 'P1')],
   routing: [
@@ -816,6 +823,7 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
     cp('ppp', 'P3'), cp('cdp', 'P3'), cp('lldp', 'P3'), cp('acl', 'P3'), cp('gre', 'P3'), cp('vty', 'P3'),
     cp('vty-client', 'P3'), cp('logger', 'P3'), cp('ntp', 'P3'), cp('ospf', 'P3'), cp('eigrp', 'P3'), cp('ike', 'P3'),
     cp('restconf', 'P3'),
+    cp('tftp', 'P3c'), cp('snmp-agent', 'P3c'), cp('ospfv3', 'P3c'),
   ],
   'layer3-switch': [],
   repeater: [],
@@ -845,6 +853,7 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
     // which stay dormant until a P3 service line is configured on the switch (D22)
     cp('cdp', 'P3'), cp('lldp', 'P3'), cp('acl', 'P3'), cp('udp', 'P3'), cp('tcp', 'P3'), cp('vty', 'P3'),
     cp('vty-client', 'P3'), cp('logger', 'P3'), cp('ntp', 'P3'), cp('restconf', 'P3'),
+    cp('tftp', 'P3c'), cp('snmp-agent', 'P3c'),
   ],
   'lightweight-ap': [cp('capwap-wtp', 'P2'), cp('udp', 'P2'), cp('dhcp-client', 'P2')],
   'wireless-controller': [
@@ -857,10 +866,9 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
   // wireless-controller); the W6 flip (the second, alone) added [S32] `programmable`'s `script-host` only — no `tftp`,
   // which is [S29] (not approved; a script needs nothing from TFTP, D21). Unapproved items (ospfv3, tftp, snmp-agent,
   // snmp-manager) get no row.
-  programmable: [cp('script-host', 'P3')],
-  // P3c (ARCHITECTURE-P3C §2.1; W0 compile stub, empty): [S35] the W4b flip adds `cdp` and `lldp` (since 'P3c') in the
-  // change that derives them, so no model gains a daemon in W0.
-  'voice-endpoint': [],
+  programmable: [cp('script-host', 'P3'), cp('snmp-manager', 'P3c')],
+  // P3c [S35]: discovery carries voice-VLAN policy to the phone; older stages retain their model derivation.
+  'voice-endpoint': [cp('cdp', 'P3c'), cp('lldp', 'P3c')],
 });
 
 /**

@@ -1,7 +1,7 @@
 /**
  * The CCNA 3 lesson skeleton and its objectives as data (ARCHITECTURE-P3 §7 W1 course, §11.1, §11.3, §11.4) hold
  * together on their own: 40 lessons in 14 modules with the `ccna3-NN-slug` ids §11.1 froze at W0, no lesson over 45
- * minutes, the 21 labs of the approved plan (§8.5) each reachable from exactly one lesson, and every §11.4 objective
+ * minutes, the 26 labs of the approved plan (§8.5) each reachable from exactly one lesson, and every §11.4 objective
  * with one row whose `handsOn` is a §11.4 value. The rows that are not `'lab'` are printed as the spec §2.8
  * `coverage-gap` warning.
  *
@@ -104,22 +104,24 @@ const MODULES: readonly (readonly [title: string, lessons: readonly number[]])[]
   ['Automating the network', [37, 38, 39, 40]],
 ];
 
-/** The §11.1 minutes column, lesson 01 … 40 (about 610 minutes in all). */
+/** The §11.1 minutes column, lesson 01 … 40 (about 632 minutes in all). */
 const MINUTES = [
-  12, 16, 16, 18, 14, 14, 16, 16, 14, 18, 12, 14, 16, 14, 16, 18, 14, 10, 16, 18, 16, 16, 16, 16, 16, 14, 16, 14, 16, 16,
-  16, 14, 14, 16, 14, 14, 14, 18, 16, 16,
+  12, 16, 16, 18, 14, 14, 16, 22, 14, 18, 12, 14, 16, 14, 16, 18, 14, 10, 16, 18, 16, 16, 16, 16, 16, 14, 16, 14, 16, 16,
+  16, 14, 14, 16, 14, 14, 14, 18, 32, 16,
 ];
 
 /**
  * Lesson number → lab, from the §11.1 lab column with the approved plan of §8.5, and the item each lab belongs to
  * (§11.1 "Counts"). Lessons not listed have no lab.
  */
-const LAB_BY_LESSON: Readonly<Record<string, readonly [lab: string, item: 'MUST' | 'S18' | 'S32' | 'C1' | 'C13']>> = {
+const LAB_BY_LESSON: Readonly<Record<string, readonly [lab: string, item: 'MUST' | 'S18' | 'S32' | 'C1' | 'C13' | 'P3c']>> = {
   '03': ['ccna3-ospf-dr-election', 'MUST'],
   '04': ['ccna3-ospf-single-area', 'MUST'],
   '05': ['ccna3-ospf-cost', 'MUST'],
   '06': ['ccna3-ospf-default-route', 'MUST'],
   '07': ['ccna3-troubleshoot-ospf', 'MUST'],
+  '08': ['ccna3-ospf-multi-area', 'P3c'],
+  '09': ['ccna3-ospf-ipv6', 'P3c'],
   '10': ['ccna3-eigrp-feasible-successor', 'C1'],
   '15': ['ccna3-acl-standard', 'MUST'],
   '16': ['ccna3-acl-extended', 'MUST'],
@@ -132,14 +134,17 @@ const LAB_BY_LESSON: Readonly<Record<string, readonly [lab: string, item: 'MUST'
   '27': ['ccna3-qos-voice-first', 'MUST'],
   '28': ['ccna3-discover-neighbours', 'MUST'],
   '29': ['ccna3-time-and-logs', 'MUST'],
+  '30': ['ccna3-watch-the-network', 'P3c'],
+  '31': ['ccna3-backup-and-upgrade', 'P3c'],
   '33': ['ccna3-troubleshoot-eigrp', 'C1'],
   '34': ['ccna3-troubleshoot-enterprise', 'MUST'],
   '38': ['ccna3-restconf-change', 'MUST'],
+  '39': ['ccna3-playbook-vlans', 'P3c'],
   '40': ['ccna3-script-inventory', 'S32'],
 };
 
 /** Lessons whose lab belongs to an item that is not approved (08 S4, 09 S6, 30 S33/S34, 31 S29, 39 C22): theory only. */
-const THEORY_ONLY_UNAPPROVED = ['08', '09', '30', '31', '39'];
+const THEORY_ONLY_UNAPPROVED: readonly string[] = [];
 
 /**
  * §11.4 transcribed: every objective, cluster by cluster, as [id, lesson, handsOn, lab]. The lesson is `ccna3-NN` or
@@ -157,14 +162,14 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.ospf.6', 'ccna3-04', 'lab', 'ccna3-ospf-single-area'],
   ['CCNA3.ospf.7', 'ccna3-04', 'lab', 'ccna3-ospf-single-area'],
   ['CCNA3.ospf.8', 'ccna3-02', 'theory'],
-  ['CCNA3.ospf.9', 'ccna3-08', 'later:P3c'],
-  ['CCNA3.ospf.10', 'ccna3-09', 'later:P3c'],
+  ['CCNA3.ospf.9', 'ccna3-08', 'lab', 'ccna3-ospf-multi-area'],
+  ['CCNA3.ospf.10', 'ccna3-09', 'lab', 'ccna3-ospf-ipv6'],
   ['CCNA3.ospf.11', 'ccna3-03', 'untaught:P5'],
   ['CCNA3.ospf.12', 'ccna3-04', 'lab', 'ccna3-ospf-single-area'],
   ['CCNA3.ospf.13', 'ccna3-06', 'lab', 'ccna3-ospf-default-route'],
-  ['CCNA3.ospf.14', 'ccna3-08', 'later:P3c'],
+  ['CCNA3.ospf.14', 'ccna3-08', 'lab', 'ccna3-ospf-multi-area'],
   ['CCNA3.ospf.15', 'ccna3-08', 'untaught:P5'],
-  ['CCNA3.ospf.16', 'ccna3-07', 'later:P3c'],
+  ['CCNA3.ospf.16', 'ccna3-07', 'lab', 'ccna3-troubleshoot-ospf'],
   // EIGRP: tables 10L; successor, FS, feasibility 10L; metric and K values 10L and 33L; adjacencies 33L; stub,
   // summarisation, unequal-cost 10 (P5, C2)
   ['CCNA3.eigrp.1', 'ccna3-10', 'lab', 'ccna3-eigrp-feasible-successor'],
@@ -179,11 +184,11 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.acl.3', 'ccna3-15', 'lab', 'ccna3-acl-standard'],
   ['CCNA3.acl.4', 'ccna3-14', 'theory'],
   ['CCNA3.acl.5', 'ccna3-16', 'lab', 'ccna3-acl-extended'],
-  ['CCNA3.acl.6', 'ccna3-15', 'later:P3c'],
+  ['CCNA3.acl.6', 'ccna3-15', 'lab', 'ccna3-acl-standard'],
   ['CCNA3.acl.7', 'ccna3-17', 'lab', 'ccna3-acl-edit-verify'],
   ['CCNA3.acl.8', 'ccna3-17', 'lab', 'ccna3-acl-edit-verify'],
   ['CCNA3.acl.9', 'ccna3-15', 'lab', 'ccna3-acl-standard'],
-  ['CCNA3.acl.10', 'ccna3-17', 'later:P3c'],
+  ['CCNA3.acl.10', 'ccna3-17', 'lab', 'ccna3-acl-edit-verify'],
   ['CCNA3.acl.11', 'ccna3-17', 'untaught:P4'],
   // Security concepts: CIA, threat, vulnerability, exploit 11; attack taxonomy 12; defence in depth 13; AAA 13 (local
   // users 19L; server AAA P4); 802.1X 13 (P4)
@@ -199,13 +204,13 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.hardening.2', 'ccna3-19', 'lab', 'ccna3-secure-device-access'],
   ['CCNA3.hardening.3', 'ccna3-20', 'lab', 'ccna3-dhcp-snooping-dai'],
   ['CCNA3.hardening.4', 'ccna3-20', 'lab', 'ccna3-dhcp-snooping-dai'],
-  ['CCNA3.hardening.5', 'ccna3-20', 'later:P3c'],
-  ['CCNA3.hardening.6', 'ccna3-20', 'later:P3c'],
+  ['CCNA3.hardening.5', 'ccna3-20', 'lab', 'ccna3-dhcp-snooping-dai'],
+  ['CCNA3.hardening.6', 'ccna3-20', 'lab', 'ccna3-dhcp-snooping-dai'],
   ['CCNA3.hardening.7', 'ccna2-16', 'lab', 'ccna2-stp-guards'],
   ['CCNA3.hardening.8', 'ccna2-24', 'lab', 'ccna2-port-security'],
   // WAN: connection types 21 (the visualizer, S22); HDLC 22L; PPP LCP/NCP and CHAP 22L (S19); PAP 22 theory; VPN
   // concepts 23; GRE 24L (S18); site-to-site IPsec 25L (C13); crypto maps, IKEv1 and remote access (P4)
-  ['CCNA3.wan.1', 'ccna3-21', 'later:P3c'],
+  ['CCNA3.wan.1', 'ccna3-21', 'theory'],
   ['CCNA3.wan.2', 'ccna3-22', 'lab', 'ccna3-serial-links'],
   ['CCNA3.wan.3', 'ccna3-22', 'lab', 'ccna3-serial-links'],
   ['CCNA3.wan.4', 'ccna3-22', 'theory'],
@@ -223,23 +228,23 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.management.1', 'ccna3-28', 'lab', 'ccna3-discover-neighbours'],
   ['CCNA3.management.2', 'ccna3-29', 'lab', 'ccna3-time-and-logs'],
   ['CCNA3.management.3', 'ccna3-29', 'lab', 'ccna3-time-and-logs'],
-  ['CCNA3.management.4', 'ccna3-30', 'later:P3c'],
-  ['CCNA3.management.5', 'ccna3-30', 'later:P3c'],
+  ['CCNA3.management.4', 'ccna3-30', 'lab', 'ccna3-watch-the-network'],
+  ['CCNA3.management.5', 'ccna3-30', 'lab', 'ccna3-watch-the-network'],
   ['CCNA3.management.6', 'ccna3-30', 'untaught:P4'],
-  ['CCNA3.management.7', 'ccna3-30', 'later:P3c'],
+  ['CCNA3.management.7', 'ccna3-30', 'lab', 'ccna3-watch-the-network'],
   ['CCNA3.management.8', 'ccna3-30', 'untaught:P4'],
-  ['CCNA3.management.9', 'ccna3-31', 'later:P3c'],
-  ['CCNA3.management.10', 'ccna3-31', 'later:P3c'],
+  ['CCNA3.management.9', 'ccna3-31', 'lab', 'ccna3-backup-and-upgrade'],
+  ['CCNA3.management.10', 'ccna3-31', 'lab', 'ccna3-backup-and-upgrade'],
   // Automation: data formats 37 and 38L; REST 38L; RESTCONF and YANG 38L; the YANG browser (S28); NETCONF 38 (C21);
   // configuration-management tools 39 (C22); Python 40L (S32); SDN and intent-based 36 (the visualizer, C26)
   ['CCNA3.automation.1', 'ccna3-37', 'lab', 'ccna3-restconf-change'],
   ['CCNA3.automation.2', 'ccna3-38', 'lab', 'ccna3-restconf-change'],
   ['CCNA3.automation.3', 'ccna3-38', 'lab', 'ccna3-restconf-change'],
-  ['CCNA3.automation.4', 'ccna3-38', 'later:P3c'],
-  ['CCNA3.automation.5', 'ccna3-38', 'later:P3c'],
-  ['CCNA3.automation.6', 'ccna3-39', 'later:P3c'],
+  ['CCNA3.automation.4', 'ccna3-38', 'theory'],
+  ['CCNA3.automation.5', 'ccna3-38', 'theory'],
+  ['CCNA3.automation.6', 'ccna3-39', 'lab', 'ccna3-playbook-vlans'],
   ['CCNA3.automation.7', 'ccna3-40', 'lab', 'ccna3-script-inventory'],
-  ['CCNA3.automation.8', 'ccna3-36', 'later:P3c'],
+  ['CCNA3.automation.8', 'ccna3-36', 'theory'],
   // Beyond §2.3 (course modules): NAT 18 (practised in lesson 34's lab, §11.1); design 32; troubleshooting 33L (C1)
   // and 34L; cloud and virtualisation 35
   ['CCNA3.course.1', 'ccna3-18', 'lab', 'ccna3-troubleshoot-enterprise'],
@@ -294,7 +299,7 @@ describe('CCNA 3 lesson skeleton (§11.1)', () => {
       }
     }
     expect(lessons().map((l) => l.estimatedMinutes)).toEqual(MINUTES);
-    expect(MINUTES.reduce((a, b) => a + b, 0)).toBe(610);
+    expect(MINUTES.reduce((a, b) => a + b, 0)).toBe(632);
   });
 
   it('is a skeleton: no theory and no video yet (theory comes in W6 and W7)', () => {
@@ -313,11 +318,11 @@ describe('CCNA 3 lesson skeleton (§11.1)', () => {
     }
   });
 
-  it('reaches every lab of the approved plan from exactly one lesson: 16 MUST, S18, S32, two C1 and C13 (21 labs)', () => {
+  it('reaches every lab of the approved plan from exactly one lesson: 16 MUST, S18, S32, two C1 and C13 (26 labs)', () => {
     const used = lessons()
       .map((l) => l.lab)
       .filter((name): name is string => name !== undefined);
-    expect(used.length).toBe(21);
+    expect(used.length).toBe(26);
     expect(new Set(used).size, `a lab is attached twice: ${used.join(', ')}`).toBe(used.length);
     expect([...used].sort()).toEqual(Object.values(LAB_BY_LESSON).map(([lab]) => lab).sort());
     for (const name of used) {
@@ -326,7 +331,7 @@ describe('CCNA 3 lesson skeleton (§11.1)', () => {
     }
     const byItem = new Map<string, number>();
     for (const [, item] of Object.values(LAB_BY_LESSON)) byItem.set(item, (byItem.get(item) ?? 0) + 1);
-    expect(Object.fromEntries(byItem)).toEqual({ MUST: 16, C1: 2, S18: 1, C13: 1, S32: 1 });
+    expect(Object.fromEntries(byItem)).toEqual({ MUST: 16, C1: 2, S18: 1, C13: 1, S32: 1, P3c: 5 });
   });
 
   it('uses original wording with no vendor, product or certification names', () => {
@@ -405,7 +410,7 @@ describe('CCNA 3 objectives as data (§11.4)', () => {
   });
 
   it('uses only §11.4 hands-on values, names a lab exactly for the lab rows, and points only at lessons and labs that exist', () => {
-    expect([...OBJECTIVE_HANDS_ON]).toEqual(['lab', 'theory', 'later:P3c', 'untaught:P4', 'untaught:P5']);
+    expect([...OBJECTIVE_HANDS_ON]).toEqual(['lab', 'theory', 'untaught:P4', 'untaught:P5']);
     for (const o of CCNA3_OBJECTIVES) {
       expect(OBJECTIVE_HANDS_ON, o.id).toContain(o.handsOn);
       expect(ccna3Lessons.has(o.lesson) || ccna2Lessons.has(o.lesson), `${o.id}: ${o.lesson} is not a lesson`).toBe(true);
@@ -450,7 +455,7 @@ describe('CCNA 3 objectives as data (§11.4)', () => {
     const gaps = CCNA3_OBJECTIVES.filter((o) => o.handsOn !== 'lab');
     expect(gaps.map((o) => o.id)).toEqual(TRACE_11_4.filter(([, , handsOn]) => handsOn !== 'lab').map(([id]) => id));
     const counts = Object.fromEntries(OBJECTIVE_HANDS_ON.map((h) => [h, CCNA3_OBJECTIVES.filter((o) => o.handsOn === h).length]));
-    expect(counts).toEqual({ lab: 45, theory: 9, 'later:P3c': 18, 'untaught:P4': 6, 'untaught:P5': 3 });
+    expect(counts).toEqual({ lab: 59, theory: 13, 'untaught:P4': 6, 'untaught:P5': 3 });
     console.warn(
       [
         `coverage-gap (spec §2.8): ${gaps.length} of ${CCNA3_OBJECTIVES.length} CCNA 3 objectives are not practised in a lab of the approved plan`,
@@ -513,9 +518,9 @@ describe('the CCNA 3 course, attached (W7)', () => {
     for (const l of lessonsOf(ccna3())) expect(l.video, l.id).toEqual(CCNA3_VIDEOS[l.id]);
   });
 
-  it('opens each of the 21 labs from exactly one lesson, every one a CCNA 3 lab of SCENARIOS filed under its module', () => {
+  it('opens each of the 26 labs from exactly one lesson, every one a CCNA 3 lab of SCENARIOS filed under its module', () => {
     const placed = labLessonMap(ccna3());
-    expect(placed.size).toBe(21);
+    expect(placed.size).toBe(26);
     expect([...placed.keys()].sort()).toEqual(Object.values(LAB_BY_LESSON).map(([lab]) => lab).sort());
     for (const [name, lesson] of placed) {
       const lab = SCENARIOS.find((s) => s.name === name);
@@ -537,17 +542,12 @@ describe('the CCNA 3 course, attached (W7)', () => {
     }
   });
 
-  it('announces the next level, the security track, as the one planned card: no lessons, profile P3 (§8.5 P11)', () => {
-    const planned = COURSES.filter((c) => c.status === 'planned');
-    expect(planned.map((c) => c.id)).toEqual(['security']);
-    const next = planned[0]!;
-    expect(COURSES.at(-1)).toBe(next);
-    expect(next.level).toBe('Security');
-    expect(next.title).toBe('Defending the network');
-    expect(next.subtitle).toBe('Firewalls, intrusion prevention, remote-access VPNs and incident response');
-    expect(next.modules).toEqual([]);
-    expect(lessonsOf(next)).toEqual([]);
-    expect(next.profile).toBe('P3');
-    for (const text of [next.level, next.title, next.subtitle, next.description]) expect(text, text).not.toMatch(VENDORS);
+  it('keeps the expanded security and CCNP roadmap after the available CCNA courses', () => {
+    expect(COURSES.slice(0, 3).map((course) => course.id)).toEqual(['ccna1', 'ccna2', 'ccna3']);
+    expect(courseById('security')).toMatchObject({ id: 'security-foundations', status: 'in-progress', profile: 'P3' });
+    expect(courseById('network-security')?.status).toBe('in-progress');
+    expect(courseById('encor')?.status).toBe('in-progress');
+    expect(courseById('enarsi')?.status).toBe('in-progress');
+    expect(COURSES.filter((course) => course.status === 'planned').map((course) => course.id)).toEqual(['cyberops', 'ethical-hacker']);
   });
 });

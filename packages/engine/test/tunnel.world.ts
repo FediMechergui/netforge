@@ -86,6 +86,8 @@ export function cryptoSections(peerName: string, peer: string, key: string, keyr
 }
 
 export interface TunnelWorldOptions {
+  /** P3c acceptance uses its staged catalog; historical P3 proofs retain the original default. */
+  readonly stage?: 'P3' | 'P3c';
   /** The tunnel mode: GRE (§3.10) or a protected VTI (§3.13). */
   readonly mode: 'gre' | 'ipsec';
   readonly seed?: number;
@@ -106,7 +108,7 @@ export interface TunnelWorldOptions {
 
 /** The §3.10 / §3.13 world with the injector on R1 Gi0/1, run to idle (which must return). */
 export function tunnelWorld(opts: TunnelWorldOptions): Simulation {
-  const sim = createStagedSimulation({ seed: opts.seed ?? (opts.mode === 'gre' ? 18 : 25), stage: 'P3', factories: withInjector() });
+  const sim = createStagedSimulation({ seed: opts.seed ?? (opts.mode === 'gre' ? 18 : 25), stage: opts.stage ?? 'P3', factories: withInjector() });
   const ipsec = opts.mode === 'ipsec';
   const ospf = opts.ospf === true;
   const r1Routes = ipsec

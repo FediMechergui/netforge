@@ -167,6 +167,8 @@ export interface FollowStreamResult {
   /** Reassembled payload chunks in order; `from` 0 = first endpoint. */
   chunks: { from: 0 | 1; index: number; text: string; bytes: number }[];
   retransmissions: number;
+  /** Missing TCP sequence ranges between observed payload segments; start is inclusive and end is exclusive. */
+  gaps: { from: 0 | 1; start: number; end: number; bytes: number }[];
   /** Present when HTTP messages were reassembled. */
   http?: { kind: 'request' | 'response'; startLine: string; headers: string; body: string; index: number }[];
 }
@@ -178,8 +180,29 @@ export interface CaptureStatistics {
   /** Protocol hierarchy: path 'ethernet/ipv4/tcp/http'. */
   hierarchy: { path: string; frames: number; bytes: number }[];
   conversations: { proto: 'ethernet' | 'ipv4' | 'ipv6' | 'tcp' | 'udp'; a: string; b: string; frames: number; bytes: number; firstNs: SimTime; lastNs: SimTime }[];
+  /** Directional flow summaries derived from captured IP frames; these are not exported IPFIX datagrams. */
+  flows: CaptureFlowRecord[];
+  /** True when the directional summary reached its per-query unique-flow bound. */
+  flowsTruncated: boolean;
   endpoints: { proto: 'ethernet' | 'ipv4' | 'ipv6'; address: string; frames: number; bytes: number }[];
   lengths: { bucket: string; frames: number }[];
+}
+
+/** One directional flow summary from captured frames, keyed by capture interface and the available IP 5-tuple. */
+export interface CaptureFlowRecord {
+  interface: number;
+  proto: 'ip' | 'tcp' | 'udp';
+  /** IP protocol number; distinguishes non-TCP/UDP tuples and is retained for transport tuples too. */
+  ipProtocol?: number;
+  src: string;
+  dst: string;
+  srcPort?: number;
+  dstPort?: number;
+  packets: number;
+  /** Sum of original captured frame lengths, including link headers. */
+  bytes: number;
+  firstNs: SimTime;
+  lastNs: SimTime;
 }
 
 export type PcapFormat = 'pcap' | 'pcapng';

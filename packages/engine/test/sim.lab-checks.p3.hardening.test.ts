@@ -100,6 +100,7 @@ describe('the l2 adapter is wired (rule 12) and names its sources (rule 20)', ()
     for (const f of Object.keys(HARDENING_FACT_READERS) as LabFactName[]) expect(FACT_READERS[f]).toBe(HARDENING_FACT_READERS[f]);
     const sources = Object.fromEntries(Object.entries(HARDENING_FACT_READERS).map(([f, r]) => [f, `${r.type} ${r.source}`]));
     expect(sources).toEqual({
+      'ipsg.enabled': 'boolean configuration: interface ip verify source',
       'snooping.enabled': 'boolean configuration: ip dhcp snooping, ip dhcp snooping vlan',
       'dai.enabled': 'boolean configuration: ip arp inspection vlan',
       'dai.dropped': 'number arp-inspection.dropped',

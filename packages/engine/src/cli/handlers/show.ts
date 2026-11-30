@@ -1,3 +1,4 @@
+import { profileIncludes } from '../../contracts/catalog.js';
 /**
  * cli/handlers/show.ts — `show …` command handlers (spec §7.5, §4.4 "counters are real", §2.1 troubleshooting row;
  * ARCHITECTURE "P0 CLI surface", ARCHITECTURE-P1 §3.9, §3.13).
@@ -102,6 +103,7 @@ export const TUNNEL_DOWN_REASON_TEXT: Readonly<Record<TunnelDownReason, string>>
   'ike-no-response': 'the peer does not answer IKE',
   // P3c [C17] (ARCHITECTURE-P3C §2.6; W0 compile stub, the final text): GRE keepalives went unanswered
   'keepalive-missed': 'keepalives from the tunnel peer stopped arriving',
+  'ipv6-mtu-too-small': 'the GRE tunnel cannot carry the 1280-byte IPv6 minimum',
 });
 
 /** Slot type labels for `show inventory` (original wording). */
@@ -563,6 +565,7 @@ export function renderRoute(r: RouteRow): string {
   const prefix = `${r.network}/${r.prefixLen}`;
   if (r.source === 'S' || r.source === 'D' || r.source === 'O' || r.source === 'EIGRP') {
     const ad = `[${r.ad}/${r.metric}]`;
+    if (r.discard) return `${code}${prefix}  ${ad} discard (Null0)`;
     if (r.nextHop !== undefined) {
       return `${code}${prefix}  via ${r.nextHop} ${ad}${r.iface ? ` ${r.iface}` : ''}`;
     }
@@ -647,6 +650,12 @@ const showVersion: CommandHandler = (ctx) => {
     `Ports: ${portSummary(ctx)}`,
     `Startup configuration: ${ctx.startup ? 'saved' : 'not saved'}`,
   ];
+  if (ctx.model.storage !== undefined && profileIncludes(ctx.profile ?? 'P1', 'P3')) {
+    const image = ctx.runningImage?.();
+    const register = ctx.configRegister?.();
+    lines.push(`System image: ${image === undefined ? 'not running' : `flash:${image.file} (version ${image.version})`}`);
+    if (register !== undefined) lines.push(`Configuration register is 0x${register.current.toString(16)}${register.next === register.current ? '' : `; will be 0x${register.next.toString(16)} at the next reload`}`);
+  }
   return { output: lines.join('\n') };
 };
 

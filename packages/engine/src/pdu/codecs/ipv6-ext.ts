@@ -10,8 +10,8 @@
  *  • Routing (43): `nextHeader(1) hdrExtLen(1) routingType(1) segmentsLeft(1) data(4 + 8·hdrExtLen)`. Encode pads
  *    `data` with zero bytes to an 8-byte multiple. The ipv6 daemon answers type 0 with a parameter problem.
  *  • Fragment (44): `nextHeader(1) reserved(1) offset(13 bits)·res(2)·M(1) id(4)` (8 bytes). Reassembly is not
- *    supported in P1: only an atomic fragment (offset 0, M clear) dispatches to its next header; every other
- *    fragment carries raw payload.
+ *    supported in P1. Capture decoding follows the next header on the first fragment; later fragments carry
+ *    raw payload. Upper-layer checksums remain unknown until the datagram is complete.
  *  • `hdrExtLen` is derived (always recomputed). Every header chains by `nextHeader` through the shared
  *    `ipproto` dispatch table; next header 59 ends the chain. A header running past the bound is truncated.
  */
@@ -213,8 +213,7 @@ function fragDecode(bytes: Uint8Array, offset: number, length: number): DecodedL
   fieldRanges.more = [offset + 3, 1];
   fieldRanges.id = [offset + 4, 4];
   const out: DecodedLayer = { fields, fieldRanges, headerLength: FRAG_HEADER, length: avail };
-  const atomic = fields.offset === 0 && fields.more === false;
-  chain(out, fields.nextHeader, offset + FRAG_HEADER, avail - FRAG_HEADER, atomic);
+  chain(out, fields.nextHeader, offset + FRAG_HEADER, avail - FRAG_HEADER, fields.offset === 0);
   return out;
 }
 

@@ -140,13 +140,14 @@ export function handleHotkeyUp(e: KeyboardEvent): void {
 }
 
 /** Install the global key listeners for the lifetime of the component. */
-export function useHotkeys(): void {
+export function useHotkeys(enabled = true): void {
   useEffect(() => {
+    if (!enabled) return;
     window.addEventListener('keydown', handleHotkey);
     window.addEventListener('keyup', handleHotkeyUp);
     return () => {
       window.removeEventListener('keydown', handleHotkey);
       window.removeEventListener('keyup', handleHotkeyUp);
     };
-  }, []);
+  }, [enabled]);
 }

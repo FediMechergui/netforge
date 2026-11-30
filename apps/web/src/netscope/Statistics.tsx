@@ -126,6 +126,42 @@ export function Statistics({ stats, loading, error, filter, note, onClose }: Sta
             </section>
 
             <section>
+              <h5>Directional flow summaries</h5>
+              <p className="ns-note">Derived from captured frames by interface and IP endpoints/ports. Byte totals include link headers. These local summaries contain counters, not payload, and are not IPFIX exports.</p>
+              {stats.flowsTruncated && <div className="ns-note" role="status">The flow list reached its 10,000-record limit. Narrow the capture filter to inspect a smaller set.</div>}
+              {stats.flows.length === 0 ? (
+                <div className="ns-note">No IP flows matched this capture filter.</div>
+              ) : (
+                <table className="table compact">
+                  <thead>
+                    <tr>
+                      <th>Interface</th>
+                      <th>Protocol</th>
+                      <th>Source</th>
+                      <th>Destination</th>
+                      <th className="num">Packets</th>
+                      <th className="num">Bytes</th>
+                      <th>First / last</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.flows.map((flow, i) => (
+                      <tr key={`${flow.interface}:${flow.proto}:${flow.src}:${flow.srcPort ?? ''}:${flow.dst}:${flow.dstPort ?? ''}:${i}`}>
+                        <td className="num">{flow.interface}</td>
+                        <td>{flow.proto === 'ip' ? `IP protocol ${flow.ipProtocol ?? '?'}` : flow.proto.toUpperCase()}</td>
+                        <td className="mono">{flow.src}{flow.srcPort === undefined ? '' : `:${flow.srcPort}`}</td>
+                        <td className="mono">{flow.dst}{flow.dstPort === undefined ? '' : `:${flow.dstPort}`}</td>
+                        <td className="num">{flow.packets}</td>
+                        <td className="num">{fmtBytes(flow.bytes)}</td>
+                        <td className="mono">{formatSimTime(flow.firstNs)} / {formatSimTime(flow.lastNs)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            <section>
               <h5>Endpoints</h5>
               <table className="table compact">
                 <thead>

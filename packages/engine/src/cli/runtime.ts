@@ -516,6 +516,10 @@ function joinOutput(a: string, b: string): string {
 
 /** Mutable session record (the contract's view is derived from it on demand). */
 interface SessionState {
+  /** P3c: streamed output lacks a terminating newline; prompts and submitted lines reset it. */
+  midLine?: boolean;
+  /** P3c: next ROM monitor command number. */
+  rommonLine?: number;
   id: SessionId;
   device: DeviceId;
   via: 'console' | 'vty';
@@ -607,7 +611,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
 
   const hostnameOf = (s: SessionState): string => deps.device(s.device)?.hostname ?? '';
   // [S13] a session relaying a remote session shows the remote prompt
-  const promptOf = (s: SessionState, mode: CliMode = s.mode): string => s.relay?.prompt ?? hostnameOf(s) + promptSuffix(mode);
+  const promptOf = (s: SessionState, mode: CliMode = s.mode): string => mode === 'rommon' ? `rommon ${s.rommonLine ?? 1} >` : s.relay?.prompt ?? hostnameOf(s) + promptSuffix(mode);
   const capabilitiesOf = (dev: DeviceRuntime): readonly Capability[] => dev.capabilities;
   /** Context a command sees in `mode`: the session stack in configuration-class modes, none elsewhere. */
   const contextIn = (s: SessionState, mode: CliMode): string[][] => (isConfigClassMode(mode) ? copyContext(s.context) : []);
@@ -676,6 +680,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
 
   const emitPrompt = (s: SessionState, now: SimTime): void => {
     if (s.headless) return;
+    s.midLine = false;
     if (s.conn !== undefined) {
       // [S13] a remote session's prompt goes back over its connection (a question shows its own prompt)
       const question = s.pending !== undefined ? s.pending.request : relayInputOf(s);
@@ -694,6 +699,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
 
   const emitOutput = (s: SessionState, text: string, now: SimTime): void => {
     if (s.headless) return;
+    if (text.length > 0) s.midLine = !text.endsWith('\n');
     if (s.conn !== undefined) {
       deliverRemote(s, { text }, now);
       return;
@@ -963,6 +969,12 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       // [S32] the hosts' `files:` store (empty on a device without one)
       files: (fs) => store.files?.(fs) ?? [],
       readFile: (fs, path) => store.readFile?.(fs, path),
+      dir: (fs) => dev.dir?.(fs),
+      configRegister: () => dev.configRegister?.(),
+      setConfigRegister: (value) => dev.setConfigRegister?.(value) ?? false,
+      rommonBoot: () => dev.rommonBoot?.(now) ?? false,
+      runningImage: () => dev.runningImage?.(),
+      mergeConfig: (text) => configure(dev.id, text.split('\n'), { indentation: true, stopOnError: false }),
     };
     return ctx;
   };
@@ -1152,7 +1164,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       return failure(MSG_NO_DEVICE, { message: MSG_NO_DEVICE }, { closed: true, noDevice: true });
     }
     if (!dev.power) return failure(MSG_POWERED_OFF, { message: MSG_POWERED_OFF });
-    if (dev.bootedAt === undefined) return failure(MSG_BOOTING, { message: MSG_BOOTING });
+    if (dev.bootedAt === undefined && !(mode === 'rommon' && dev.rommon?.() !== undefined)) return failure(MSG_BOOTING, { message: MSG_BOOTING });
 
     const prompt = promptOf(s, mode);
     const found = matchLine(s, dev, line, mode);
@@ -1439,6 +1451,9 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
    * to its vty-client instead (`vty.input`), never into the local history.
    */
   function execSession(s: SessionState, line: string): { r: CliResult; prompt: boolean } {
+    syncRommon(s);
+    s.midLine = false;
+    if (s.mode === 'rommon' && line.trim() !== '') s.rommonLine = (s.rommonLine ?? 1) + 1;
     if (s.pending !== undefined) {
       // An answer: not parsed, not trimmed (only the line ending goes), never recorded in history.
       s.executing = true;
@@ -1550,6 +1565,21 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
 
   // ── public surface ────────────────────────────────────────────────────────
 
+  function syncRommon(s: SessionState): void {
+    if (s.via !== 'console' || s.headless) return;
+    const dev = deps.device(s.device);
+    if (dev?.rommon?.() !== undefined) {
+      if (s.mode === 'rommon') return;
+      syncConfigSession(s, true);
+      s.mode = 'rommon'; s.privilege = 15; s.context = []; s.busy = false; s.rommonLine = 1;
+      delete s.pending; delete s.job; delete s.relay; delete s.outbound;
+    } else if (s.mode === 'rommon' && dev?.bootedAt !== undefined) {
+      s.mode = 'user-exec'; s.privilege = cliSpecOf(dev.model).initialPrivilege;
+      delete s.rommonLine;
+      startLogin(s, dev);
+    }
+  }
+
   const runtime: CliRuntimeP3 = {
     onOutput(session, text, now) {
       const s = sessions.get(session);
@@ -1579,7 +1609,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       const fmt = dev === undefined ? undefined : storedTimestampFormat(dev.running.root, 'debug');
       if (dev !== undefined && fmt !== undefined) text = `${renderDebugLine(ev, dev.clockView(ev.at), dev.uptime(ev.at), fmt)}\n`;
       for (const s of sessions.values()) {
-        if (s.device === ev.device) emitOutput(s, text, ev.at);
+        if (s.device === ev.device) emitOutput(s, dev !== undefined && profileIncludes(dev.profile, 'P3') && s.midLine ? `\n${text}` : text, ev.at);
       }
     },
 
@@ -1612,6 +1642,8 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       };
       sessions.set(s.id, s);
       const now = deps.now();
+      syncRommon(s);
+      if (s.mode === 'rommon') { emitPrompt(s, now); return s.id; }
       const motd = bannerOf(dev.running, 'motd');
       if (motd !== undefined) emitOutput(s, motd, now);
       const loginBanner = startLogin(s, dev);
@@ -1647,6 +1679,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
 
     complete(id, partial) {
       const s = sessions.get(id);
+      if (s !== undefined) syncRommon(s);
       const dev = s === undefined ? undefined : deps.device(s.device);
       if (s === undefined || dev === undefined) return { items: [], error: { message: MSG_NO_SESSION } };
       if (s.pending !== undefined || s.mode === 'login') return { items: [] };
@@ -1655,6 +1688,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
 
     help(id, partial) {
       const s = sessions.get(id);
+      if (s !== undefined) syncRommon(s);
       const dev = s === undefined ? undefined : deps.device(s.device);
       if (s === undefined || dev === undefined) return { items: [], error: { message: MSG_NO_SESSION } };
       if (s.pending !== undefined || s.mode === 'login') return { items: [] };
@@ -1693,14 +1727,25 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       }
     },
 
+    sendBreak(id) {
+      const s = sessions.get(id);
+      if (s === undefined) return;
+      const now = deps.now();
+      if (s.via !== 'console') { emitOutput(s, `${CLI_MESSAGES.breakNotOnVty}\n`, now); return; }
+      if (deps.device(s.device)?.consoleBreak?.(now) !== true) return;
+      syncRommon(s);
+      emitPrompt(s, now);
+    },
+
     session(id) {
       const s = sessions.get(id);
+      if (s !== undefined) syncRommon(s);
       return s === undefined ? undefined : viewOf(s);
     },
 
     sessions() {
       const out: CliSessionView[] = [];
-      for (const s of sessions.values()) out.push(viewOf(s));
+      for (const s of sessions.values()) { syncRommon(s); out.push(viewOf(s)); }
       return out;
     },
 
@@ -1744,7 +1789,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
         if (ev.severity > level) continue;
         // a whole line (ruling R63 (a)): a busy session prints it as it comes, so the next output starts below it
         line ??= `${renderLogLine(ev, dev.clockView(ev.t), dev.uptime(ev.t), storedTimestampFormat(dev.running.root, 'log'))}\n`;
-        emitOutput(s, line, ev.t);
+        emitOutput(s, profileIncludes(dev.profile, 'P3') && s.midLine ? `\n${line}` : line, ev.t);
       }
     },
 

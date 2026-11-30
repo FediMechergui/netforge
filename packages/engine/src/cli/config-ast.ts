@@ -88,6 +88,7 @@ import {
   renderSlotOf,
   ruleIdentity,
   sequencedListOf,
+  sequencedSectionListOf,
 } from './config-rules.js';
 import { walkConfigText } from './config-text.js';
 
@@ -691,7 +692,7 @@ class ConfigAstImpl implements ConfigAst {
         if (top.seq !== undefined && sequencedListOf([], tokens, this.rules) === listKey) out.push({ container: this.root, node: top, context: [] });
         continue;
       }
-      if (rule?.section === undefined || top.args[top.args.length - 1] !== listKey) continue;
+      if (rule?.section === undefined || sequencedSectionListOf([tokens]) !== listKey) continue;
       const context = [tokens];
       if (!isSequencedSectionContext(context, this.rules)) continue;
       for (const c of top.children) if (c.seq !== undefined) out.push({ container: top, node: c, context });
@@ -738,8 +739,7 @@ class ConfigAstImpl implements ConfigAst {
 
   /** `no <seq>` typed in a list section: remove the entry of that number (a section entry or a global line). */
   private unsetBySeq(context: readonly (readonly string[])[], seq: number): ConfigDelta | undefined {
-    const entry = context[context.length - 1];
-    const listKey = entry?.[entry.length - 1];
+    const listKey = sequencedSectionListOf(context);
     if (listKey === undefined) return undefined;
     const hit = this.listEntries(listKey).find((e) => e.node.seq === seq);
     if (hit === undefined) return undefined;

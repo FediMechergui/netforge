@@ -96,7 +96,7 @@ describe('virtual interfaces (router, multilayer switch, home router)', () => {
     expect(ok(on('switch.nfc2960', 'config'), 'interface vlan 1').args.iface).toBe('Vlan1');
     const svi = on('switch.nfc2960', 'config-if', { iface: 'Vlan1' });
     expect(ok(svi, 'ip address 10.0.0.1 255.255.255.0').spec.handler).toBe(HANDLERS.ifIpAddress);
-    expect(tokens(svi, '')).toEqual(['description', 'do', 'end', 'exit', 'ip', 'no', 'shutdown']);
+    expect(tokens(svi, '')).toEqual(['description', 'do', 'end', 'exit', 'ip', 'ipv6', 'no', 'private-vlan', 'shutdown']);
     expect(fail(on('switch.nfc2960', 'config'), 'interface FastEthernet0/99')).toMatchObject({ kind: 'invalid-arg', error: { message: MSG_UNKNOWN_INTERFACE } });
   });
 
@@ -192,7 +192,7 @@ describe('serial lines', () => {
     expect(ok(priv, 'debug serial').args.category).toBe('serial');
     // ARCHITECTURE-P2 §9.2 W4 item 18: `standby` (hsrp, routing row) joins through the registry
     // ARCHITECTURE-P3 §9.2 W3 item 30e: every §5.8 debug category (the MUST rows and the approved items') joins
-    expect(tokens(priv, 'debug ')).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'ppp', 'restconf', 'standby', 'tcp', 'telnet', 'traceroute', 'tunnel', 'udp']);
+    expect(tokens(priv, 'debug ')).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'ppp', 'restconf', 'snmp', 'standby', 'tcp', 'telnet', 'tftp', 'traceroute', 'tunnel', 'udp']);
   });
 });
 
@@ -246,7 +246,7 @@ describe('host shell', () => {
     expect(tokens(laptop, '')).toEqual([
       'adapter', 'arp', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert', 'wifi',
     ]);
-    expect(tokens(laptop, 'show ')).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'running-config', 'version', 'wireless']);
+    expect(tokens(laptop, 'show ')).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'running-config', 'version', 'wireless']);
     expect(tokens(laptop, 'wifi ')).toEqual(['connect', 'disconnect', 'list']);
   });
 
@@ -281,7 +281,7 @@ describe('inventory and status tables', () => {
     // the P0 show list plus (ARCHITECTURE-P2 §9.2 W4 item 18) `access-lists` and `standby`, and (ARCHITECTURE-P3 §9.2 W2
     // item 21b, the W2 subset of item 21's priv-exec show list) `class-map`, `clock` and `policy-map`, and (W3 item 30e)
     // item 21's final list, and (W6a integration, item 40h: ruling R56) the bare `show controllers` form
-    expect(tokens(r1, 'show ')).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'ssh', 'standby', 'startup-config', 'users', 'version']);
+    expect(tokens(r1, 'show ')).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'users', 'version']);
     expect(ok(r1, 'show interfaces serial0/0/0').args.iface).toBe('Serial0/0/0');
   });
 

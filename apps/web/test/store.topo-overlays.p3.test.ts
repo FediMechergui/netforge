@@ -41,7 +41,7 @@ import { device, port, snapshot } from './canvas-fixtures';
 
 const P3_DEFAULTS = { qos: false, ospf: false, ospfArea: null, wan: false, eigrp: false, eigrpPrefix: null } as const;
 // ARCHITECTURE-P3C RC1 (f) (W1c web-canvas): the P3c keys every slice now carries, at their defaults
-const P3C_DEFAULTS = { routePath: false, routeTo: null, neighbours: false, neighbourProtocol: 'both' } as const;
+const P3C_DEFAULTS = { routePath: false, routeTo: null, neighbours: false, neighbourProtocol: 'both', ospfFamily: 4 } as const;
 
 function resetSlice(): void {
   for (const k of ['qos', 'ospf', 'wan', 'eigrp'] as const) store.getState().setTopoOverlay(k, false);

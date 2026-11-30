@@ -39,7 +39,7 @@ import type { DeviceClockView } from './clock.js';
 import type { EgressQueueView } from './link.js';
 import type { PortSnapshot } from './snapshot.js';
 import type { BuildStage, Capability, CliGrammar, DefaultsProfile, PortRole } from './catalog.js';
-import type { FileSystemId, StoredFile, StoredFileMeta } from './storage.js';
+import type { FileSystemId, FileSystemListing, StoredFile, StoredFileMeta } from './storage.js';
 
 export type CliMode =
   | 'user-exec'
@@ -92,6 +92,10 @@ export type CliMode =
   | 'config-arp-nacl'
   /** @since P3c [S31] ROM monitor after a break in the boot window (prompt `rommon N >`, N counting the lines typed). */
   | 'rommon'
+  | 'config-ra-guard'
+  | 'config-dhcp-guard'
+  | 'config-nd-inspection'
+  | 'config-time-range'
   | (string & {});
 
 export type PrivilegeLevel = 0 | 1 | 15;
@@ -439,10 +443,9 @@ export interface CliRuntime {
   // ── P3c (ARCHITECTURE-P3C §2.9, §2.13) ──
   /**
    * @since P3c [S31] A break on console session `session` (the terminal's "Send break", Ctrl+Break): issues the
-   * `cliBreak` journal op. Transition `?` (rule 2): written in cli/runtime.ts by the W3a2 cli-runtime item; the W3b
-   * web-shell item removes the `?` and updates every typed fake in the same change.
+   * `cliBreak` journal op. Required since the W3b worker/terminal integration (rule 2).
    */
-  sendBreak?(session: SessionId): void;
+  sendBreak(session: SessionId): void;
 }
 
 /** @since P0.5 Options of `CommandCtx.enterMode`. */
@@ -556,6 +559,18 @@ export interface CommandCtx {
   files?(fs: FileSystemId): readonly StoredFileMeta[];
   /** @since P3 (optional by meaning, like `setMonitor`; ruling R23) [S32] One file of the device's `files:` store. */
   readFile?(fs: FileSystemId, path: string): StoredFile | undefined;
+  /** @since P3c (optional by meaning) File-system capacity and virtual entries; absent without a file store. */
+  dir?(fs: FileSystemId): FileSystemListing | undefined;
+  /** @since P3c (optional by meaning) Active and next-boot registers; absent without NVRAM. */
+  configRegister?(): { readonly current: number; readonly next: number } | undefined;
+  /** @since P3c (optional by meaning) Immediate persistent register write; absent without NVRAM. */
+  setConfigRegister?(value: number): boolean;
+  /** @since P3c (optional by meaning) Start a boot from ROMMON; absent on devices without ROMMON. */
+  rommonBoot?(): boolean;
+  /** @since P3c (optional by meaning) The image actually booted; absent without image storage or while stopped. */
+  runningImage?(): { readonly file: string; readonly version: string } | undefined;
+  /** @since P3c (optional by meaning) Merge file text through the validated headless CLI; absent on standalone handler contexts. */
+  mergeConfig?(text: string): ConfigureResult;
 }
 
 export interface CommandOutcome {
@@ -600,6 +615,10 @@ export const MODE_PROMPT: Readonly<Record<string, string>> = {
   'config-ipv6-acl': '(config-ipv6-acl)#',
   'config-arp-nacl': '(config-arp-nacl)#',
   rommon: 'rommon N >',
+  'config-ra-guard': '(config-ra-guard)#',
+  'config-dhcp-guard': '(config-dhcp-guard)#',
+  'config-nd-inspection': '(config-nd-inspection)#',
+  'config-time-range': '(config-time-range)#',
 };
 
 /** @since P0.5 Mode classes: `exit` pops a config-class mode to its parent; `end` returns to priv-exec; `do` works only in config class. */
@@ -662,10 +681,14 @@ export const MODES: Readonly<Record<string, ModeDef>> = Object.freeze({
   // a mode drops its flag in that change; no grammar names them in W0, so no help listing moves. `rommon` has no
   // parent and no context key: the W3a2 item that enters it renders `rommon N >` (N, the line counter) and gives it
   // its own class handling. ──
-  'config-rtr': { name: 'config-rtr', class: 'config', parent: 'config', prompt: '(config-rtr)#', contextKey: 'ipv6 router ospf', grammars: ['nfos'], reserved: true },
-  'config-ipv6-acl': { name: 'config-ipv6-acl', class: 'config', parent: 'config', prompt: '(config-ipv6-acl)#', contextKey: 'ipv6 access-list', grammars: ['nfos'], reserved: true },
-  'config-arp-nacl': { name: 'config-arp-nacl', class: 'config', parent: 'config', prompt: '(config-arp-nacl)#', contextKey: 'arp access-list', grammars: ['nfos'], reserved: true },
-  rommon: { name: 'rommon', class: 'exec', prompt: 'rommon N >', grammars: ['nfos'], reserved: true },
+  'config-rtr': { name: 'config-rtr', class: 'config', parent: 'config', prompt: '(config-rtr)#', contextKey: 'ipv6 router ospf', grammars: ['nfos'] },
+  'config-ipv6-acl': { name: 'config-ipv6-acl', class: 'config', parent: 'config', prompt: '(config-ipv6-acl)#', contextKey: 'ipv6 access-list', grammars: ['nfos'] },
+  'config-arp-nacl': { name: 'config-arp-nacl', class: 'config', parent: 'config', prompt: '(config-arp-nacl)#', contextKey: 'arp access-list', grammars: ['nfos'] },
+  rommon: { name: 'rommon', class: 'exec', prompt: 'rommon N >', grammars: ['nfos'] },
+  'config-ra-guard': { name: 'config-ra-guard', class: 'config', parent: 'config', prompt: '(config-ra-guard)#', contextKey: 'ipv6 nd raguard policy', grammars: ['nfos'] },
+  'config-dhcp-guard': { name: 'config-dhcp-guard', class: 'config', parent: 'config', prompt: '(config-dhcp-guard)#', contextKey: 'ipv6 dhcp guard policy', grammars: ['nfos'] },
+  'config-nd-inspection': { name: 'config-nd-inspection', class: 'config', parent: 'config', prompt: '(config-nd-inspection)#', contextKey: 'ipv6 nd inspection policy', grammars: ['nfos'] },
+  'config-time-range': { name: 'config-time-range', class: 'config', parent: 'config', prompt: '(config-time-range)#', contextKey: 'time-range', grammars: ['nfos'] },
 });
 
 /** @since P0.5 Debug categories are data (`debug <category>` grammar and validation derive from the registry). */

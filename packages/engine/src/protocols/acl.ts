@@ -1,3 +1,4 @@
+import { readTimeRanges, type AclEvaluationContext, type TimeRange } from '../core/time-range.js';
 /**
  * protocols/acl.ts — the access-list daemon (ARCHITECTURE-P3 D12, §2.4 `acl.filter` / `acl.clear`, §2.6 `AclRow`,
  * §3.0 (a) steps 2, 6 and 7, §3.3, §4.2, §4.3, §4.5; [S13] `acl.check` / `acl.verdict`, §3.14; ARCHITECTURE-P3C §3.6
@@ -138,6 +139,12 @@ export const ACL_UNREACH_RATE_NS: SimTime = 500_000_000;
  * (ARCHITECTURE-P3C §3.6; real devices limit the two families separately).
  */
 export const ACL6_UNREACH_RATE_NS: SimTime = 500_000_000;
+/** P4: global idle timeout used by `reflect` entries without a per-entry override. */
+export const ACL_REFLEXIVE_DEFAULT_TIMEOUT_S = 300;
+/** P4: bounded temporary reverse-flow entries per device. */
+export const ACL_REFLEXIVE_SESSION_LIMIT = 1024;
+export const ACL_REFLEXIVE_TIMER_PREFIX = 'acl-reflexive:';
+const ACL_REFLEXIVE_FIN_GRACE_NS: SimTime = 5 * SEC;
 /** @since P3c [S11] ICMPv6 destination-unreachable code 1, "communication administratively prohibited" (RFC 4443). */
 export const ICMPV6_UNREACH_ADMIN = 1;
 /** @since P3 [S13] The `lastIface` of a row counted by a vty `access-class` check. */
@@ -279,12 +286,14 @@ function isAclDelta(delta: Pick<ConfigDelta, 'op' | 'context' | 'line'>): boolea
   if (context.length === 0) {
     if (line[0] === 'access-list') return true;
     if (line[0] === 'ip' && line[1] === 'access-list') return true;
+    if (line[0] === 'ip' && line[1] === 'reflexive-list') return true;
     if (line[0] === 'ipv6' && line[1] === 'access-list') return true; // [S11]
     // the removal of an interface or a `line` section takes its bindings with it
     return delta.op === 'unset' && (line[0] === 'interface' || line[0] === 'line');
   }
   const head = context[0];
   if (head === undefined) return false;
+  if (head[0] === 'ip' && line[0] === 'reflexive-list') return true;
   if (head[0] === 'ip' && head[1] === 'access-list') return true;
   if (head[0] === 'ipv6' && head[1] === 'access-list') return true; // [S11]
   if (head[0] === 'interface') {
@@ -361,6 +370,33 @@ interface LogFlow {
   pending: number;
 }
 
+/** One temporary IPv4 reverse-flow permit created by a matched named extended ACL `reflect` entry. */
+interface ReflexiveSession {
+  readonly id: number;
+  readonly key: string;
+  readonly name: string;
+  readonly protocol: 6 | 17;
+  readonly source: string;
+  readonly destination: string;
+  readonly sourcePort: number;
+  readonly destinationPort: number;
+  readonly timeoutNs: SimTime;
+  readonly createdAt: SimTime;
+  readonly createdPdu: Pdu['id'];
+  readonly createdOn: PortId;
+  lastSeenAt: SimTime;
+  expiresAt: SimTime;
+  lastPdu: Pdu['id'];
+  lastOn: PortId;
+  originFin: boolean;
+  returnFin: boolean;
+  closingAt?: SimTime;
+}
+
+function reflexiveFlowKey(name: string, protocol: number, source: string, sourcePort: number, destination: string, destinationPort: number): string {
+  return `${name}|${protocol}|${source}|${sourcePort}|${destination}|${destinationPort}`;
+}
+
 /** A row's displayed columns, for the "rewrite only when a column changes" test (rule 20). */
 function sameRow(a: AclRow, b: AclRow): boolean {
   return (
@@ -400,6 +436,21 @@ function familyState<L>(): FamilyState<L> {
   return { lists: new Map(), groups: new Map(), vtyLists: [], applied: new Map(), lastUnreachAt: undefined, unreachablesSent: 0, unreachablesLimited: 0 };
 }
 
+function readReflexiveTimeout(config: Pick<ConfigAst, 'root'>): number {
+  for (const node of config.root.children) {
+    const rows = node.key === 'ip' && node.args.length === 0
+      ? node.children.filter(child => child.key === 'reflexive-list')
+      : node.key === 'ip' && node.args[0] === 'reflexive-list' ? [node] : [];
+    for (const row of rows) {
+      const args = node.args.length === 0 ? row.args : node.args.slice(1);
+      if (args[0] !== 'timeout' || args.length !== 2 || !/^\d+$/.test(args[1] ?? '')) continue;
+      const seconds = Number(args[1]);
+      if (Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= 2_147_483) return seconds;
+    }
+  }
+  return ACL_REFLEXIVE_DEFAULT_TIMEOUT_S;
+}
+
 class AclDaemon implements Process {
   readonly name = ACL_PROCESS;
 
@@ -415,12 +466,16 @@ class AclDaemon implements Process {
   private logArmed = false;
   private permitted = 0;
   private denied = 0;
+  private timeRanges: ReadonlyMap<string, TimeRange> = new Map();
+  private globalReflexiveTimeoutSeconds = ACL_REFLEXIVE_DEFAULT_TIMEOUT_S;
+  private readonly reflexiveSessions = new Map<string, ReflexiveSession>();
+  private nextReflexiveId = 1;
 
   // ── Process ──────────────────────────────────────────────────────────────
 
   init(ctx: ProcessCtx): Action[] {
-    this.reconcile(ctx);
-    return [];
+    this.timeRanges = readTimeRanges(ctx.config);
+    return this.reconcile(ctx);
   }
 
   onPdu(_ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
@@ -429,6 +484,15 @@ class AclDaemon implements Process {
   }
 
   onTimer(ctx: ProcessCtx, key: string): Action[] {
+    if (key.startsWith(ACL_REFLEXIVE_TIMER_PREFIX)) {
+      const id = Number(key.slice(ACL_REFLEXIVE_TIMER_PREFIX.length));
+      const found = [...this.reflexiveSessions.entries()].find(([, session]) => session.id === id);
+      if (found === undefined) return [];
+      const [flowKey, session] = found;
+      this.reflexiveSessions.delete(flowKey);
+      this.debug(ctx, `reflexive list ${session.name} session ${session.id} expired`, { session: session.id, list: session.name, lastPdu: session.lastPdu });
+      return [];
+    }
     if (key !== ACL_LOG_TIMER) return [];
     const out: Action[] = [];
     for (const [k, flow] of this.flows) {
@@ -448,9 +512,9 @@ class AclDaemon implements Process {
   }
 
   onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
+    if (delta.line[0] === 'time-range' || delta.context.some(c => c[0] === 'time-range')) this.timeRanges = readTimeRanges(ctx.config);
     if (!isAclDelta(delta)) return [];
-    this.reconcile(ctx);
-    return [];
+    return this.reconcile(ctx);
   }
 
   onRequest(ctx: ProcessCtx, req: ProcessRequest): Action[] {
@@ -482,6 +546,26 @@ class AclDaemon implements Process {
       state['applied6'] = Array.from(this.v6.applied, ([list, applied]) => ({ list, applied }));
       state['unreachables6Sent'] = this.v6.unreachablesSent;
       state['unreachables6Limited'] = this.v6.unreachablesLimited;
+    }
+    const hasReflexiveConfig = [...this.v4.lists.values()].some(list => list.entries.some(row =>
+      row.entry.kind === 'evaluate' || (row.entry.kind === 'extended' && row.entry.reflect !== undefined),
+    ));
+    if (this.reflexiveSessions.size > 0 || hasReflexiveConfig) {
+      state['reflexiveSessions'] = [...this.reflexiveSessions.values()].map(session => ({
+        id: session.id,
+        name: session.name,
+        protocol: protocolName(session.protocol),
+        source: `${session.source}:${session.sourcePort}`,
+        destination: `${session.destination}:${session.destinationPort}`,
+        createdAt: session.createdAt,
+        lastSeenAt: session.lastSeenAt,
+        expiresAt: session.expiresAt,
+        createdPdu: session.createdPdu,
+        lastPdu: session.lastPdu,
+        createdOn: session.createdOn,
+        lastOn: session.lastOn,
+        closingAt: session.closingAt,
+      }));
     }
     return { process: ACL_PROCESS, state } as StateView;
   }
@@ -545,7 +629,8 @@ class AclDaemon implements Process {
    * (family 4 first); a row is written only when a column changes; rows of anything else are deleted. Idempotent;
    * nothing is written in a world without a binding.
    */
-  private reconcile(ctx: ProcessCtx): void {
+  private reconcile(ctx: ProcessCtx): Action[] {
+    this.globalReflexiveTimeoutSeconds = readReflexiveTimeout(ctx.config);
     const runsVty = ctx.model.processes.includes('vty');
     this.v4.lists = readAcls(ctx.config);
     this.v4.groups = this.resolveGroups(ctx, readAccessGroups(ctx.config));
@@ -564,9 +649,10 @@ class AclDaemon implements Process {
       if (port !== undefined) noUnreach.add(port);
     }
     this.noUnreachables = noUnreach;
+    const pruned = this.pruneReflexiveSessions(ctx);
 
     const table = this.table(ctx);
-    if (table === undefined) return;
+    if (table === undefined) return pruned;
     const wanted = new Set<string>();
     for (const [name, text] of this.v4.applied) {
       const list = this.v4.lists.get(name)!;
@@ -596,6 +682,28 @@ class AclDaemon implements Process {
       this.writeRows(ctx, table, rows, wanted);
     }
     for (const row of table.rows()) if (!wanted.has(row.key)) table.delete(row.key, 'cleared');
+    return pruned;
+  }
+
+  /** Remove temporary entries whose named reflector or evaluation point is no longer active on a filter. */
+  private pruneReflexiveSessions(ctx: ProcessCtx): Action[] {
+    const reflectors = new Set<string>();
+    const evaluators = new Set<string>();
+    for (const listName of this.v4.applied.keys()) {
+      const list = this.v4.lists.get(listName);
+      for (const row of list?.entries ?? []) {
+        if (row.entry.kind === 'evaluate') evaluators.add(row.entry.name);
+        else if (row.entry.kind === 'extended' && row.entry.reflect !== undefined) reflectors.add(row.entry.reflect.name);
+      }
+    }
+    const actions: Action[] = [];
+    for (const [key, session] of this.reflexiveSessions) {
+      if (reflectors.has(session.name) && evaluators.has(session.name)) continue;
+      this.reflexiveSessions.delete(key);
+      actions.push({ type: 'cancelTimer', key: `${ACL_REFLEXIVE_TIMER_PREFIX}${session.id}` });
+      this.debug(ctx, `reflexive list ${session.name} session ${session.id} removed because its ACL binding was changed`, { session: session.id, list: session.name });
+    }
+    return actions;
   }
 
   /** Write the fresh rows of one list: an unchanged entry keeps its counters and last match; a changed one restarts. */
@@ -645,6 +753,57 @@ class AclDaemon implements Process {
 
   // ── acl.filter ───────────────────────────────────────────────────────────
 
+  private reverseSession(name: string, tuple: PacketTuple): ReflexiveSession | undefined {
+    if ((tuple.proto !== IPPROTO_TCP && tuple.proto !== IPPROTO_UDP) || tuple.srcPort === undefined || tuple.dstPort === undefined) return undefined;
+    return this.reflexiveSessions.get(reflexiveFlowKey(name, tuple.proto, tuple.dst, tuple.dstPort, tuple.src, tuple.srcPort));
+  }
+
+  private touchReflexive(ctx: ProcessCtx, session: ReflexiveSession, tuple: PacketTuple, pdu: Pdu, iface: PortId, origin: boolean): Action[] {
+    session.lastSeenAt = ctx.now;
+    session.lastPdu = pdu.id;
+    session.lastOn = iface;
+    const flags = tuple.tcpFlags ?? 0;
+    if (session.protocol === IPPROTO_TCP && (flags & 0x04) !== 0) {
+      this.reflexiveSessions.delete(session.key);
+      this.debug(ctx, `reflexive list ${session.name} session ${session.id} closed by TCP reset`, { session: session.id, list: session.name, pdu: pdu.id });
+      return [{ type: 'cancelTimer', key: `${ACL_REFLEXIVE_TIMER_PREFIX}${session.id}` }];
+    }
+    if (session.protocol === IPPROTO_TCP && (flags & 0x01) !== 0) {
+      if (origin) session.originFin = true;
+      else session.returnFin = true;
+    }
+    if (session.closingAt !== undefined) return [];
+    const gracefulClose = session.protocol === IPPROTO_TCP && session.originFin && session.returnFin;
+    const delay = gracefulClose ? ACL_REFLEXIVE_FIN_GRACE_NS : session.timeoutNs;
+    session.expiresAt = ctx.now + delay;
+    if (gracefulClose) session.closingAt = ctx.now;
+    return [{ type: 'timer', key: `${ACL_REFLEXIVE_TIMER_PREFIX}${session.id}`, delay }];
+  }
+
+  private reflectSession(ctx: ProcessCtx, reflect: { readonly name: string; readonly timeoutSeconds?: number }, tuple: PacketTuple, pdu: Pdu, iface: PortId): Action[] {
+    if ((tuple.proto !== IPPROTO_TCP && tuple.proto !== IPPROTO_UDP) || tuple.srcPort === undefined || tuple.dstPort === undefined || tuple.fragment === 'non-initial') return [];
+    if (tuple.proto === IPPROTO_TCP && ((tuple.tcpFlags ?? 0) & 0x02) === 0) return [];
+    if (tuple.proto === IPPROTO_TCP && ((tuple.tcpFlags ?? 0) & 0x10) !== 0) return [];
+    const key = reflexiveFlowKey(reflect.name, tuple.proto, tuple.src, tuple.srcPort, tuple.dst, tuple.dstPort);
+    const existing = this.reflexiveSessions.get(key);
+    if (existing !== undefined) return this.touchReflexive(ctx, existing, tuple, pdu, iface, true);
+    if (this.reflexiveSessions.size >= ACL_REFLEXIVE_SESSION_LIMIT) {
+      this.debug(ctx, `reflexive list ${reflect.name} could not create a session: the ${ACL_REFLEXIVE_SESSION_LIMIT}-entry bound is full`, { list: reflect.name, pdu: pdu.id });
+      return [];
+    }
+    const timeoutNs = (reflect.timeoutSeconds ?? this.globalReflexiveTimeoutSeconds) * SEC;
+    const id = this.nextReflexiveId++;
+    const session: ReflexiveSession = {
+      id, key, name: reflect.name, protocol: tuple.proto, source: tuple.src, destination: tuple.dst,
+      sourcePort: tuple.srcPort, destinationPort: tuple.dstPort, timeoutNs, createdAt: ctx.now, createdPdu: pdu.id,
+      createdOn: iface, lastSeenAt: ctx.now, expiresAt: ctx.now + timeoutNs, lastPdu: pdu.id, lastOn: iface,
+      originFin: false, returnFin: false,
+    };
+    this.reflexiveSessions.set(key, session);
+    this.debug(ctx, `reflexive list ${reflect.name} created session ${id} from ${packetText(tuple)}`, { session: id, list: reflect.name, pdu: pdu.id, iface });
+    return [{ type: 'timer', key: `${ACL_REFLEXIVE_TIMER_PREFIX}${id}`, delay: timeoutNs }];
+  }
+
   private filter(ctx: ProcessCtx, req: Extract<ProcessRequest, { kind: 'acl.filter' }>): Action[] {
     const name = this.v4.groups.get(req.iface)?.[req.dir];
     // no binding (ipv4 and acl read the same lines, so only a fixture gets here): the packet goes on untouched
@@ -663,7 +822,16 @@ class AclDaemon implements Process {
       });
       return [req.onPermit];
     }
-    const d = evaluateAcl(list, tuple);
+    let reverseMatch: ReflexiveSession | undefined;
+    const evaluation: AclEvaluationContext = {
+      timeRanges: this.timeRanges,
+      clock: ctx.clock(),
+      reflexiveMatch: (reflexiveName, candidate) => {
+        reverseMatch = this.reverseSession(reflexiveName, candidate);
+        return reverseMatch !== undefined;
+      },
+    };
+    const d = evaluateAcl(list, tuple, evaluation);
     this.count(ctx, 4, name, d.seq ?? 'implicit', req.iface, req.dir, req.pdu.id);
     const verb = d.action === 'permit' ? 'permitted' : 'denied';
     this.debug(ctx, `${lineText(name, d)} ${verb} ${packetText(tuple)} ${dirWord} on ${req.iface}`, {
@@ -672,7 +840,13 @@ class AclDaemon implements Process {
     const logs = this.logActions(name, list, d, tuple, () => inputText(req.pdu, req.dir === 'in' ? req.iface : req.inPort));
     if (d.action === 'permit') {
       this.permitted++;
-      return [req.onPermit, ...logs];
+      const entry = d.index === undefined ? undefined : list.entries[d.index]?.entry;
+      const sessionActions = entry?.kind === 'extended' && entry.reflect !== undefined
+        ? this.reflectSession(ctx, entry.reflect, tuple, req.pdu, req.iface)
+        : entry?.kind === 'evaluate' && reverseMatch !== undefined
+          ? this.touchReflexive(ctx, reverseMatch, tuple, req.pdu, req.iface, false)
+          : [];
+      return [req.onPermit, ...logs, ...sessionActions];
     }
     this.denied++;
     const out: Action[] = [
@@ -732,7 +906,7 @@ class AclDaemon implements Process {
       });
       return [req.onPermit];
     }
-    const d = evaluateAcl6(list, tuple);
+    const d = evaluateAcl6(list, tuple, this.timeRanges.size ? { timeRanges: this.timeRanges, clock: ctx.clock() } : undefined);
     const seq = seqKey6(d);
     this.count(ctx, 6, name, seq, req.iface, req.dir, req.pdu.id);
     const verb = d.action === 'permit' ? 'permitted' : 'denied';
@@ -903,7 +1077,8 @@ class AclDaemon implements Process {
     const entry = d.index === undefined ? undefined : list.entries[d.index]?.entry;
     if (entry === undefined || d.seq === null) return [];
     const logInput = entry.kind === 'extended' && entry.logInput === true;
-    if (entry.log !== true && !logInput) return [];
+    const log = (entry.kind === 'standard' || entry.kind === 'extended') && entry.log === true;
+    if (!log && !logInput) return [];
     const verb = d.action === 'permit' ? 'permitted' : 'denied';
     const inp = logInput ? input?.() : undefined;
     const what = list.type === 'standard' ? t.src : packetText(t, inp);
@@ -962,7 +1137,7 @@ class AclDaemon implements Process {
       this.debug(ctx, `list ${name} is not defined: permitted ${packetText(tuple)} inbound on the vty lines`, { list: name, token: req.token, action: 'permit' });
       return [verdict('permit', 'implicit')];
     }
-    const d = evaluateAcl(list, tuple);
+    const d = evaluateAcl(list, tuple, this.timeRanges.size ? { timeRanges: this.timeRanges, clock: ctx.clock() } : undefined);
     this.count(ctx, 4, name, d.seq ?? 'implicit', ACL_VTY_IFACE, 'in', undefined);
     if (d.action === 'permit') this.permitted++;
     else this.denied++;
@@ -989,7 +1164,7 @@ class AclDaemon implements Process {
       this.debug(ctx, `ipv6 list ${name} is not defined: permitted ${packetText(tuple)} inbound on the vty lines`, { family: 6, list: name, token: req.token, action: 'permit' });
       return [verdict('permit', 'implicit')];
     }
-    const d = evaluateAcl6(list, tuple);
+    const d = evaluateAcl6(list, tuple, this.timeRanges.size ? { timeRanges: this.timeRanges, clock: ctx.clock() } : undefined);
     const seq = seqKey6(d);
     this.count(ctx, 6, name, seq, ACL_VTY_IFACE, 'in', undefined);
     if (d.action === 'permit') this.permitted++;

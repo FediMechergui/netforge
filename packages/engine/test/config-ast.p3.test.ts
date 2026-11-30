@@ -171,7 +171,7 @@ describe('sequenced lists (D12)', () => {
     ]);
     // a taken number is a no-op; a leading number is not a sequence number at global level
     expect(ast.apply(GLOBAL, t('access-list 10 deny host 10.0.0.1'), false, { seq: 20 })).toBeUndefined();
-    expect(sequencedListOf(GLOBAL, t('access-list 10 deny any'))).toBe('10');
+    expect(sequencedListOf(GLOBAL, t('access-list 10 deny any'))).toBe(JSON.stringify(['ip', '10']));
     expect(isSequencedSectionContext(GLOBAL)).toBe(false);
     // `no access-list 10` still removes the whole list (P2)
     ast.unset(GLOBAL, t('access-list 10'));

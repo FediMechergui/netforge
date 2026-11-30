@@ -16,6 +16,7 @@ import {
   TOPOLOGY_SCHEMA_ID_1_2,
   TOPOLOGY_SCHEMA_ID_1_3,
   TOPOLOGY_SCHEMA_ID_1_4,
+  TOPOLOGY_SCHEMA_ID_1_5,
   schemaIdFor,
   type Topology,
 } from '../src/contracts/topology.js';
@@ -120,11 +121,11 @@ const P2_ONLY = 'profile: must be "P2"; leave it out for the classic (P1) defaul
 const P2_OR_P3 = 'profile: must be "P2" or "P3"; leave it out for the classic (P1) defaults';
 
 describe('the 1.3 id and schemaIdFor', () => {
-  it('appends 1.3 to the accepted ids and makes it the latest; the exporter id stays 1.1', () => {
+  it('appends 1.3 to the accepted ids and preserves it in the version ladder; the exporter id stays 1.1', () => {
     expect(TOPOLOGY_SCHEMA_ID_1_3).toBe('netforge.topology/1.3');
     // ARCHITECTURE-P3C §9.2 item 10 (W1a io): 1.4 follows 1.3 and is now the latest
-    expect(TOPOLOGY_SCHEMA_IDS).toEqual([TOPOLOGY_SCHEMA_ID_1_0, TOPOLOGY_SCHEMA_ID_1_1, TOPOLOGY_SCHEMA_ID_1_2, TOPOLOGY_SCHEMA_ID_1_3, TOPOLOGY_SCHEMA_ID_1_4]);
-    expect(LATEST_TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_4);
+    expect(TOPOLOGY_SCHEMA_IDS).toEqual([TOPOLOGY_SCHEMA_ID_1_0, TOPOLOGY_SCHEMA_ID_1_1, TOPOLOGY_SCHEMA_ID_1_2, TOPOLOGY_SCHEMA_ID_1_3, TOPOLOGY_SCHEMA_ID_1_4, TOPOLOGY_SCHEMA_ID_1_5]);
+    expect(LATEST_TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_5);
     expect(TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_1);
   });
 
@@ -227,13 +228,13 @@ describe('the profile field set of each version', () => {
   it('the load gate keeps a 1.3 profile and normalises the in-memory id to 1.3; the exporter id stays per profile', () => {
     // ARCHITECTURE-P3C §9.2 item 10 (W1a io): the in-memory id is the latest, now 1.4; the exporter ids do not move
     const loaded = prepareTopologyLoad(json(inProfile('P3')), catalog);
-    expect(loaded).toEqual({ ...inProfile('P3'), schema: TOPOLOGY_SCHEMA_ID_1_4 });
+    expect(loaded).toEqual({ ...inProfile('P3'), schema: LATEST_TOPOLOGY_SCHEMA_ID });
     expect(schemaIdFor(loaded)).toBe(TOPOLOGY_SCHEMA_ID_1_3);
     const p2 = prepareTopologyLoad(json(inProfile('P2')), catalog);
-    expect(p2).toEqual({ ...inProfile('P2'), schema: TOPOLOGY_SCHEMA_ID_1_4 });
+    expect(p2).toEqual({ ...inProfile('P2'), schema: LATEST_TOPOLOGY_SCHEMA_ID });
     expect(schemaIdFor(p2)).toBe(TOPOLOGY_SCHEMA_ID_1_2);
     const p1 = prepareTopologyLoad(json(p1Doc()), catalog);
-    expect(p1).toEqual({ ...p1Doc(), schema: TOPOLOGY_SCHEMA_ID_1_4 });
+    expect(p1).toEqual({ ...p1Doc(), schema: LATEST_TOPOLOGY_SCHEMA_ID });
     expect(schemaIdFor(p1)).toBe(TOPOLOGY_SCHEMA_ID_1_1);
   });
 });
@@ -284,7 +285,7 @@ describe('[S32] the hosts\' files store in schema 1.3', () => {
     expect(Object.keys((JSON.parse(text) as { devices: object[] }).devices[0]!)).toEqual(['id', 'type', 'name', 'position', 'config', 'files']);
     expect(topologyFromJson(text)).toEqual(t);
     // ARCHITECTURE-P3C §9.2 item 10 (W1a io): the load gate's in-memory id is the latest, now 1.4
-    expect(prepareTopologyLoad(json(t), catalog)).toEqual({ ...t, schema: TOPOLOGY_SCHEMA_ID_1_4 });
+    expect(prepareTopologyLoad(json(t), catalog)).toEqual({ ...t, schema: LATEST_TOPOLOGY_SCHEMA_ID });
     expect(topologyToJson(hostDoc(inProfile('P2')))).toBe(HOST_DOC_JSON.replace('    "version": 1\n  }\n}\n', '    "version": 1\n  },\n  "profile": "P2"\n}\n'));
   });
 

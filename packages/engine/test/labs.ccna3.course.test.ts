@@ -2,11 +2,11 @@
  * P3 W5 course: the CCNA 3 lab catalogue's course order (ARCHITECTURE-P3 §7 W5 "course", §11.1, §11.2;
  * sim/scenarios/ccna3/index.ts; the twin of the catalogue cases of `labs.ccna2.solutions.test.ts`).
  *
- *   • `CCNA3_LAB_ORDER` names the 21 labs of the approved plan (§8.4, §8.5) exactly once each — the 16 MUST labs, the
+ *   • `CCNA3_LAB_ORDER` names the 26 labs of the approved plan (§8.4, §8.5) exactly once each — the 16 MUST labs, the
  *     two approved SHOULD labs (24 [S18], 40 [S32]) and the three approved COULD labs (10 and 33 [C1], 25 [C13]) — in
  *     the order the lesson skeleton (curriculum/ccna3/lessons.ts) meets them, the two W6 automation labs included;
  *     every name is the lab of exactly one lesson, and no lesson names a lab the order does not know;
- *   • `CCNA3_LABS` is every lab of the eleven lab files (the ten W5 area files and W6's automation.ts, §9.2 item 40g)
+ *   • `CCNA3_LABS` is every lab of the thirteen lab files (the ten W5 area files and W6's automation.ts, §9.2 item 40g)
  *     sorted by that order (a name whose lab has not landed yet is absent, as in CCNA 2), each lab sits in the file
  *     its area owns (§11.2), and every lab is named in the order;
  *   • every lab a lesson points at is in `SCENARIOS` exactly once as a `ccna3-lab` (§11.3), the two W6 automation labs
@@ -26,6 +26,8 @@ import {
   CCNA3_DISCOVERY_LABS,
   CCNA3_EIGRP_LABS,
   CCNA3_HARDENING_LABS,
+  CCNA3_MGMT_LABS,
+  CCNA3_FILES_LABS,
   CCNA3_LABS,
   CCNA3_LAB_ORDER,
   CCNA3_OSPF_LABS,
@@ -38,14 +40,14 @@ import {
 import { SCENARIOS } from '../src/sim/scenarios.js';
 
 /**
- * The eleven lab files — the ten area files of W5 and W6's automation.ts (§9.2 item 40g) — with the lab names §11.1
+ * The thirteen lab files — the ten area files of W5 and W6's automation.ts (§9.2 item 40g) — with the lab names §11.1
  * and §11.2 give each. The automation file holds labs 38 and 40 since the [S32] flip step (W6b, §9.2 item 40m).
  */
 const FILES: readonly { file: string; labs: readonly ScenarioInfo[]; names: readonly string[] }[] = [
   {
     file: 'ospf',
     labs: CCNA3_OSPF_LABS,
-    names: ['ccna3-ospf-dr-election', 'ccna3-ospf-single-area', 'ccna3-ospf-cost', 'ccna3-ospf-default-route', 'ccna3-troubleshoot-ospf'],
+    names: ['ccna3-ospf-dr-election', 'ccna3-ospf-single-area', 'ccna3-ospf-cost', 'ccna3-ospf-default-route', 'ccna3-troubleshoot-ospf', 'ccna3-ospf-multi-area', 'ccna3-ospf-ipv6'],
   },
   { file: 'eigrp', labs: CCNA3_EIGRP_LABS, names: ['ccna3-eigrp-feasible-successor', 'ccna3-troubleshoot-eigrp'] },
   { file: 'acl', labs: CCNA3_ACL_LABS, names: ['ccna3-acl-standard', 'ccna3-acl-extended', 'ccna3-acl-edit-verify'] },
@@ -55,20 +57,22 @@ const FILES: readonly { file: string; labs: readonly ScenarioInfo[]; names: read
   { file: 'qos', labs: CCNA3_QOS_LABS, names: ['ccna3-qos-voice-first'] },
   { file: 'discovery', labs: CCNA3_DISCOVERY_LABS, names: ['ccna3-discover-neighbours'] },
   { file: 'time', labs: CCNA3_TIME_LABS, names: ['ccna3-time-and-logs'] },
+  { file: 'mgmt', labs: CCNA3_MGMT_LABS, names: ['ccna3-watch-the-network'] },
+  { file: 'files', labs: CCNA3_FILES_LABS, names: ['ccna3-backup-and-upgrade'] },
   { file: 'troubleshooting', labs: CCNA3_TROUBLESHOOTING_LABS, names: ['ccna3-troubleshoot-enterprise'] },
-  { file: 'automation', labs: CCNA3_AUTOMATION_LABS, names: ['ccna3-restconf-change', 'ccna3-script-inventory'] },
+  { file: 'automation', labs: CCNA3_AUTOMATION_LABS, names: ['ccna3-restconf-change', 'ccna3-playbook-vlans', 'ccna3-script-inventory'] },
 ];
 
 /** The lessons of the skeleton in teaching order. */
 const LESSONS = CCNA3_MODULES.flatMap((m) => m.lessons);
 
-/** Every lab of the eleven files, in file order. */
+/** Every lab of the thirteen files, in file order. */
 const ALL_FILE_LABS: readonly ScenarioInfo[] = FILES.flatMap((f) => f.labs);
 
 describe('CCNA3 labs: the course order', () => {
-  it('names the 21 labs of the approved plan once each, frozen', () => {
-    expect(CCNA3_LAB_ORDER).toHaveLength(21);
-    expect(new Set(CCNA3_LAB_ORDER).size).toBe(21);
+  it('names the 26 labs of the approved plan once each, frozen', () => {
+    expect(CCNA3_LAB_ORDER).toHaveLength(26);
+    expect(new Set(CCNA3_LAB_ORDER).size).toBe(26);
     expect(Object.isFrozen(CCNA3_LAB_ORDER)).toBe(true);
     for (const name of CCNA3_LAB_ORDER) expect(name, name).toMatch(/^ccna3(-[a-z0-9]+)+$/);
     // the lab files' names (the two automation labs included) are exactly the order's names
@@ -93,7 +97,7 @@ describe('CCNA3 labs: the course order', () => {
 });
 
 describe('CCNA3 labs: the catalogue', () => {
-  it('sorts every lab of the eleven files by the course order, each lab in the file of its area', () => {
+  it('sorts every lab of the thirteen files by the course order, each lab in the file of its area', () => {
     const names = ALL_FILE_LABS.map((l) => l.name);
     expect(new Set(names).size).toBe(names.length);
     for (const f of FILES) {

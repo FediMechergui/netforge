@@ -54,7 +54,7 @@
  * `clear ip ospf process` applies it (the instructions say so). Lab 03 starts with the three router ports of the shared segment shut, so the priorities
  * are in place before the first election: the reference solution enables all three in one instant.
  */
-import type { ScenarioInfo } from '../../../contracts/scenario.js';
+import type { LabAssertion, ScenarioInfo } from '../../../contracts/scenario.js';
 import { SEC } from '../../../contracts/time.js';
 import { MASK24, MASK30, PC, ROUTER, SERVER, SWITCH, accessPort, cable, configFragmentFault, configText, device, link, section, topology, type ScheduledFault } from '../kit.js';
 import { pcConfig } from '../templates.js';
@@ -724,6 +724,7 @@ function defaultLabInternalConfig(name: string, rid: string, uplink: string[], l
 /** R1 at the edge (a static default toward ISP), R2 and R3 inside with a host each; ISP runs no OSPF. */
 export const ccna3OspfDefaultRoute: ScenarioInfo = {
   name: 'ccna3-ospf-default-route',
+  version: 2,
   category: 'ccna3-lab',
   labType: 'build',
   course: 'CCNA 3',
@@ -736,6 +737,7 @@ export const ccna3OspfDefaultRoute: ScenarioInfo = {
     'Match the hello and dead intervals on both ends of a link',
     'Advertise an edge router\'s default route into OSPF',
     'Read an external type-2 route and its cost on the other routers',
+    'Measure how quickly routing settles after a link failure',
   ],
   tags: ['ospf', 'default route', 'default-information originate', 'external route', 'hello interval', 'dead interval', 'timers'],
   difficulty: 2,
@@ -758,6 +760,7 @@ export const ccna3OspfDefaultRoute: ScenarioInfo = {
     '- On R1, advertise the default route into OSPF with `default-information originate` (without `always`: R1 should advertise it only while it has one itself).',
     '- On R2 and R3, `show ip route` now shows the default as an external route (`O*E2`). An external type-2 route keeps the cost R1 gave it (1), however far away R1 is.',
     `- Ping SRV (\`${OSPF_DEFAULT_LAB_SERVER}\`) from PC2 and from PC3.`,
+    '- Open the convergence panel and measure routing after cutting the R1–R2 cable. The check repeats this fault in a disposable copy: OSPF must settle within 25 s. This measures stability, not continued connectivity: R2 has no alternate uplink. Restore the cable before checking the complete lab.',
     '',
     '*Timing: routers take 45 s to boot, and every OSPF link here is point-to-point, so the routes come about 15 s after a link comes up: about a minute before the first ping.*',
   ].join('\n'),
@@ -823,7 +826,7 @@ export const ccna3OspfDefaultRoute: ScenarioInfo = {
       id: 'matching-timers',
       title: 'R1 and R2 agree on their timers',
       description: `Both ends of the R1–R2 link send a hello every ${OSPF_DEFAULT_LAB_HELLO_S} s with a dead interval of ${OSPF_DEFAULT_LAB_DEAD_S} s, and R1 and R2 are fully adjacent.`,
-      points: 25,
+      points: 20,
       hint: 'Without a dead-interval line, the dead interval follows the hello interval: four times as long.',
       assertions: [
         { kind: 'table', device: 'R1', table: 'ospf-interfaces', where: { port: 'GigabitEthernet0/1', helloS: OSPF_DEFAULT_LAB_HELLO_S, deadS: OSPF_DEFAULT_LAB_DEAD_S }, exists: true },
@@ -837,7 +840,7 @@ export const ccna3OspfDefaultRoute: ScenarioInfo = {
       id: 'originate-default',
       title: 'R1 advertises its default route',
       description: 'R1 advertises the default route into OSPF while it holds one (an external advertisement for 0.0.0.0).',
-      points: 25,
+      points: 20,
       hint: 'The command lives under the routing process. `always` would advertise the default even with no way out.',
       assertions: [
         { kind: 'fact', device: 'R1', fact: 'ospf.defaultOriginate', equals: 'on', feedback: 'Advertise the default only while R1 has one: no `always`.' },
@@ -849,7 +852,7 @@ export const ccna3OspfDefaultRoute: ScenarioInfo = {
       id: 'default-everywhere',
       title: 'R2 and R3 know the way out',
       description: 'R2 and R3 reach the provider through an external type-2 default route of cost 1 learned from R1.',
-      points: 25,
+      points: 20,
       dependsOn: ['matching-timers', 'originate-default'],
       assertions: [
         { kind: 'route', device: 'R2', destination: OSPF_DEFAULT_LAB_SERVER, source: 'O', routeType: 'E2', network: '0.0.0.0/0', nextHop: '10.0.12.1', metric: 1 },
@@ -861,13 +864,23 @@ export const ccna3OspfDefaultRoute: ScenarioInfo = {
       id: 'reach-the-server',
       title: 'Both hosts reach the server',
       description: `PC2 and PC3 ping SRV (${OSPF_DEFAULT_LAB_SERVER}).`,
-      points: 25,
+      points: 20,
       dependsOn: ['default-everywhere'],
       assertions: [
         { kind: 'connectivity', from: 'PC2', to: 'SRV', expect: 'success' },
         { kind: 'connectivity', from: 'PC3', to: 'SRV', expect: 'success' },
       ],
       feedbackOnFail: 'A ping needs a way out and a way back: ISP routes 10.0.0.0/8 to R1, and R1 knows every LAN inside through OSPF.',
+    },
+    {
+      id: 'convergence', title: 'Routing settles after the cable fails', points: 20,
+      description: 'With the R1–R2 adjacency working, cutting its cable settles OSPF routing within 25 s.',
+      dependsOn: ['matching-timers'],
+      assertions: [
+        { kind: 'neighbor', device: 'R1', protocol: 'ospf', neighbor: 'R2', state: 'full' },
+        { kind: 'convergence', protocol: 'routing', only: 'ospf', fault: { cut: { a: 'R1', b: 'R2' } }, withinMs: 25_000 },
+      ],
+      feedbackOnFail: 'First establish the adjacency with matching timers, then measure the routing changes after the cable failure.',
     },
   ],
   solution: {
@@ -892,6 +905,7 @@ export const TROUBLE_DUPLICATE_RID = '2.2.2.2';
 /** PC1 – R1 – R2 – R3 – PC3, both router links point-to-point; R3 starts without OSPF (a hidden change adds it). */
 export const ccna3TroubleshootOspf: ScenarioInfo = {
   name: 'ccna3-troubleshoot-ospf',
+  version: 2,
   category: 'ccna3-lab',
   labType: 'troubleshoot',
   course: 'CCNA 3',
@@ -903,11 +917,12 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
     'Find why two routers will not become neighbours from the interface and neighbour views',
     'Find why a network is missing from the routing tables of the other routers',
     'Recognise a duplicate router ID, and apply a corrected one to a running process',
+    'Repair a message-digest key mismatch and a database-description MTU mismatch',
     'Prove the repair from end to end',
   ],
-  tags: ['ospf', 'troubleshooting', 'neighbours', 'area mismatch', 'wildcard mask', 'router id', 'lsdb'],
+  tags: ['ospf', 'troubleshooting', 'neighbours', 'area mismatch', 'wildcard mask', 'router id', 'lsdb', 'authentication', 'MTU'],
   difficulty: 3,
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   requires: [PC, ROUTER],
   seed: 307,
   instructions: [
@@ -916,6 +931,7 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
     'PC1 (`10.1.0.10`) sits behind R1 `GigabitEthernet0/0` (`10.1.0.1/24`). R1 `GigabitEthernet0/1` (`10.0.12.1/30`) is cabled to R2 `GigabitEthernet0/0` (`.2`), and R2 `GigabitEthernet0/1` (`10.0.23.1/30`) to R3 `GigabitEthernet0/0` (`.2`); both router links are point-to-point networks. PC3 (`10.3.0.10`) sits behind R3 `GigabitEthernet0/1` (`10.3.0.1/24`).',
     '',
     'The design: every router runs OSPF process 1 with every interface in area 0, the router IDs are `1.1.1.1`, `2.2.2.2` and `3.3.3.3`, and the two host LANs are passive. Since a round of changes shortly after start-up:',
+    'R1–R2 must use message-digest authentication, key ID 1 and the shared lab key AreaKey1. Both ends of R2–R3 must use IP MTU 1500. Five saved faults affect the wildcard, area, router ID, authentication key and MTU.',
     '',
     '- R1 and R2 do not become neighbours, and neither do R2 and R3.',
     '- The LAN of PC1 is not advertised: even with every neighbour back, the other routers would have no route to it.',
@@ -927,6 +943,8 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
     '- Will not peer: `show ip ospf neighbor`, then `show ip ospf interface` on both ends of each router link. The interface view names the last hello the interface refused, and why. Both ends of a link must be in the same area, and no two routers may share a router ID.',
     '- Missing route: `show ip ospf interface brief` on R1 lists the interfaces OSPF runs on. Check the wildcard of each network statement against the address it should match.',
     '- Router ID: `show ip protocols` names the ID each router uses. After you correct a router ID, apply it with `clear ip ospf process` (answer yes): until then the router keeps the old one.',
+    '- Authentication: compare ip ospf authentication message-digest and ip ospf message-digest-key 1 md5 AreaKey1 on the R1–R2 interfaces. A key typo prevents a valid hello even after the area is repaired. Keep authentication enabled.',
+    '- Database exchange: after correcting R3’s ID, an MTU mismatch can still hold R3 in ExStart and R2 in Exchange. Compare ip mtu on both ends of R2–R3 and restore 1500. The lower-MTU endpoint has the higher router ID in this lab.',
     '- Prove the result: ping PC3 from PC1, and compare `show ip ospf database` on the three routers.',
     '',
     '*Timing: routers take 45 s to boot, and both router links are point-to-point, so the routes come about 15 s after a neighbour forms: about a minute after each repair.*',
@@ -945,7 +963,7 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
           configText([
             ['hostname R1'],
             routedPort('GigabitEthernet0/0', '10.1.0.1', MASK24),
-            routedPort('GigabitEthernet0/1', '10.0.12.1', MASK30, ['ip ospf network point-to-point']),
+            routedPort('GigabitEthernet0/1', '10.0.12.1', MASK30, ['ip ospf network point-to-point', 'ip ospf authentication message-digest', 'ip ospf message-digest-key 1 md5 AreaKey1']),
             ospfSection(['router-id 1.1.1.1', 'passive-interface GigabitEthernet0/0', 'network 10.1.0.0 0.0.0.255 area 0', 'network 10.0.12.0 0.0.0.3 area 0']),
           ]),
         ),
@@ -957,7 +975,7 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
           220,
           configText([
             ['hostname R2'],
-            routedPort('GigabitEthernet0/0', '10.0.12.2', MASK30, ['ip ospf network point-to-point']),
+            routedPort('GigabitEthernet0/0', '10.0.12.2', MASK30, ['ip ospf network point-to-point', 'ip ospf authentication message-digest', 'ip ospf message-digest-key 1 md5 AreaKey1']),
             routedPort('GigabitEthernet0/1', '10.0.23.1', MASK30, ['ip ospf network point-to-point']),
             ospfSection(['router-id 2.2.2.2', 'network 10.0.12.0 0.0.0.3 area 0', 'network 10.0.23.0 0.0.0.3 area 0']),
           ]),
@@ -1000,20 +1018,24 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
       ' network 10.0.23.0 0.0.0.3 area 0',
       ' network 10.3.0.0 0.0.0.255 area 0',
     ]),
+    savedFragment('r2', ['interface GigabitEthernet0/0', ' ip ospf message-digest-key 1 md5 AreaKye1']),
+    savedFragment('r3', ['interface GigabitEthernet0/0', ' ip mtu 1400']),
   ],
   tasks: [
     {
       id: 'neighbours',
       title: 'R1 and R2 are neighbours again',
-      description: 'R2 GigabitEthernet0/0 is back in area 0, and R1 and R2 are fully adjacent.',
+      description: 'R2 GigabitEthernet0/0 is back in area 0, both ends retain message-digest authentication with the intended key, and R1 and R2 are fully adjacent.',
       points: 25,
       hint: 'An interface line under the interface wins over every network statement for that interface.',
       assertions: [
         { kind: 'fact', device: 'R2', fact: 'ospf.ifaceArea', subject: 'GigabitEthernet0/0', equals: '0.0.0.0' },
+        { kind: 'table', device: 'R1', table: 'ospf-interfaces', where: { port: 'GigabitEthernet0/1', auth: 'md5' }, exists: true },
+        { kind: 'table', device: 'R2', table: 'ospf-interfaces', where: { port: 'GigabitEthernet0/0', auth: 'md5' }, exists: true },
         { kind: 'neighbor', device: 'R1', protocol: 'ospf', neighbor: 'R2', iface: 'GigabitEthernet0/1', state: 'full' },
         { kind: 'neighbor', device: 'R2', protocol: 'ospf', neighbor: 'R1', iface: 'GigabitEthernet0/0', state: 'full' },
       ],
-      feedbackOnFail: 'Two ends of one link in different areas refuse each other\'s hellos, so no neighbour ever forms.',
+      feedbackOnFail: 'Both the area and message-digest key must agree before a valid hello can form a neighbor.',
     },
     {
       id: 'lan-advertised',
@@ -1030,12 +1052,13 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
     {
       id: 'router-ids',
       title: 'Every router has its own ID',
-      description: 'R3 uses the router ID 3.3.3.3 and R2 still uses 2.2.2.2 — the IDs in use, not only the configured ones — and the two are fully adjacent.',
+      description: 'R3 uses the live router ID 3.3.3.3 and R2 still uses 2.2.2.2. Their matching 1500-byte MTUs allow database exchange to reach Full.',
       points: 25,
       hint: 'A corrected router-id line waits for `clear ip ospf process` before the router uses it.',
       assertions: [
         { kind: 'fact', device: 'R3', fact: 'ospf.routerId', equals: '3.3.3.3', misconception: 'router-id-applies-at-once' },
         { kind: 'fact', device: 'R2', fact: 'ospf.routerId', equals: '2.2.2.2' },
+        { kind: 'config', device: 'R3', path: 'interface.GigabitEthernet0/0.ip.ospf.mtu-ignore', exists: false },
         { kind: 'neighbor', device: 'R2', protocol: 'ospf', neighbor: '3.3.3.3', iface: 'GigabitEthernet0/1', state: 'full' },
         { kind: 'neighbor', device: 'R3', protocol: 'ospf', neighbor: 'R2', iface: 'GigabitEthernet0/0', state: 'full' },
       ],
@@ -1058,10 +1081,11 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
   ],
   solution: {
     R1: ['router ospf 1', 'no network 10.1.0.0 0.0.0.0 area 0', 'network 10.1.0.0 0.0.0.255 area 0', 'exit'],
-    R2: ['interface GigabitEthernet0/0', 'no ip ospf 1 area 1', 'exit'],
+    R2: ['interface GigabitEthernet0/0', 'no ip ospf 1 area 1', 'ip ospf message-digest-key 1 md5 AreaKey1', 'exit'],
     // removing the process and creating it again restarts OSPF with the corrected ID in one call (the file header:
     // `clear ip ospf process` asks for a confirmation, which a headless run refuses)
     R3: [
+      'interface GigabitEthernet0/0', 'no ip mtu', 'exit',
       'no router ospf 1',
       'router ospf 1',
       'router-id 3.3.3.3',
@@ -1073,11 +1097,124 @@ export const ccna3TroubleshootOspf: ScenarioInfo = {
   },
 };
 
-/** The CCNA 3 OSPF labs, in course order (lessons 03–07). */
+// ── P3c labs 08 and 09: areas and a second address family ────────────────────
+
+/** A deliberately unconfigured routing domain: addresses and edge ports are ready, OSPF is the learner's work. */
+export const ccna3OspfMultiArea: ScenarioInfo = {
+  name: 'ccna3-ospf-multi-area', version: 1, category: 'ccna3-lab', labType: 'build', course: 'CCNA 3', topic: 'Growing OSPF',
+  title: 'Joining two OSPF areas',
+  description: 'Build area 1 at the branch and area 0 at the core. Make R2 the border router, follow summaries across it, and distinguish a route to another area from an external default.',
+  objectives: ['Place interfaces in the correct OSPF areas', 'Identify an active area border router', 'Explain type-3 and type-4 summaries', 'Verify inter-area costs and a shared database within each area', 'Prove connectivity across the area boundary'],
+  tags: ['ospf', 'multi-area', 'ABR', 'LSA', 'inter-area'], difficulty: 2, estimatedMinutes: 35,
+  requires: [PC, ROUTER, SWITCH], seed: 308,
+  instructions: [
+    '## The network', '',
+    'R1 GigabitEthernet0/0 (10.0.12.1/30) connects to R2 GigabitEthernet0/0 (.2): area 1. R1 GigabitEthernet0/1 serves PC1 on 10.1.0.0/24, also in area 1.',
+    'R2 GigabitEthernet0/1 (10.0.23.1/30) connects to R3 GigabitEthernet0/0 (.2): area 0. R3 GigabitEthernet0/1 (10.3.0.1/24), R4 GigabitEthernet0/0 (10.3.0.4/24) and PC3 share SW1. This LAN and R4 Loopback0 (10.4.0.1/24) belong to area 0.',
+    'R3 Serial0/0/0 reaches ISP on 203.0.113.0/30. R3 already has a static default to 203.0.113.2. ISP is outside OSPF.', '',
+    '## Build and verify', '',
+    '1. Start OSPF process 1 on R1–R4 with router IDs 1.1.1.1 through 4.4.4.4. Use network statements or interface commands to place every internal subnet in the areas above. Keep R1’s PC-facing interface and R4’s loopback passive; the two inter-router Ethernet cables are already point-to-point.',
+    '2. On R3, use default-information originate without always. Do not enable OSPF toward ISP.',
+    '3. Inspect show ip ospf border-routers and the Link state view. R2 has active interfaces in area 0 and area 1, so it is the ABR. R3 is the ASBR.',
+    '4. Inspect show ip ospf database on both sides of R2. Type 3 describes a destination in another area; type 4 describes the path to R3, the ASBR. Databases match within an area, not across different areas.',
+    '5. On R1, show ip route lists 10.3.0.0/24 as O IA with cost 3: two gigabit hops plus the destination LAN. The external default remains O E2. Ping PC3 from PC1.', '',
+    '*Timing: allow about a minute and a half after boot or a change. Routers take 45 s to boot; the shared LAN also waits for its election and summaries take time to propagate.*',
+  ].join('\n'),
+  build: () => topology(308, [
+    device('r1', ROUTER, 'R1', 230, 180, configText([['hostname R1'], routedPort('GigabitEthernet0/0', '10.0.12.1', MASK30, ['ip ospf network point-to-point']), routedPort('GigabitEthernet0/1', '10.1.0.1', MASK24)])),
+    device('r2', ROUTER, 'R2', 430, 180, configText([['hostname R2'], routedPort('GigabitEthernet0/0', '10.0.12.2', MASK30, ['ip ospf network point-to-point']), routedPort('GigabitEthernet0/1', '10.0.23.1', MASK30, ['ip ospf network point-to-point'])])),
+    device('r3', ROUTER, 'R3', 630, 180, configText([['hostname R3'], routedPort('GigabitEthernet0/0', '10.0.23.2', MASK30, ['ip ospf network point-to-point']), routedPort('GigabitEthernet0/1', '10.3.0.1', MASK24), routedPort('Serial0/0/0', '203.0.113.1', MASK30, ['clock rate 64000']), ['ip route 0.0.0.0 0.0.0.0 203.0.113.2']])),
+    device('r4', ROUTER, 'R4', 810, 320, configText([['hostname R4'], routedPort('GigabitEthernet0/0', '10.3.0.4', MASK24), routedPort('Loopback0', '10.4.0.1', MASK24)])),
+    device('isp', ROUTER, 'ISP', 630, 35, configText([['hostname ISP'], routedPort('Serial0/0/0', '203.0.113.2', MASK30), ['ip route 10.0.0.0 255.0.0.0 203.0.113.1']])),
+    device('sw1', SWITCH, 'SW1', 810, 180, configText([['hostname SW1'], ...[1, 2, 3].map((n) => accessPort(`FastEthernet0/${n}`, 1, { portfast: true }))])),
+    device('pc1', PC, 'PC1', 50, 180, pcConfig('PC1', '10.1.0.10', MASK24, '10.1.0.1')),
+    device('pc3', PC, 'PC3', 980, 180, pcConfig('PC3', '10.3.0.10', MASK24, '10.3.0.1')),
+  ], [
+    link('pc1-r1', 'pc1', 'GigabitEthernet0', 'r1', 'GigabitEthernet0/1'),
+    link('r1-r2', 'r1', 'GigabitEthernet0/0', 'r2', 'GigabitEthernet0/0'),
+    link('r2-r3', 'r2', 'GigabitEthernet0/1', 'r3', 'GigabitEthernet0/0'),
+    cable('r3-isp', 'r3', 'Serial0/0/0', 'isp', 'Serial0/0/0', 'serial-dce'),
+    link('r3-sw1', 'r3', 'GigabitEthernet0/1', 'sw1', 'FastEthernet0/1'),
+    link('r4-sw1', 'r4', 'GigabitEthernet0/0', 'sw1', 'FastEthernet0/2'),
+    link('pc3-sw1', 'pc3', 'GigabitEthernet0', 'sw1', 'FastEthernet0/3'),
+  ], ['Build two areas', 'Find the ABR and summaries', 'Verify O IA routes', 'Compare each area database', 'Ping across the border'], 'Area 1: R1 and the branch side of R2. Area 0: R2, R3 and the R3–R4 LAN. ISP stays outside OSPF.', { profile: 'P3' }),
+  tasks: [
+    { id: 'areas', title: 'Place every interface in its area', description: 'The branch belongs to area 1; the core and its LAN belong to area 0.', points: 20,
+      assertions: ([['R1', 'GigabitEthernet0/0', '1'], ['R1', 'GigabitEthernet0/1', '1'], ['R2', 'GigabitEthernet0/0', '1'], ['R2', 'GigabitEthernet0/1', '0'], ['R3', 'GigabitEthernet0/0', '0'], ['R3', 'GigabitEthernet0/1', '0'], ['R4', 'GigabitEthernet0/0', '0'], ['R4', 'Loopback0', '0']] as const).map(([device, subject, area]): LabAssertion => ({ kind: 'fact', device, fact: 'ospf.ifaceArea', subject, equals: `0.0.0.${area}` })) },
+    { id: 'border', title: 'Carry summaries through the ABR', description: 'R2 is an active ABR; R1 sees both a network summary and the summary for R3, the ASBR.', points: 20,
+      assertions: [{ kind: 'fact', device: 'R2', fact: 'ospf.abr', equals: true }, { kind: 'table', device: 'R1', table: 'ospf-lsdb', where: { type: 3, lsid: '10.3.0.0' }, exists: true }, { kind: 'table', device: 'R1', table: 'ospf-lsdb', where: { type: 4, lsid: '3.3.3.3' }, exists: true }] },
+    { id: 'inter-area', title: 'Read the inter-area cost', description: 'Both end routers learn the remote LAN through O IA; R1’s cost to 10.3.0.0/24 is 3.', points: 20,
+      assertions: [{ kind: 'route', device: 'R1', destination: '10.3.0.10', network: '10.3.0.0/24', source: 'O', routeType: 'IA', metric: 3 }, { kind: 'route', device: 'R3', destination: '10.1.0.10', network: '10.1.0.0/24', source: 'O', routeType: 'IA' }] },
+    { id: 'databases', title: 'Synchronize each area', description: 'R1/R2 share area 1; R2/R3/R4 share area 0, with Full adjacencies.', points: 20, dependsOn: ['areas'],
+      assertions: [{ kind: 'neighbor', device: 'R1', protocol: 'ospf', neighbor: 'R2', state: 'full' }, { kind: 'neighbor', device: 'R3', protocol: 'ospf', neighbor: 'R4', state: 'full' }, { kind: 'fact', device: 'R1', fact: 'ospf.lsdbSynced', subject: '1', equals: true }, { kind: 'fact', device: 'R2', fact: 'ospf.lsdbSynced', subject: '0', equals: true }] },
+    { id: 'end-to-end', title: 'Cross the area boundary', description: 'PC1 reaches PC3 using the learned routes in both directions.', points: 20, dependsOn: ['inter-area'], assertions: [{ kind: 'connectivity', from: 'PC1', to: 'PC3', expect: 'success' }] },
+  ],
+  solution: {
+    R1: ['router ospf 1', 'router-id 1.1.1.1', 'passive-interface GigabitEthernet0/1', 'network 10.0.12.0 0.0.0.3 area 1', 'network 10.1.0.0 0.0.0.255 area 1', 'exit'],
+    R2: ['router ospf 1', 'router-id 2.2.2.2', 'network 10.0.12.0 0.0.0.3 area 1', 'network 10.0.23.0 0.0.0.3 area 0', 'exit'],
+    R3: ['router ospf 1', 'router-id 3.3.3.3', 'network 10.0.23.0 0.0.0.3 area 0', 'network 10.3.0.0 0.0.0.255 area 0', 'default-information originate', 'exit'],
+    R4: ['router ospf 1', 'router-id 4.4.4.4', 'network 10.3.0.0 0.0.0.255 area 0', 'network 10.4.0.0 0.0.0.255 area 0', 'passive-interface Loopback0', 'exit'],
+  },
+};
+
+/** Host startup data can carry an IPv6 default while its desktop remains available for inspection. */
+function ospf6Host(n: 1 | 3): string {
+  return configText([[`hostname PC${n}`], section('interface GigabitEthernet0', [`ip address 10.${n}.0.10 ${MASK24}`, `ipv6 address 2001:db8:${n}::10/64`]), [`ip default-gateway 10.${n}.0.1`], [`ipv6 route ::/0 2001:db8:${n}::1`]]);
+}
+
+export const ccna3OspfIpv6: ScenarioInfo = {
+  name: 'ccna3-ospf-ipv6', version: 1, category: 'ccna3-lab', labType: 'build', course: 'CCNA 3', topic: 'Growing OSPF',
+  title: 'Routing IPv6 with OSPFv3',
+  description: 'IPv4 routing already works. Add a separate OSPFv3 process, observe link-local next hops, and carry IPv6 between two host LANs across a point-to-point cable and a shared segment.',
+  objectives: ['Enable IPv6 forwarding', 'Configure explicit OSPFv3 router IDs', 'Activate OSPFv3 by interface', 'Verify Full neighbors and IPv6 routes', 'Compare IPv4 and IPv6 forwarding without replacing either'],
+  tags: ['ospfv3', 'ipv6', 'dual stack', 'link-local'], difficulty: 2, estimatedMinutes: 35, requires: [PC, ROUTER, SWITCH], seed: 309,
+  instructions: [
+    '## Working IPv4, missing IPv6 routes', '',
+    'PC1 and PC3 already have IPv4 and IPv6 addresses and default gateways. IPv4 OSPF process 1 is working on R1–R3. Leave it running.',
+    'R1 GigabitEthernet0/0 (2001:db8:12::1/64) connects directly to R2 GigabitEthernet0/0 (::2). R2 GigabitEthernet0/1 (2001:db8:23::1/64) and R3 GigabitEthernet0/0 (::2) share SW1. R1 and R3 GigabitEthernet0/1 serve 2001:db8:1::/64 and 2001:db8:3::/64; each gateway is ::1 and each PC is ::10.', '',
+    '## Add OSPFv3', '',
+    '1. On all three routers, enable ipv6 unicast-routing. Create ipv6 router ospf 1 and assign IDs 1.1.1.1, 2.2.2.2 and 3.3.3.3. Router IDs are 32-bit identifiers even though the process carries IPv6.',
+    '2. Enable ipv6 ospf 1 area 0 on both used interfaces of each router. Set ipv6 ospf network point-to-point on both ends of R1–R2. Keep the R2–R3 shared segment broadcast so it elects a designated router.',
+    '3. Under ipv6 router ospf 1, make GigabitEthernet0/1 passive on R1 and R3. The LAN prefix is advertised without sending hellos to PCs.',
+    '4. Read show ipv6 ospf neighbor, show ipv6 ospf interface and show ipv6 route. Full adjacencies use router IDs; learned routes use link-local next hops plus the outgoing interface.',
+    '5. Ping 2001:db8:3::10 from PC1, then verify that its original IPv4 ping still works.', '',
+    '*Timing: routers take 45 s to boot; allow about a minute and a half for boot, the broadcast election and routing convergence. A pending router ID needs clear ipv6 ospf process and confirmation before it becomes the live ID.*',
+  ].join('\n'),
+  build: () => topology(309, [
+    ...([1, 2, 3] as const).map((n) => {
+      const first = n === 3 ? '23' : '12', firstHost = n === 1 ? 1 : 2, second = n === 2 ? '23' : String(n);
+      return device(`r${n}`, ROUTER, `R${n}`, 230 + (n - 1) * 230, 180, configText([
+        [`hostname R${n}`],
+        routedPort('GigabitEthernet0/0', `10.0.${first}.${firstHost}`, MASK30, [`ipv6 address 2001:db8:${first}::${firstHost}/64`, ...(n !== 3 ? ['ip ospf network point-to-point'] : [])]),
+        routedPort('GigabitEthernet0/1', n === 2 ? '10.0.23.1' : `10.${n}.0.1`, n === 2 ? MASK30 : MASK24, [`ipv6 address 2001:db8:${second}::1/64`]),
+        ospfSection([`router-id ${n}.${n}.${n}.${n}`, 'network 10.0.0.0 0.255.255.255 area 0', ...(n === 2 ? [] : ['passive-interface GigabitEthernet0/1'])]),
+      ]));
+    }),
+    device('sw1', SWITCH, 'SW1', 575, 180, configText([['hostname SW1'], accessPort('FastEthernet0/1', 1, { portfast: true }), accessPort('FastEthernet0/2', 1, { portfast: true })])),
+    device('pc1', PC, 'PC1', 50, 180, ospf6Host(1)), device('pc3', PC, 'PC3', 870, 180, ospf6Host(3)),
+  ], [link('pc1-r1', 'pc1', 'GigabitEthernet0', 'r1', 'GigabitEthernet0/1'), link('r1-r2', 'r1', 'GigabitEthernet0/0', 'r2', 'GigabitEthernet0/0'), link('r2-sw1', 'r2', 'GigabitEthernet0/1', 'sw1', 'FastEthernet0/1'), link('sw1-r3', 'sw1', 'FastEthernet0/2', 'r3', 'GigabitEthernet0/0'), link('r3-pc3', 'r3', 'GigabitEthernet0/1', 'pc3', 'GigabitEthernet0')], ['Enable IPv6 forwarding', 'Assign router IDs', 'Join area 0', 'Learn IPv6 routes', 'Ping with both families'], 'IPv4 is already configured. Add OSPFv3 without removing OSPFv2.', { profile: 'P3' }),
+  tasks: [
+    { id: 'forwarding', title: 'Enable IPv6 forwarding', description: 'R1, R2 and R3 forward IPv6 packets.', points: 15,
+      assertions: [1, 2, 3].map((n): LabAssertion => ({ kind: 'config', device: `R${n}`, path: 'ipv6.unicast-routing', exists: true })) },
+    { id: 'identities', title: 'Run the intended router IDs', description: 'The active OSPFv3 IDs are 1.1.1.1, 2.2.2.2 and 3.3.3.3.', points: 15,
+      assertions: [1, 2, 3].map((n): LabAssertion => ({ kind: 'fact', device: `R${n}`, fact: 'ospfv3.routerId', equals: `${n}.${n}.${n}.${n}` })) },
+    { id: 'interfaces', title: 'Join area 0 and protect the host LANs', description: 'All six interfaces participate in area 0; the two host LANs are passive.', points: 20,
+      assertions: [...[1, 2, 3].flatMap((n) => [0, 1].map((p): LabAssertion => ({ kind: 'fact', device: `R${n}`, fact: 'ospfv3.ifaceArea', subject: `GigabitEthernet0/${p}`, equals: '0.0.0.0' }))), ...[1, 3].map((n): LabAssertion => ({ kind: 'config', device: `R${n}`, path: 'ipv6.router.ospf.1.passive-interface', contains: 'GigabitEthernet0/1' }))] },
+    { id: 'neighbors', title: 'Synchronize on both kinds of link', description: 'OSPFv3 reaches Full on the direct cable and across the shared LAN.', points: 20,
+      assertions: [{ kind: 'neighbor', device: 'R1', protocol: 'ospfv3', neighbor: 'R2', state: 'full' }, { kind: 'neighbor', device: 'R2', protocol: 'ospfv3', neighbor: 'R3', state: 'full' }] },
+    { id: 'ipv6-path', title: 'Reach the remote IPv6 LAN', description: 'Both remote prefixes are learned through OSPF and PC1 reaches PC3 over IPv6 while IPv4 still works.', points: 30, dependsOn: ['forwarding', 'interfaces', 'neighbors'],
+      assertions: [{ kind: 'route', device: 'R1', family: 6, destination: '2001:db8:3::10', source: 'O', network: '2001:db8:3::/64' }, { kind: 'route', device: 'R3', family: 6, destination: '2001:db8:1::10', source: 'O', network: '2001:db8:1::/64' }, { kind: 'connectivity', from: 'PC1', to: 'PC3', family: 6, expect: 'success' }, { kind: 'connectivity', from: 'PC1', to: 'PC3', expect: 'success' }] },
+  ],
+  solution: Object.fromEntries([1, 2, 3].map((n) => [`R${n}`, ['ipv6 unicast-routing', 'ipv6 router ospf 1', `router-id ${n}.${n}.${n}.${n}`, ...(n === 2 ? [] : ['passive-interface GigabitEthernet0/1']), 'exit', 'interface GigabitEthernet0/0', 'ipv6 ospf 1 area 0', ...(n === 3 ? [] : ['ipv6 ospf network point-to-point']), 'exit', 'interface GigabitEthernet0/1', 'ipv6 ospf 1 area 0', 'exit']])),
+};
+
+/** The CCNA 3 OSPF labs in lesson order, including the P3c multi-area and IPv6 exercises. */
 export const CCNA3_OSPF_LABS: readonly ScenarioInfo[] = Object.freeze([
   ccna3OspfDrElection,
   ccna3OspfSingleArea,
   ccna3OspfCost,
   ccna3OspfDefaultRoute,
   ccna3TroubleshootOspf,
+  ccna3OspfMultiArea,
+  ccna3OspfIpv6,
 ]);

@@ -24,7 +24,7 @@
  * fill a table filtered by severity — each severity as its number and name, the received stamp beside the message's
  * own stamp, newest first.
  */
-import { useId, useState } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { DNS_DEFAULT_TTL_S } from '@netforge/engine/contracts';
 import {
   DNS_RECORD_TYPES,
@@ -41,6 +41,7 @@ import type { CommandPlan, FieldSpan, PlanLine, Token } from '../gui/commands';
 import { checkIpv4, checkMask, deviceGrammar, normalizeIpv4, normalizeMask } from '../gui/forms';
 import type { FormErrors } from '../gui/forms';
 import { SettingsField, deviceNotReadyReason, fieldError, runPanelSubmit, useSubmitState } from './WirelessPanel';
+const TftpServices = lazy(() => import('./TftpServices').then((module) => ({ default: module.TftpServices })));
 
 // ── plan building ────────────────────────────────────────────────────────────
 
@@ -488,6 +489,7 @@ export function ServicesPanel({ device }: { device: DeviceSnapshot }) {
   };
 
   const sections: JSX.Element[] = [];
+  if (runsProcess(device, 'tftp')) sections.push(<Suspense key={`tftp:${device.id}`} fallback={<p>Loading TFTP services…</p>}><TftpServices device={device} /></Suspense>);
 
   if (runsService(device, 'http')) {
     const state = serviceStateText(view.http.enabled);

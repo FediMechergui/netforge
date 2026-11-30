@@ -73,7 +73,7 @@ import type { PortCounters, PortL3, PortSpec, PortState } from '../src/contracts
 import type { Action, DebugEvent, LoggerStateView, PacketTuple, PacketTuple6, ProcessCtx, ProcessRequest, SnmpV3User } from '../src/contracts/process.js';
 import type { RadioPortView, RadioSettings } from '../src/contracts/rf.js';
 import type { LabAssertion, LabAssertionNotes, LabCheckResult, LabFault } from '../src/contracts/scenario.js';
-import type { RunToIdleOptions, Simulation, SimulationOptions, TraceFilter } from '../src/contracts/simulation.js';
+import type { HostAppRequest, RunToIdleOptions, Simulation, SimulationOptions, TraceFilter } from '../src/contracts/simulation.js';
 import type { DeviceClockSnapshot, DeviceSnapshot, PortQosView, PortSnapshot, PortTxQueueView, SimSnapshot } from '../src/contracts/snapshot.js';
 import type { StoredFileInput, StoredFileMeta, TopologyFile } from '../src/contracts/storage.js';
 import type {
@@ -82,6 +82,7 @@ import type {
   CdpNeighbourRow,
   LldpNeighbourRow,
   Ospf6InterfaceRow,
+  Ospf6LsaRow,
   OspfInterfaceRow,
   Route6Row,
   RouteRow,
@@ -912,6 +913,17 @@ type PacketSeenAssertion = Extract<LabAssertion, { kind: 'packetSeen' }>;
 
 /** The P3c members optional by meaning (§2.14), in the order of their contract files. */
 const MEMBERS_P3C: readonly OptionalMember[] = [
+  p3<Extract<HostAppRequest, { app: 'http.request' }>, 'headers'>('simulation.ts [S27] (RC16)', 'simulation.ts', 'HostAppRequest', 'headers', true, { arm: ['app', 'http.request'] }),
+  p3<Extract<HostAppRequest, { app: 'http.request' }>, 'body'>('simulation.ts [S27] (RC16)', 'simulation.ts', 'HostAppRequest', 'body', true, { arm: ['app', 'http.request'] }),
+  p3<Extract<ProcessRequest, { kind: 'playbook.run' }>, 'session'>('process.ts [C22] (RC16)', 'process.ts', 'ProcessRequest', 'session', true, { arm: ['kind', 'playbook.run'] }),
+  p3<Extract<ProcessRequest, { kind: 'icmp.ping' }>, 'df'>('process.ts [S17a]', 'process.ts', 'ProcessRequest', 'df', true, { arm: ['kind', 'icmp.ping'] }),
+  p3<CommandCtx, 'mergeConfig'>('cli.ts [S29]', 'cli.ts', 'CommandCtx', 'mergeConfig', true),
+  p3<CommandCtx, 'dir'>('cli.ts [S29?S31]', 'cli.ts', 'CommandCtx', 'dir', true),
+  p3<CommandCtx, 'configRegister'>('cli.ts [S29?S31]', 'cli.ts', 'CommandCtx', 'configRegister', true),
+  p3<CommandCtx, 'setConfigRegister'>('cli.ts [S29?S31]', 'cli.ts', 'CommandCtx', 'setConfigRegister', true),
+  p3<CommandCtx, 'rommonBoot'>('cli.ts [S29?S31]', 'cli.ts', 'CommandCtx', 'rommonBoot', true),
+  p3<CommandCtx, 'runningImage'>('cli.ts [S29?S31]', 'cli.ts', 'CommandCtx', 'runningImage', true),
+
   // pdu.ts
   p3<PduMeta, 'mirror'>('pdu.ts [S34]', 'pdu.ts', 'PduMeta', 'mirror', true),
   // capture.ts
@@ -930,6 +942,11 @@ const MEMBERS_P3C: readonly OptionalMember[] = [
   p3<SnmpOp, 'user'>('process.ts [C23]', 'process.ts', 'ProcessRequest', 'user', true, { arm: ['kind', 'snmp.op'] }),
   p3<SnmpOp, 'maxRepetitions'>('process.ts [S33]', 'process.ts', 'ProcessRequest', 'maxRepetitions', true, { arm: ['kind', 'snmp.op'] }),
   p3<SnmpOp, 'nonRepeaters'>('process.ts [S33] (M-26)', 'process.ts', 'ProcessRequest', 'nonRepeaters', true, { arm: ['kind', 'snmp.op'] }),
+  p3<SnmpOp, 'session'>('process.ts [S33] (W3a1 terminal completion)', 'process.ts', 'ProcessRequest', 'session', true, { arm: ['kind', 'snmp.op'] }),
+  // W2b device (ruling RC8 (f)): the device's file-system rule, read by the tftp daemon
+  p3<ProcessCtx, 'hasFileStore'>('process.ts [S29] (RC8 (f); W2b device)', 'process.ts', 'ProcessCtx', 'hasFileStore', true),
+  p3<ProcessCtx, 'runningImage'>('process.ts [S30/S33] (RC9; W2b review)', 'process.ts', 'ProcessCtx', 'runningImage', true),
+  p3<ProcessCtx, 'ifIndexSource'>('process.ts [S6/S33] (RC11; W3a1)', 'process.ts', 'ProcessCtx', 'ifIndexSource', true),
   p3<SnmpV3User, 'authProto'>('process.ts [C23]', 'process.ts', 'SnmpV3User', 'authProto', true),
   p3<SnmpV3User, 'authKey'>('process.ts [C23]', 'process.ts', 'SnmpV3User', 'authKey', true),
   p3<SnmpV3User, 'privKey'>('process.ts [C23]', 'process.ts', 'SnmpV3User', 'privKey', true),
@@ -940,6 +957,11 @@ const MEMBERS_P3C: readonly OptionalMember[] = [
   p3<OspfInterfaceRow, 'authKeyId'>('tables.ts [S5]', 'tables.ts', 'OspfInterfaceRow', 'authKeyId', true),
   p3<Ospf6InterfaceRow, 'passive'>('tables.ts [S6]', 'tables.ts', 'Ospf6InterfaceRow', 'passive', true),
   p3<Ospf6InterfaceRow, 'rejected'>('tables.ts [S6]', 'tables.ts', 'Ospf6InterfaceRow', 'rejected', true),
+  p3<Ospf6LsaRow, 'options'>('tables.ts [S6] (RC11)', 'tables.ts', 'Ospf6LsaRow', 'options', true),
+  p3<Ospf6LsaRow, 'flags'>('tables.ts [S6] (RC11)', 'tables.ts', 'Ospf6LsaRow', 'flags', true),
+  p3<Ospf6LsaRow, 'metric'>('tables.ts [S6] (RC11)', 'tables.ts', 'Ospf6LsaRow', 'metric', true),
+  p3<Ospf6LsaRow, 'destRouterId'>('tables.ts [S6] (RC11)', 'tables.ts', 'Ospf6LsaRow', 'destRouterId', true),
+  p3<Ospf6LsaRow, 'external'>('tables.ts [S6] (RC11)', 'tables.ts', 'Ospf6LsaRow', 'external', true),
   p3<ArpInspectionRow, 'droppedSrcMac'>('tables.ts [S14]', 'tables.ts', 'ArpInspectionRow', 'droppedSrcMac', true),
   p3<ArpInspectionRow, 'droppedDstMac'>('tables.ts [S14]', 'tables.ts', 'ArpInspectionRow', 'droppedDstMac', true),
   p3<ArpInspectionRow, 'droppedIp'>('tables.ts [S14]', 'tables.ts', 'ArpInspectionRow', 'droppedIp', true),
@@ -959,6 +981,17 @@ const MEMBERS_P3C: readonly OptionalMember[] = [
   p3<Simulation, 'aclLists'>('simulation.ts [S10]', 'simulation.ts', 'Simulation', 'aclLists', true),
   // device.ts, storage.ts, topology.ts
   p3<DeviceModel, 'storage'>('device.ts [S29] [S30]', 'device.ts', 'DeviceModel', 'storage', true),
+  // W2b device (ruling RC5 (f)): the storage, register, interface-index, boot-path and ROMMON members of the runtime,
+  // absent on every device without `DeviceModel.storage` (every P1/P2/P3a model until the W4b flip) and on typed fakes
+  p3<DeviceRuntime, 'hasFileStore'>('device.ts [S29] (RC5 (f); W2b device)', 'device.ts', 'DeviceRuntime', 'hasFileStore', true),
+  p3<DeviceRuntime, 'dir'>('device.ts [S29] [S30] (RC5 (f); W2b device)', 'device.ts', 'DeviceRuntime', 'dir', true),
+  p3<DeviceRuntime, 'configRegister'>('device.ts [S31] (RC5 (f); W2b device)', 'device.ts', 'DeviceRuntime', 'configRegister', true),
+  p3<DeviceRuntime, 'setConfigRegister'>('device.ts [S31] (RC5 (f); W2b device)', 'device.ts', 'DeviceRuntime', 'setConfigRegister', true),
+  p3<DeviceRuntime, 'ifIndexSource'>('device.ts (§3.5) (RC5 (f); W2b device)', 'device.ts', 'DeviceRuntime', 'ifIndexSource', true),
+  p3<DeviceRuntime, 'runningImage'>('device.ts [S30] (W2b device)', 'device.ts', 'DeviceRuntime', 'runningImage', true),
+  p3<DeviceRuntime, 'rommon'>('device.ts [S31] (W2b device)', 'device.ts', 'DeviceRuntime', 'rommon', true),
+  p3<DeviceRuntime, 'consoleBreak'>('device.ts [S31] (W2b device)', 'device.ts', 'DeviceRuntime', 'consoleBreak', true),
+  p3<DeviceRuntime, 'rommonBoot'>('device.ts [S31] (W2b device)', 'device.ts', 'DeviceRuntime', 'rommonBoot', true),
   p3<StoredFileMeta, 'nominalBytes'>('storage.ts [S30]', 'storage.ts', 'StoredFileMeta', 'nominalBytes', true),
   p3<StoredFileInput, 'nominalBytes'>('storage.ts [S30]', 'storage.ts', 'StoredFileInput', 'nominalBytes', true),
   p3<TopologyFile, 'fs'>('storage.ts [S29]', 'storage.ts', 'TopologyFile', 'fs', true),
@@ -985,7 +1018,8 @@ const MEMBERS_P3C: readonly OptionalMember[] = [
  * The §2.13 transition members: optional only until the item that implements them removes the `?` and updates every
  * typed fake (rule 2); `EngineApi.sendBreak` is the web package's.
  */
-const TRANSITION_P3C: readonly OptionalMember[] = [p3<CliRuntime, 'sendBreak'>('cli.ts [S31] (§2.13: W3a2 writes it, W3b removes the ?)', 'cli.ts', 'CliRuntime', 'sendBreak', true)];
+const TRANSITION_P3C: readonly OptionalMember[] = [];
+const SEND_BREAK_REQUIRED = p3<CliRuntime, 'sendBreak'>('cli.ts [S31] (required since W3b)', 'cli.ts', 'CliRuntime', 'sendBreak', false);
 
 /**
  * Members introduced before P3c whose own JSDoc says `@since P3c` about a value, not a new member (§2.4, §2.6, §2.8:
@@ -1028,7 +1062,8 @@ describe('contracts: P3c members optional by meaning (ARCHITECTURE-P3C §2.14, �
   it('lists each member once, apart from the P2 and P3 lists', () => {
     const labels = MEMBERS_P3C.map(label);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(MEMBERS_P3C).toHaveLength(59);
+    // 59 at W0; +10 at W2b device (rulings RC5 (f) and RC8 (f): the DeviceRuntime storage/ROMMON members and ProcessCtx.hasFileStore)
+    expect(MEMBERS_P3C).toHaveLength(87);
     const earlier = new Set([...MEMBERS, ...MEMBERS_P3].map(label));
     expect(labels.filter((l) => earlier.has(l))).toEqual([]);
   });
@@ -1046,13 +1081,9 @@ describe('contracts: P3c members optional by meaning (ARCHITECTURE-P3C §2.14, �
     });
   });
 
-  it.each(TRANSITION_P3C.map((m) => [label(m), m] as const))('%s: a §2.13 transition member keeps its ? and is not optional by meaning', (_name, m) => {
-    expect(m.accepted).toBe(true);
-    expect(locate(m).optional).toBe(true);
-    const doc = p3cTaggedMembers().get(keyOf(m))?.doc;
-    expect(doc, `${label(m)}: JSDoc`).toMatch(SINCE_P3C);
-    expect(doc, `${label(m)}: JSDoc`).toMatch(/[Tt]ransition `\?`/);
-    expect(doc, `${label(m)}: JSDoc`).not.toMatch(OBM);
+  it('CliRuntime.sendBreak is required after W3b integration', () => {
+    expect(SEND_BREAK_REQUIRED.accepted).toBe(false);
+    expect(locate(SEND_BREAK_REQUIRED).optional).toBe(false);
   });
 
   it('no @since P3c contract member is optional unless it is listed (no transition ? escapes the list)', () => {

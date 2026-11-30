@@ -21,7 +21,7 @@ import type { OspfAreaId, OspfNetworkType } from '../../contracts/tables.js';
 export const OSPF_OPTION_E = 0x02;
 
 /** @since P3 Why a hello was refused. */
-export type OspfHelloReject = 'area' | 'mask' | 'subnet' | 'hello' | 'dead' | 'auth' | 'e-bit' | 'router-id';
+export type OspfHelloReject = 'area' | 'mask' | 'subnet' | 'hello' | 'dead' | 'auth' | 'instance-id' | 'e-bit' | 'router-id';
 
 /** @since P3 The fields of a received hello the checks read (from the ospf layer and the IPv4 source). */
 export interface OspfHelloSeen {

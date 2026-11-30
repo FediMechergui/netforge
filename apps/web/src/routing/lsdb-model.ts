@@ -43,7 +43,7 @@ import { areaLabel } from '../canvas/overlays/ospf-model';
 // ── words ────────────────────────────────────────────────────────────────────
 
 /** The LSA type names the list and the detail show. */
-export const LSA_TYPE_LABEL: Readonly<Record<number, string>> = Object.freeze({ 1: 'Router', 2: 'Network', 5: 'External' });
+export const LSA_TYPE_LABEL: Readonly<Record<number, string>> = Object.freeze({ 1: 'Router', 2: 'Network', 3: 'Network summary', 4: 'ASBR summary', 5: 'External' });
 
 /** The mark of an LSA this router originated. */
 export const LSA_SELF_MARK = 'self';
@@ -347,6 +347,7 @@ export interface RouterLinkLine {
 export type LsaBody =
   | { readonly kind: 'router'; readonly flags: string; readonly links: readonly RouterLinkLine[] }
   | { readonly kind: 'network'; readonly mask?: Ipv4Address; readonly prefix?: string; readonly attached: readonly { readonly rid: Ipv4Address; readonly name: string }[] }
+  | { readonly kind: 'summary'; readonly destination: string; readonly metric: number; readonly asbr: boolean; readonly advertisingRouter: string }
   | { readonly kind: 'external'; readonly mask?: Ipv4Address; readonly prefix?: string; readonly metric: number; readonly metricType: 'E1' | 'E2'; readonly forward: Ipv4Address; readonly tag: number }
   | { readonly kind: 'other' };
 
@@ -417,6 +418,10 @@ export function lsaBody(row: OspfLsaRow, devices: ReadonlyMap<Ipv4Address, Devic
     const prefix = prefixText(row.lsid, row.mask);
     const base = { kind: 'network' as const, attached: (row.attached ?? []).map((rid) => ({ rid, name: routerName(rid, devices) })) };
     return row.mask === undefined ? base : prefix === undefined ? { ...base, mask: row.mask } : { ...base, mask: row.mask, prefix };
+  }
+  if (row.type === 3 || row.type === 4) {
+    return { kind: 'summary', destination: row.type === 4 ? routerName(row.lsid, devices) : prefixText(row.lsid, row.mask) ?? row.lsid,
+      metric: row.metric ?? 0, asbr: row.type === 4, advertisingRouter: routerName(row.advRouter, devices) };
   }
   if (row.type === 5) {
     const prefix = prefixText(row.lsid, row.mask);

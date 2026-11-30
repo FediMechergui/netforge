@@ -117,14 +117,14 @@ describe('acl.daemon [S11]: family-6 rows, the ND tail and family-keyed state (Â
   });
 
   it('an IPv4 list and an IPv6 list of one name are two lists: separate rows, separate bindings, separate decisions', () => {
-    // (the CLI refuses this collision, RC6 (e): config-ast numbers both lists as one, so the IPv4 entry here is 30)
+    // RC12: sequence numbers are independent in the IPv4 and IPv6 namespaces, including identical names.
     const r = rig();
     noWeb6(r);
     r.line([], `ip access-list extended ${LIST}`);
     r.line([['ip', 'access-list', 'extended', LIST]], 'permit ip any any');
     r.line([['interface', GI0]], `ip access-group ${LIST} in`);
     expect(r.table.rows().map((x) => [x.key, x.entry]).sort()).toEqual([
-      ['4|NO-WEB6|30', 'permit ip any any'], ['4|NO-WEB6|implicit', 'deny ip any any'],
+      ['4|NO-WEB6|10', 'permit ip any any'], ['4|NO-WEB6|implicit', 'deny ip any any'],
       ['6|NO-WEB6|10', ENTRY_10], ['6|NO-WEB6|20', ENTRY_20], ['6|NO-WEB6|implicit', 'deny ipv6 any any'],
       ['6|NO-WEB6|nd-na', 'permit icmp any any nd-na'], ['6|NO-WEB6|nd-ns', 'permit icmp any any nd-ns'],
     ]);
@@ -133,7 +133,7 @@ describe('acl.daemon [S11]: family-6 rows, the ND tail and family-keyed state (Â
     expect(v4.actions).toEqual([v4.onPermit]);
     const v6 = r.filter(pkt6(r, tcpSyn6(PC1, 49152, SRV, 80)), 'in', GI0, { family: 6 });
     expect(drops(v6.actions)).toHaveLength(1);
-    expect(r.table.get('4|NO-WEB6|30')!.matches).toBe(1);
+    expect(r.table.get('4|NO-WEB6|10')!.matches).toBe(1);
     expect(r.table.get('6|NO-WEB6|10')!.matches).toBe(1);
     // a family-6 request on an interface with only an IPv4 binding passes untouched (and the reverse)
     const r2 = rig();

@@ -11,7 +11,7 @@ import { createTable } from '../src/core/table.js';
 import { findBannedWords } from '../src/device/catalog/validate.js';
 import { BUILTIN_GRAMMAR, P2_HANDLERS, STANDBY_PORT } from '../src/cli/grammar/index.js';
 import { HANDLER_REGISTRY } from '../src/cli/handlers/index.js';
-import { hsrpGroupsOf, hsrpTimersOf, hsrpVersionOf, MSG_HSRP_GROUP_RANGE, MSG_HSRP_TIMERS, MSG_HSRP_VERSION_DOWNGRADE, MSG_NO_STANDBY } from '../src/cli/handlers/hsrp.js';
+import { hsrpGroupsOf, hsrpTimersOf, hsrpTrackObjects, hsrpVersionOf, MSG_HSRP_GROUP_RANGE, MSG_HSRP_TIMERS, MSG_HSRP_VERSION_DOWNGRADE, MSG_NO_STANDBY } from '../src/cli/handlers/hsrp.js';
 import { help, matchCommand } from '../src/cli/parser.js';
 import { catalogModel, commandCtxFor, devicePortViews, matchContextFor, type CommandCtxOptions, type RecordingCtx } from './cli.p05.fixture.js';
 import { testPortView } from './cli.parser.fixture.js';
@@ -55,12 +55,19 @@ describe('parsing', () => {
     expect(matchCommand(BUILTIN_GRAMMAR, ifc, 'standby 1 preempt delay minimum 30')).toMatchObject({ ok: true, args: { group: '1', seconds: '30' } });
     expect(matchCommand(BUILTIN_GRAMMAR, ifc, 'standby preempt')).toMatchObject({ ok: true, args: {} });
     expect(matchCommand(BUILTIN_GRAMMAR, ifc, 'standby 1 timers 1 4')).toMatchObject({ ok: true, spec: { handler: P2_HANDLERS.ifStandbyTimers }, args: { group: '1', hello: '1', hold: '4' } });
+    expect(matchCommand(BUILTIN_GRAMMAR, ifc, 'standby 1 track 7 decrement 30')).toMatchObject({ ok: true, spec: { handler: P2_HANDLERS.ifStandbyTrack }, args: { group: '1', object: '7', decrement: '30' } });
+    expect(matchCommand(BUILTIN_GRAMMAR, ifc, 'no standby 1 track 7')).toMatchObject({ ok: true, negated: true, spec: { handler: P2_HANDLERS.ifStandbyTrack }, args: { group: '1', object: '7' } });
     expect(matchCommand(BUILTIN_GRAMMAR, ifc, 'no standby 1 ip')).toMatchObject({ ok: true, negated: true, args: { group: '1' } });
     expect(matchCommand(BUILTIN_GRAMMAR, ifc, 'standby 4096 ip 10.0.0.1').ok).toBe(false);
-    expect(help(BUILTIN_GRAMMAR, ifc, 'standby ').items.map((i) => i.token)).toEqual(['ip', 'preempt', 'priority', 'timers', 'version', '<0-4095>']);
+    expect(help(BUILTIN_GRAMMAR, ifc, 'standby ').items.map((i) => i.token)).toEqual(['ip', 'preempt', 'priority', 'timers', 'track', 'version', '<0-4095>']);
     const exec = matchContextFor(ROUTER, 'user-exec');
     expect(matchCommand(BUILTIN_GRAMMAR, exec, 'show standby')).toMatchObject({ ok: true, spec: { handler: P2_HANDLERS.showStandby }, args: {} });
     expect(matchCommand(BUILTIN_GRAMMAR, exec, 'show standby brief')).toMatchObject({ ok: true, args: { brief: 'brief' } });
+    expect(matchCommand(BUILTIN_GRAMMAR, exec, 'show track')).toMatchObject({ ok: true, spec: { handler: P2_HANDLERS.showTrack }, args: {} });
+    expect(matchCommand(BUILTIN_GRAMMAR, exec, 'show track 7')).toMatchObject({ ok: true, spec: { handler: P2_HANDLERS.showTrack }, args: { object: '7' } });
+    const global = matchContextFor(ROUTER, 'config');
+    expect(matchCommand(BUILTIN_GRAMMAR, global, 'track 7 interface Gi0/1 line-protocol')).toMatchObject({ ok: true, spec: { handler: P2_HANDLERS.configTrackObject }, args: { object: '7', iface: 'GigabitEthernet0/1' } });
+    expect(matchCommand(BUILTIN_GRAMMAR, global, 'no track 7')).toMatchObject({ ok: true, negated: true, spec: { handler: P2_HANDLERS.configTrackObject }, args: { object: '7' } });
     expect(matchCommand(BUILTIN_GRAMMAR, matchContextFor(p2Model('switch.nfc2960'), 'config-if', { iface: 'FastEthernet0/1' }), 'standby 1 ip 10.0.0.1').ok).toBe(false);
     expect(matchCommand(BUILTIN_GRAMMAR, matchContextFor(catalogModel('pc.nfpc'), 'user-exec'), 'show standby').ok).toBe(false);
   });
@@ -126,6 +133,21 @@ describe('standby lines', () => {
     expect(r.running.render()).toContain('standby 1 ip 192.168.1.1');
     expect(run(r, P2_HANDLERS.ifStandbyIp, { group: '1', address: 'x' }).error).toContain('virtual address');
     expect(run(commandCtxFor(ROUTER), P2_HANDLERS.ifStandbyIp, { group: '1', address: '10.0.0.1' }).error).toContain('interface');
+  });
+
+  it('stores tracking objects and group decrements, supports no forms, and reports live line protocol', () => {
+    const global = router({ mode: 'config' });
+    expect(run(global, P2_HANDLERS.configTrackObject, { object: '7', iface: 'Gi0/1' })).toEqual({});
+    expect(global.running.render()).toContain('track 7 interface GigabitEthernet0/1 line-protocol');
+    const group = router({ iface: GI0 });
+    expect(run(group, P2_HANDLERS.ifStandbyTrack, { group: '1', object: '7', decrement: '30' })).toEqual({});
+    expect(group.running.render()).toContain('standby 1 track 7 decrement 30');
+    expect(run(group, P2_HANDLERS.ifStandbyTrack, { group: '1', object: '7' }, true)).toEqual({});
+    expect(group.running.render()).not.toContain('standby 1 track 7 decrement 30');
+    const show = router({ mode: 'user-exec' });
+    show.running.set([], ['track', '7', 'interface', GI0, 'line-protocol']);
+    expect(hsrpTrackObjects(show.ctx)).toEqual([{ objectId: 7, iface: GI0, up: true }]);
+    expect(run(show, P2_HANDLERS.showTrack, { object: '7' }).output).toContain('Up');
   });
 
   it('checks the group range against the version, refuses a downgrade with a high group, and checks the timers', () => {

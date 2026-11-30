@@ -3,7 +3,7 @@
 // through `@netforge/engine/pure`.
 import { describe, expect, it } from 'vitest';
 import { createTable } from '../src/core/table.js';
-import { lpm, lpmRows } from '../src/core/lpm.js';
+import { lpm, lpmRows, routeEgress } from '../src/core/lpm.js';
 import { createRng } from '../src/core/prng.js';
 import { u32ToIpv4 } from '../src/contracts/addr.js';
 import { routeKey, type RouteRow } from '../src/contracts/tables.js';
@@ -17,6 +17,15 @@ function route(network: string, prefixLen: number, over: Partial<RouteRow> = {})
 }
 
 describe('core/lpm P3c [S7]: lpmRows', () => {
+  it('resolves recursive static egress and terminates cycles and missing next hops', () => {
+    const remote = route('198.51.100.0', 24, { iface: undefined, nextHop: '10.1.0.2' });
+    const via = route('10.1.0.0', 24, { iface: undefined, nextHop: '10.2.0.2' });
+    const local = route('10.2.0.0', 24, { source: 'C', iface: 'Serial0/0/0', nextHop: undefined });
+    expect(routeEgress([remote, via, local], '198.51.100.20')).toBe('Serial0/0/0');
+    expect(routeEgress([remote, via], '198.51.100.20')).toBeUndefined();
+    expect(routeEgress([remote, via, { ...local, iface: undefined, nextHop: '10.1.0.2' }], '198.51.100.20')).toBeUndefined();
+    expect(routeEgress([remote], 'not-an-address')).toBeUndefined();
+  });
   it('orders by prefix, AD, metric, then key, and picks the first', () => {
     const rows = [
       route('0.0.0.0', 0, { key: 'z' }),

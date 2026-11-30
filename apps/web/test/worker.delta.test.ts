@@ -152,6 +152,28 @@ afterEach(async () => {
 });
 
 describe('worker: always-post rule while paused (§12 item 24)', () => {
+  it('does not return a new console before the UI acknowledges its session snapshot', async () => {
+    const { api, batches } = await booted('two-pcs-and-switch');
+    let release!: () => void;
+    const delivered = new Promise<void>((resolve) => { release = resolve; });
+    let received = false;
+    await api.subscribe(async (batch) => {
+      const sessions = batch.snapshot?.sessions ?? batch.delta?.sessions ?? [];
+      if (sessions.length > 0) { received = true; await delivered; }
+      batches.push(batch);
+    });
+    let returned = false;
+    const opening = api.cliOpen('pc1', 'console').then((view) => { returned = true; return view; });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(received).toBe(true);
+    expect(returned).toBe(false);
+    release();
+    const view = await opening;
+    const batch = last(batches);
+    expect((batch.snapshot?.sessions ?? batch.delta?.sessions)?.some((session) => session.id === view.id)).toBe(true);
+  });
+
   it('setDeviceUi and then setImpairments each post a batch; the first delta holds the device, the second the links', async () => {
     const { api, batches } = await booted('two-pcs-and-switch');
     await pad(api, batches, 3);

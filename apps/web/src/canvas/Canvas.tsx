@@ -54,6 +54,8 @@ import { dockPaneShown } from '../dock/registry';
 import { openDeviceSurface, type DeviceSurface } from '../shared/openDeviceSurface';
 import { extrapolatedNow, selectDevice, useDevice } from '../store/selectors';
 import { store, useStore } from '../store/store';
+import { SharedCanvas } from '../classroom/SharedCanvas';
+import { getSharedRoom } from '../classroom/room-state';
 import type { TopoOverlayState, WirelessOverlayState } from '../store/types';
 import { GUI_PANEL_VOCAB } from '../vocab/categories';
 import { MEDIA_VOCAB } from '../vocab/media';
@@ -181,8 +183,9 @@ export function Canvas() {
   const closeMenu = useCallback(() => setMenu(null), []);
 
   return (
-    <div className="nf-canvas">
+    <div className="nf-canvas" onPointerMoveCapture={event=>{const room=getSharedRoom();if(!room.client)return;const rect=event.currentTarget.getBoundingClientRect(),camera=store.getState().camera;room.client.presence({x:(event.clientX-rect.left-camera.x)/camera.zoom,y:(event.clientY-rect.top-camera.y)/camera.zoom});}} onPointerLeave={()=>getSharedRoom().client?.presence(null)}>
       <div className="nf-canvas-host" ref={surfaceRef} />
+      <SharedCanvas />
       <div ref={tipRef} className="nf-canvas-tip" role="tooltip" hidden />
       <CanvasHint />
       {menu && <DeviceMenu menu={menu} onClose={closeMenu} host={surfaceRef} />}
@@ -459,12 +462,12 @@ function runCanvas(scene: Scene, tip: HTMLElement, openMenu: (m: ContextMenuRequ
     }
   };
 
-  const maybeFit = (snap: SimSnapshot | null, prev: SimSnapshot | null): void => {
+  const maybeFit = (snap: SimSnapshot | null, prev: SimSnapshot | null,force=false): void => {
     const count = snap?.devices.length ?? 0;
     const replaced = snapshotReplaced(prev, snap);
     const fromEmpty = knownDeviceCount === 0 && count >= 2;
     knownDeviceCount = count;
-    if (!snap || (!replaced && !fromEmpty)) return;
+    if (!snap || (!force && !replaced && !fromEmpty)) return;
     const fitLayout = computeLayout(snap, overrides);
     let minX = Infinity;
     let minY = Infinity;
@@ -494,7 +497,7 @@ function runCanvas(scene: Scene, tip: HTMLElement, openMenu: (m: ContextMenuRequ
     // the host's real size is only restored by the ResizeObserver, which runs after this callback — so ask for
     // the measurement now, before the first fit of the returning frame — and if the host still has no size (the
     // view flipped before the DOM showed it), stay covered one more frame rather than fit against a guess.
-    if (st.view !== 'topology' || (covered && !scene.remeasure())) {
+    if (st.view !== 'topology' || scene.host.closest('[hidden]')!==null || (covered && !scene.remeasure())) {
       covered = true;
       raf = requestAnimationFrame(frame);
       return;
@@ -502,6 +505,7 @@ function runCanvas(scene: Scene, tip: HTMLElement, openMenu: (m: ContextMenuRequ
     covered = false;
     const wall = performance.now();
 
+    const enteringShared=st.epoch!==lastEpoch&&!!getSharedRoom().client;
     if (st.epoch !== lastEpoch) {
       lastEpoch = st.epoch;
       markers.clearBursts();
@@ -512,7 +516,7 @@ function runCanvas(scene: Scene, tip: HTMLElement, openMenu: (m: ContextMenuRequ
     const snap = st.snapshot;
     if (snap !== lastSnapshot) {
       pruneOverrides(st, snap, lastSnapshot);
-      maybeFit(snap, lastSnapshot);
+      maybeFit(snap, lastSnapshot,enteringShared);
       lastSnapshot = snap;
       layoutDirty = true;
     }

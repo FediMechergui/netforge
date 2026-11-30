@@ -54,9 +54,14 @@
  * stateSnapshot(): `EigrpStateView` (contracts/tables.ts): { process?: { as, routerId, kValues, maximumPaths },
  * neighbors: [{ iface, address, holdUntil, queue, lastSeq }], active: [{ prefix, since, waitingFor }] }.
  *
- * ponytail: no stub, summarisation, variance, redistribution or authentication (C2, C6, P5); load and reliability are
- * constants (D26); updates are not paced (they are split at `EIGRP_ROUTES_PER_PACKET` routes); the router id is
- * display only (no external routes need it).
+ * P5 extensions currently present: feasible unequal-cost paths via `variance`, the EIGRP stub hello/query boundary,
+ * and manual interface-level IPv4 summaries. A summary selects the lowest-metric finite more-specific component,
+ * suppresses covered component advertisements on that interface, and installs a local discard route while components
+ * remain. Its default administrative distance is 5; an optional value can be configured. This simulator still has
+ * connected EIGRP origins only: static and redistributed stub categories, external metrics/tags, named mode, wide
+ * metrics, route policy, authentication and IPv6 remain pending. Leak maps and automatic summaries are not included.
+ * Load and reliability are constants (D26); updates are not paced (they are split at `EIGRP_ROUTES_PER_PACKET` routes);
+ * the router id is display only.
  */
 import { inSubnet, ipv4ToU32, isIpv4, networkOf, type Ipv4Address } from '../contracts/addr.js';
 import { ROLE_TRAITS } from '../contracts/catalog.js';
@@ -66,8 +71,8 @@ import { EIGRP_GROUP, EIGRP_HELLO_S, EIGRP_HOLD_S, EIGRP_INFINITY, IPPROTO_EIGRP
 import type { Action, DebugEvent, FsmTransition, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
 import { AD_EIGRP, routeKey, type EigrpNeighborRow, type EigrpStateView, type EigrpTopologyRow, type RouteRow, type Table } from '../contracts/tables.js';
 import { MS, SEC, type SimTime } from '../contracts/time.js';
-import { EIGRP_FLAG, EIGRP_OPCODE, eigrpOpcodeText } from '../pdu/codecs/eigrp.js';
-import { eigrpInterfaceEnabled, eigrpInterfacePassive, eigrpRouterIdOf, readEigrpInterfaces, readEigrpProcess, type EigrpProcessConfig } from './eigrp/config.js';
+import { EIGRP_FLAG, EIGRP_OPCODE, EIGRP_STUB_FLAG, eigrpOpcodeText } from '../pdu/codecs/eigrp.js';
+import { eigrpInterfaceEnabled, eigrpInterfacePassive, eigrpRouterIdOf, readEigrpInterfaces, readEigrpProcess, type EigrpProcessConfig, type EigrpSummaryAddress } from './eigrp/config.js';
 import {
   dualEntry,
   dualIsEmpty,
@@ -152,6 +157,7 @@ interface Iface {
   passive: boolean;
   helloS: number;
   holdS: number;
+  summaryAddresses: readonly EigrpSummaryAddress[];
   link: EigrpLink;
   /** Running: the port is up (hellos, neighbours, the connected network in DUAL). */
   up: boolean;
@@ -173,6 +179,8 @@ interface Nbr {
   readonly iface: PortId;
   readonly address: Ipv4Address;
   state: NbrState;
+  /** The query-boundary bit from the peer's most recent parameter hello. */
+  stub: boolean;
   holdS: number;
   holdUntil: SimTime;
   upSince?: SimTime;
@@ -325,7 +333,7 @@ export function createEigrp(): Process {
   }
 
   function dualContext(ctx: ProcessCtx): DualContext {
-    return { maximumPaths: cfg?.maximumPaths ?? 4, neighbors: sortedNbrs(ctx, true).map((n): DualNeighbor => ({ iface: n.iface, address: n.address })) };
+    return { maximumPaths: cfg?.maximumPaths ?? 4, variance: cfg?.variance ?? 1, neighbors: sortedNbrs(ctx, true).filter((n) => !n.stub).map((n): DualNeighbor => ({ iface: n.iface, address: n.address })) };
   }
 
   // ── sending ──
@@ -344,11 +352,16 @@ export function createEigrp(): Process {
   }
 
   function sendHello(ctx: ProcessCtx, iface: Iface, reason: string): void {
+    const stubFlags = cfg?.stub === undefined ? undefined : EIGRP_STUB_FLAG.queryBoundary
+      | (cfg.stub.routeTypes.includes('connected') ? EIGRP_STUB_FLAG.connected : 0)
+      | (cfg.stub.routeTypes.includes('static') ? EIGRP_STUB_FLAG.static : 0)
+      | (cfg.stub.routeTypes.includes('summary') ? EIGRP_STUB_FLAG.summary : 0)
+      | (cfg.stub.routeTypes.includes('redistributed') ? EIGRP_STUB_FLAG.redistributed : 0);
     send(
       ctx,
       iface,
       EIGRP_GROUP,
-      { opcode: EIGRP_OPCODE.hello, flags: 0, seq: 0, ack: 0, as: cfg!.as, kValues: kOf().join(','), holdS: iface.holdS },
+      { opcode: EIGRP_OPCODE.hello, flags: 0, seq: 0, ack: 0, as: cfg!.as, kValues: kOf().join(','), holdS: iface.holdS, ...(stubFlags === undefined ? {} : { stubFlags }) },
       'eigrp-hello',
       true,
       `hello (AS ${cfg!.as}, hold ${iface.holdS} s${reason !== '' ? `, ${reason}` : ''})`,
@@ -405,6 +418,7 @@ export function createEigrp(): Process {
       address: n.address,
       as: cfg!.as,
       state: n.state,
+      stub: n.stub,
       holdS: n.holdS,
       srttMs: n.srttMs,
       rtoMs: n.rtoMs,
@@ -425,12 +439,13 @@ export function createEigrp(): Process {
     out.push(timer(holdKey(n), n.holdS * SEC, true));
   }
 
-  function createNeighbor(ctx: ProcessCtx, iface: Iface, address: Ipv4Address, holdS: number, held: boolean, pdu?: PduId): Nbr {
+  function createNeighbor(ctx: ProcessCtx, iface: Iface, address: Ipv4Address, holdS: number, held: boolean, pdu?: PduId, stub = false): Nbr {
     const n: Nbr = {
       key: nbrKey(iface.port, address),
       iface: iface.port,
       address,
       state: 'pending',
+      stub,
       holdS,
       holdUntil: ctx.now + holdS * SEC,
       srttMs: 0,
@@ -499,8 +514,8 @@ export function createEigrp(): Process {
     return v !== undefined && link !== undefined ? eigrpVectorThrough(v, link) : eigrpUnreachableVector();
   }
 
-  function entryFor(prefix: string, distance: number): string {
-    return eigrpRouteEntry(prefix, distance >= EIGRP_INFINITY ? eigrpUnreachableVector() : vectorOf(topo.get(prefix)));
+  function entryFor(prefix: string, distance: number, vector?: EigrpVector): string {
+    return eigrpRouteEntry(prefix, distance >= EIGRP_INFINITY ? eigrpUnreachableVector() : vector ?? vectorOf(topo.get(prefix)));
   }
 
   function step(ctx: ProcessCtx, prefix: string, input: DualInput): void {
@@ -534,13 +549,73 @@ export function createEigrp(): Process {
     }
     for (const r of o.replies) {
       const k = nbrKey(r.to.iface, r.to.address);
+      const neighbor = nbrs.get(k);
+      const route = neighbor === undefined ? { distance: r.distance } : routeForNeighbor(neighbor, prefix, e);
       const list = (replies.get(k) ?? []).filter((x) => x.prefix !== prefix);
-      list.push({ prefix, distance: r.distance, entry: entryFor(prefix, r.distance) });
+      list.push({ prefix, distance: route.distance, entry: entryFor(prefix, route.distance, route.vector) });
       replies.set(k, list);
     }
   }
 
-  /** The `ipv4.routes` rows: every destination's successors, prefix order (connected networks excluded). */
+  function summaryComponents(summary: EigrpSummaryAddress, iface?: PortId): { distance: number; vector: EigrpVector } | undefined {
+    const candidates: { prefix: string; distance: number; vector: EigrpVector }[] = [];
+    for (const [prefix, entry] of topo) {
+      const slash = prefix.lastIndexOf('/');
+      const network = prefix.slice(0, slash);
+      const prefixLen = Number(prefix.slice(slash + 1));
+      if (prefixLen <= summary.prefixLen || !inSubnet(network, summary.network, summary.prefixLen)) continue;
+      if (entry.state === 'active' || entry.distance >= EIGRP_INFINITY) continue;
+      if (entry.connected !== undefined && entry.connected.iface === iface) continue;
+      if (iface !== undefined && entry.successors.length > 0 && entry.successors.every((path) => path.iface === iface)) continue;
+      const vector = vectorOf(entry);
+      const distance = eigrpMetric(vector, kOf());
+      if (distance >= EIGRP_INFINITY) continue;
+      candidates.push({ prefix, distance, vector });
+    }
+    candidates.sort((a, b) => a.distance - b.distance || eigrpPrefixOrder(a.prefix, b.prefix));
+    const first = candidates[0];
+    return first === undefined ? undefined : { distance: first.distance, vector: first.vector };
+  }
+
+  function summaryFor(n: Nbr, prefix: string): { address: EigrpSummaryAddress; vector: EigrpVector; distance: number } | undefined {
+    const iface = ifaces.get(n.iface);
+    if (iface === undefined || !iface.up) return undefined;
+    const matching = iface.summaryAddresses.filter((address) => `${address.network}/${address.prefixLen}` === prefix);
+    for (const address of matching) {
+      const component = summaryComponents(address, n.iface);
+      if (component !== undefined) return { address, vector: component.vector, distance: component.distance };
+    }
+    return undefined;
+  }
+
+  function summaryAdvertisementFor(n: Nbr, prefix: string): { address: EigrpSummaryAddress; vector: EigrpVector; distance: number } | undefined {
+    const stub = cfg?.stub;
+    if (stub !== undefined && (stub.receiveOnly || !stub.routeTypes.includes('summary'))) return undefined;
+    return summaryFor(n, prefix);
+  }
+
+  function summarySuppresses(n: Nbr, prefix: string): boolean {
+    const stub = cfg?.stub;
+    if (stub !== undefined && (stub.receiveOnly || !stub.routeTypes.includes('summary'))) return false;
+    const iface = ifaces.get(n.iface);
+    if (iface === undefined || !iface.up) return false;
+    const slash = prefix.lastIndexOf('/');
+    const network = prefix.slice(0, slash);
+    const prefixLen = Number(prefix.slice(slash + 1));
+    return iface.summaryAddresses.some((summary) => prefixLen > summary.prefixLen
+      && inSubnet(network, summary.network, summary.prefixLen)
+      && summaryComponents(summary, n.iface) !== undefined);
+  }
+
+  /** A neighbor hears the local summary, a poison for its covered component, or the DUAL route. */
+  function routeForNeighbor(n: Nbr, prefix: string, entry: DualEntry): { distance: number; vector?: EigrpVector } {
+    const summary = summaryAdvertisementFor(n, prefix);
+    if (summary !== undefined) return { distance: summary.distance, vector: summary.vector };
+    if (summarySuppresses(n, prefix)) return { distance: EIGRP_INFINITY };
+    return { distance: dualReplyDistance(entry, n.iface) };
+  }
+
+  /** The `ipv4.routes` rows: every destination's successors and active local summary discards. */
   function routeRows(ctx: ProcessCtx): RouteRow[] {
     const rows: RouteRow[] = [];
     for (const prefix of [...topo.keys()].sort(eigrpPrefixOrder)) {
@@ -551,7 +626,19 @@ export function createEigrp(): Process {
         rows.push({ key: routeKey(network, Number(prefixLen)), network, prefixLen: Number(prefixLen), source: 'EIGRP', nextHop: s.nextHop, iface: s.iface, ad: AD_EIGRP, metric: s.metric, updatedAt: ctx.now });
       }
     }
-    return rows;
+    const installed = new Set(rows.map((row) => row.key));
+    for (const iface of [...ifaces.values()].sort((a, b) => String(a.port).localeCompare(String(b.port)))) {
+      if (!iface.up) continue;
+      for (const summary of iface.summaryAddresses) {
+        const component = summaryComponents(summary);
+        if (component === undefined) continue;
+        const key = routeKey(summary.network, summary.prefixLen);
+        if (installed.has(key)) continue;
+        installed.add(key);
+        rows.push({ key, network: summary.network, prefixLen: summary.prefixLen, source: 'EIGRP', ad: summary.adminDistance, metric: component.distance, updatedAt: ctx.now, discard: true });
+      }
+    }
+    return rows.sort((a, b) => eigrpPrefixOrder(`${a.network}/${a.prefixLen}`, `${b.network}/${b.prefixLen}`));
   }
 
   function writeTopologyRow(ctx: ProcessCtx, prefix: string): void {
@@ -569,16 +656,31 @@ export function createEigrp(): Process {
     t?.set(row);
   }
 
-  /** The distance to advertise to `n` for `prefix`, or undefined for nothing to send (D26 split horizon, poison reverse). */
-  function desiredAdvert(n: Nbr, prefix: string): number | undefined {
+  /** The distance and optional vector to advertise, or undefined (split horizon and unchanged routes). */
+  function desiredAdvert(n: Nbr, prefix: string): { distance: number; vector?: EigrpVector } | undefined {
     const e = topo.get(prefix);
     const prev = advertised.get(n.key)?.get(prefix);
     if (e?.state === 'active') return undefined;
     const finiteBefore = prev !== undefined && prev < EIGRP_INFINITY;
-    let want: number | undefined;
-    if (e === undefined || e.distance >= EIGRP_INFINITY || dualSplitHorizon(e, n.iface)) want = finiteBefore ? EIGRP_INFINITY : undefined;
-    else want = e.distance;
-    return want === undefined || want === prev ? undefined : want;
+    let want: { distance: number; vector?: EigrpVector } | undefined;
+    const stub = cfg?.stub;
+    const summary = summaryAdvertisementFor(n, prefix);
+    const isSummary = ifaces.get(n.iface)?.summaryAddresses.some((address) => `${address.network}/${address.prefixLen}` === prefix) ?? false;
+    if (summary !== undefined) {
+      want = { distance: summary.distance, vector: summary.vector };
+    }
+    if (isSummary) return want !== undefined && want.distance !== prev ? want : finiteBefore && want === undefined ? { distance: EIGRP_INFINITY } : undefined;
+    if (summarySuppresses(n, prefix)) return finiteBefore ? { distance: EIGRP_INFINITY } : undefined;
+    if (stub !== undefined) {
+      const mayAdvertise = e?.connected !== undefined && !stub.receiveOnly && stub.routeTypes.includes('connected');
+      want = mayAdvertise ? { distance: e.connected!.metric } : finiteBefore ? { distance: EIGRP_INFINITY } : undefined;
+      return want === undefined || want.distance === prev ? undefined : want;
+    }
+    if (want === undefined) {
+      if (e === undefined || e.distance >= EIGRP_INFINITY || dualSplitHorizon(e, n.iface)) want = finiteBefore ? { distance: EIGRP_INFINITY } : undefined;
+      else want = { distance: e.distance };
+    }
+    return want === undefined || want.distance === prev ? undefined : want;
   }
 
   function remember(n: Nbr, prefix: string, distance: number): void {
@@ -596,7 +698,7 @@ export function createEigrp(): Process {
       for (const prefix of [...dirty].sort(eigrpPrefixOrder)) writeTopologyRow(ctx, prefix);
       if (routesDirty) {
         const rows = routeRows(ctx);
-        const fp = JSON.stringify(rows.map((r) => [r.key, r.nextHop, r.iface, r.metric]));
+        const fp = JSON.stringify(rows.map((r) => [r.key, r.nextHop, r.iface, r.ad, r.metric, r.discard]));
         if (fp !== lastBatch) {
           lastBatch = fp;
           out.push({ type: 'request', to: 'ipv4', req: { kind: 'ipv4.routes', owner: NAME, rows } });
@@ -605,22 +707,23 @@ export function createEigrp(): Process {
       if (cfg !== undefined) {
         for (const n of sortedNbrs(ctx, true)) {
           const full = fullTable.has(n.key);
-          const candidates = full ? new Set([...topo.keys(), ...(advertised.get(n.key)?.keys() ?? [])]) : dirty;
+          const configuredSummaries = [...(ifaces.get(n.iface)?.summaryAddresses ?? [])].map((summary) => `${summary.network}/${summary.prefixLen}`);
+          const candidates = full ? new Set([...topo.keys(), ...configuredSummaries, ...(advertised.get(n.key)?.keys() ?? [])]) : new Set([...dirty, ...configuredSummaries]);
           const updates: string[] = [];
           for (const prefix of [...candidates].sort(eigrpPrefixOrder)) {
             const want = desiredAdvert(n, prefix);
             if (want === undefined) continue;
-            remember(n, prefix, want);
-            updates.push(entryFor(prefix, want));
+            remember(n, prefix, want.distance);
+            updates.push(entryFor(prefix, want.distance, want.vector));
           }
           if (updates.length > 0) enqueueRoutes(ctx, n, EIGRP_OPCODE.update, updates, full ? EIGRP_FLAG.eot : 0);
           const qs: string[] = [];
           for (const prefix of (queries.get(n.key) ?? []).sort(eigrpPrefixOrder)) {
             const e = topo.get(prefix);
             if (e === undefined || e.state !== 'active' || !e.waiting.some((w) => w.iface === n.iface && w.address === n.address)) continue;
-            const d = dualReplyDistance(e, n.iface);
-            remember(n, prefix, d);
-            qs.push(entryFor(prefix, d));
+            const route = routeForNeighbor(n, prefix, e);
+            remember(n, prefix, route.distance);
+            qs.push(entryFor(prefix, route.distance, route.vector));
           }
           if (qs.length > 0) enqueueRoutes(ctx, n, EIGRP_OPCODE.query, qs, 0);
           const rs = (replies.get(n.key) ?? []).sort((a, b) => eigrpPrefixOrder(a.prefix, b.prefix));
@@ -661,6 +764,7 @@ export function createEigrp(): Process {
         passive: eigrpInterfacePassive(c, id) || port.role === 'virtual',
         helloS: l?.helloS ?? EIGRP_HELLO_S,
         holdS: l?.holdS ?? EIGRP_HOLD_S,
+        summaryAddresses: l?.summaryAddresses ?? [],
         link,
         up: port.adminUp && port.operUp,
       });
@@ -769,6 +873,9 @@ export function createEigrp(): Process {
     else if (cfg !== undefined && !eigrpKValuesMatch(cfg.kValues, next.kValues)) stop(ctx, EIGRP_NEIGHBOR_CAUSE.kChanged);
     const starting = cfg === undefined;
     const prevMaxPaths = cfg?.maximumPaths;
+    const prevVariance = cfg?.variance;
+    const prevStub = JSON.stringify(cfg?.stub ?? null);
+    const nextStub = JSON.stringify(next.stub ?? null);
     cfg = next;
     if (starting) {
       routerId = undefined;
@@ -791,15 +898,18 @@ export function createEigrp(): Process {
       let cur = ifaces.get(port);
       let relinked = false;
       let helloChanged = false;
+      let summaryChanged = false;
       if (cur === undefined) {
         cur = { ...d, up: false, joined: false };
         ifaces.set(port, cur);
       } else {
         relinked = cur.link.delayUs !== d.link.delayUs || cur.link.bwKbps !== d.link.bwKbps || cur.link.mtu !== d.link.mtu;
         helloChanged = cur.helloS !== d.helloS;
+        summaryChanged = JSON.stringify(cur.summaryAddresses) !== JSON.stringify(d.summaryAddresses);
         cur.passive = d.passive;
         cur.helloS = d.helloS;
         cur.holdS = d.holdS;
+        cur.summaryAddresses = d.summaryAddresses;
         cur.link = d.link;
         if (cur.passive && cur.joined && !cur.up) {
           cur.joined = false;
@@ -811,8 +921,18 @@ export function createEigrp(): Process {
         if (relinked) relink(ctx, cur);
         if (helloChanged && !cur.passive) out.push(timer(`hello:${port}`, cur.helloS * SEC, true));
       }
+      if (summaryChanged) {
+        routesDirty = true;
+        for (const prefix of topo.keys()) dirty.add(prefix);
+        for (const n of sortedNbrs(ctx, true)) if (n.iface === port) fullTable.add(n.key);
+      }
     }
-    if (prevMaxPaths !== undefined && prevMaxPaths !== next.maximumPaths) {
+    if (!starting && prevStub !== nextStub) {
+      for (const prefix of topo.keys()) dirty.add(prefix);
+      for (const n of sortedNbrs(ctx, true)) fullTable.add(n.key);
+      for (const i of ifaces.values()) if (i.up && !i.passive) sendHello(ctx, i, 'stub capabilities changed');
+    }
+    if (prevMaxPaths !== undefined && (prevMaxPaths !== next.maximumPaths || prevVariance !== next.variance)) {
       for (const prefix of [...topo.keys()].sort(eigrpPrefixOrder)) step(ctx, prefix, { kind: 'recompute' });
     }
   }
@@ -853,6 +973,7 @@ export function createEigrp(): Process {
       return { type: 'consume', pdu };
     }
     const theirs = String(f.kValues).split(',').map((x) => Number(x));
+    const remoteStub = typeof f.stubFlags === 'number' && (f.stubFlags & EIGRP_STUB_FLAG.queryBoundary) !== 0;
     const holdS = typeof f.holdS === 'number' && f.holdS > 0 ? f.holdS : EIGRP_HOLD_S;
     if (theirs.length !== 5 || !eigrpKValuesMatch(kOf(), theirs as unknown as EigrpKValues)) {
       if (n !== undefined) neighborDown(ctx, n, EIGRP_NEIGHBOR_CAUSE.kMismatch);
@@ -864,11 +985,20 @@ export function createEigrp(): Process {
       return drop(pdu, `K-value mismatch with ${src}: theirs ${theirs.join(' ')}, ours ${kOf().join(' ')}`, i.port);
     }
     refused.delete(key);
-    if (n === undefined) n = createNeighbor(ctx, i, src, holdS, true, pdu.id);
+    if (n === undefined) n = createNeighbor(ctx, i, src, holdS, true, pdu.id, remoteStub);
     else {
+      const stubChanged = n.stub !== remoteStub;
+      n.stub = remoteStub;
       if (n.holdS !== holdS) {
         n.holdS = holdS;
         writeNbrRow(ctx, n);
+      }
+      if (stubChanged) {
+        writeNbrRow(ctx, n);
+        const neighbor = { iface: n.iface, address: n.address };
+        for (const prefix of [...topo.keys()].sort(eigrpPrefixOrder)) {
+          step(ctx, prefix, { kind: remoteStub ? 'neighbor-stub' : 'neighbor-unstub', neighbor });
+        }
       }
       touchHold(n, ctx.now);
     }
@@ -888,8 +1018,9 @@ export function createEigrp(): Process {
     if (opcode === EIGRP_OPCODE.update && flags & EIGRP_FLAG.init && n.state === 'up') {
       // the peer restarted: reset, then form again at once (it already knows this router)
       const holdS = n.holdS;
+      const stub = n.stub;
       neighborDown(ctx, n, EIGRP_NEIGHBOR_CAUSE.restarted);
-      n = createNeighbor(ctx, i, src, holdS, false, pdu.id);
+      n = createNeighbor(ctx, i, src, holdS, false, pdu.id, stub);
     }
     if (seq !== 0) {
       sendAck(ctx, n, seq, pdu.id);
@@ -903,9 +1034,9 @@ export function createEigrp(): Process {
     if (opcode === EIGRP_OPCODE.siaQuery) {
       const list: { prefix: string; distance: number; entry: string }[] = [];
       for (const r of routes) {
-        const e = topo.get(r.prefix);
-        const d = e === undefined ? EIGRP_INFINITY : dualReplyDistance(e, n.iface);
-        list.push({ prefix: r.prefix, distance: d, entry: entryFor(r.prefix, d) });
+        const e = topo.get(r.prefix) ?? dualEntry(r.prefix);
+        const route = routeForNeighbor(n, r.prefix, e);
+        list.push({ prefix: r.prefix, distance: route.distance, entry: entryFor(r.prefix, route.distance, route.vector) });
       }
       // the SIA-reply goes out as its own packet (opcode 11), not through DUAL
       if (list.length > 0) {
@@ -1045,7 +1176,10 @@ export function createEigrp(): Process {
 
   const isEigrpLine = (delta: ConfigDelta): boolean => {
     const head = delta.context[0];
-    if (head !== undefined) return head[0] === 'router' && head[1] === 'eigrp';
+    if (head !== undefined) {
+      if (head[0] === 'router' && head[1] === 'eigrp') return true;
+      return head[0] === 'interface' && delta.line[0] === 'ip' && delta.line[1] === 'summary-address';
+    }
     const l = delta.line;
     return (l[0] === 'router' && l[1] === 'eigrp') || (l[0] === 'ip' && l[1] === 'routing' && l.length === 2);
   };
@@ -1095,8 +1229,8 @@ export function createEigrp(): Process {
 
     stateSnapshot(): StateView {
       const state: EigrpStateView = {
-        ...(cfg !== undefined ? { process: { as: cfg.as, routerId: routerId ?? '0.0.0.0', kValues: [...cfg.kValues], maximumPaths: cfg.maximumPaths } } : {}),
-        neighbors: byNeighborOrder([...nbrs.values()], lastPortOrder).map((n) => ({ iface: n.iface, address: n.address, holdUntil: n.holdUntil, queue: n.queue.length, lastSeq: n.lastSeqIn })),
+        ...(cfg !== undefined ? { process: { as: cfg.as, routerId: routerId ?? '0.0.0.0', kValues: [...cfg.kValues], maximumPaths: cfg.maximumPaths, ...(cfg.variance !== undefined ? { variance: cfg.variance } : {}), ...(cfg.stub !== undefined ? { stub: { receiveOnly: cfg.stub.receiveOnly, routeTypes: [...cfg.stub.routeTypes] } } : {}) } } : {}),
+        neighbors: byNeighborOrder([...nbrs.values()], lastPortOrder).map((n) => ({ iface: n.iface, address: n.address, stub: n.stub, holdUntil: n.holdUntil, queue: n.queue.length, lastSeq: n.lastSeqIn })),
         active: [...activeSince.keys()].sort(eigrpPrefixOrder).map((prefix) => ({
           prefix,
           since: activeSince.get(prefix)!,

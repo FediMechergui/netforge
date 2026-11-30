@@ -47,6 +47,7 @@
 import * as Comlink from 'comlink';
 import '../errors';
 import { MEDIA, REPLAY_READ_ONLY_MESSAGE, SCENARIOS, createSimulation, hasRadioPort, scenarioMeta, withCurrentDefaults } from '@netforge/engine';
+import {createWorkerSecurity} from './security';
 import type {
   AddDeviceSpec,
   AddLinkSpec,
@@ -84,8 +85,10 @@ import type {
 import type { BatchListener, ClockPolicy, EngineApi, EngineBatch, PlaybackMode, ReviewInfo, RunStopResult, SimModeFilters, StopInfo, SubscribeOptions } from '../protocol';
 import { createBatcher, type Batcher, type PostOptions } from './batch';
 import { createWorkerClock, type SliceOptions } from './clock';
+import { createWorkerAcl } from './acl';
 import { createWorkerCaptures } from './captures';
 import { createWorkerLabs, resolveLab } from './labs';
+import { createReplay,parseLabDocument,parseTopology,scenarioOf } from '@netforge/engine';
 import { createLaneIndex } from './lanes';
 import { createSimMode, endedOf, stepOptions, stopInfoOf } from './sim-mode';
 import { REVIEW_EVENTS_PER_BATCH, SeekSupersededError, createTimeMachine } from './time-machine';
@@ -548,7 +551,7 @@ function liveReviewInfo(s: Simulation): ReviewInfo {
 
 // ── api ──────────────────────────────────────────────────────────────────────
 
-const api: EngineApi = {
+export const api: EngineApi = {
   async init({ seed, profile }) {
     const s = buildSim(seed, profile);
     ensureTimer();
@@ -571,6 +574,25 @@ const api: EngineApi = {
   },
   async exportTopology() {
     return requireSim().exportTopology();
+  },
+  async captureEvidence() {
+    const s=requireSim();return {journal:s.journal(),at:s.position(),topology:s.exportTopology()};
+  },
+  async resumeEvidence(evidence) {
+    mutable();
+    if(evidence.journal.entries.length>10_000||evidence.at.dispatched>1_000_000||evidence.at.now>86_400e9)throw new Error('This saved action history exceeds the workspace replay limits.');
+    const expected=parseTopology(evidence.topology),replay=createReplay(evidence.journal,{recordInputs:true,traceCapacity:4096,pduRegistryLimit:4096});
+    const result=replay.advance(evidence.at,{maxEvents:1_000_000});
+    const canonical=(value:unknown)=>JSON.stringify(value,(_key,entry)=>entry&&typeof entry==='object'&&!Array.isArray(entry)?Object.fromEntries(Object.entries(entry).sort(([a],[b])=>a.localeCompare(b))):entry);
+    if(!result.reached||replay.applied!==evidence.journal.entries.length||canonical(replay.sim.exportTopology())!==canonical(expected))throw new Error('The saved workspace does not match its action history.');
+    pauseInternal();attach(replay.sim);resyncInflight(replay.sim);labs.activate(undefined);return postFull();
+  },
+  async loadLabDocument(document) {
+    const s=mutable(),doc=parseLabDocument(document),sc=scenarioOf(doc),topology=labTopology(sc);
+    let target=s;
+    if(doc.meta.seed!==s.seed){const fresh=createSimulation({seed:doc.meta.seed});fresh.loadTopology(topology);pauseInternal();attach(fresh);resyncInflight(fresh);target=fresh;}
+    else loadInto(s,topology);
+    applyFaults(target,sc);activateLab(target,sc);return postFull();
   },
   async listScenarios() {
     return scenarioList(requireSim());
@@ -686,6 +708,9 @@ const api: EngineApi = {
     const view = s.cli.session(id);
     if (!view) throw new Error('The console session could not be opened.');
     postMutation([device]);
+    // The RPC reply and subscription batches travel over different message ports. Wait for the session batch
+    // before the caller adds a tab, or an older queued snapshot can immediately prune that new tab.
+    await activeBatcher().delivered();
     return view;
   },
   async cliExec(session: SessionId, line: string) {
@@ -706,6 +731,17 @@ const api: EngineApi = {
     if (clock.playing) post({ mutation: true });
     else post({ full: true, force: true });
   },
+  async sendBreak(session: SessionId) {
+    mutable().cli.sendBreak(session);
+    if (clock.playing) post({ mutation: true });
+    else post({ full: true, force: true });
+  },
+  async aclLists(device: DeviceId) {
+    return createWorkerAcl(() => timeMachine.reviewSim ?? requireSim()).lists(device);
+  },
+  async aclEvaluate(device, list, tuple) {
+    return createWorkerAcl(() => timeMachine.reviewSim ?? requireSim()).evaluate(device, list, tuple);
+  },
   async cliClose(session: SessionId) {
     const s = mutable();
     const device = s.cli.session(session)?.device;
@@ -717,6 +753,11 @@ const api: EngineApi = {
   },
 
   // gui
+  async endpointDesktop(device,principal){return createWorkerSecurity(()=>timeMachine.reviewSim??requireSim()).desktop(device,principal);},
+  async securityCommand(request){
+    const s=mutable(),result=createWorkerSecurity(()=>s).command(request);
+    postMutation(request.kind==='endpoint-command'?[request.device]:request.kind==='range.start'?[request.source,request.target]:[]);return result;
+  },
   async configure(device: DeviceId, commands: string[], opts?: ConfigureOptions) {
     const result = mutable().configure(device, commands, opts);
     postMutation([device]);
@@ -989,3 +1030,10 @@ const api: EngineApi = {
 };
 
 Comlink.expose(api);
+
+/** Server build seam. These functions are not part of the browser RPC interface. */
+export const classroomRuntime={
+  simulation:requireSim,
+  post:postFull,
+  clearAssessment:()=>{labs.activate(undefined);pendingLab=null;},
+};

@@ -165,9 +165,10 @@ function portTokens(form: string | undefined, op: string | undefined, port: stri
  * and the spec's args), before canonicalisation; undefined without an action.
  */
 export function typedEntryTokens(args: Readonly<Record<string, string>>): string[] | undefined {
+  if (args[ACL_FORM.evaluateName] !== undefined) return ['evaluate', args[ACL_FORM.evaluateName]!];
   const action = args[ACL_FORM.action];
   if (action !== 'permit' && action !== 'deny') return undefined;
-  const log = args[ACL_FORM.log] === 'log' ? ['log'] : [];
+  const log = args[ACL_FORM.log] === 'log' || args[ACL_FORM.log] === 'log-input' ? [args[ACL_FORM.log]!] : [];
   const src = addressTokens(args[ACL_FORM.src], args['src'], args['srcWild']);
   if (args[ACL_FORM.type] === 'standard') return [action, ...src, ...log];
   const proto = args[ACL_FORM.proto] ?? args['protocol'] ?? '';
@@ -179,7 +180,12 @@ export function typedEntryTokens(args: Readonly<Record<string, string>>): string
   const icmp = args[ACL_FORM.icmp];
   if (icmp === 'msg') out.push(args['icmp'] ?? '');
   else if (icmp === 'code') out.push(args['icmpType'] ?? '', args['icmpCode'] ?? '');
+  if (args['dscp'] !== undefined) out.push('dscp', args['dscp']);
+  if (args['precedence'] !== undefined) out.push('precedence', args['precedence']);
+  if (args['fragments'] !== undefined) out.push('fragments');
   out.push(...log);
+  if (args['dynamicTerm'] !== undefined) out.push(args['dynamicTerm'], ...(args['dynamicTail'] ?? '').trim().split(/\s+/));
+  if (args[ACL_FORM.reflectName] !== undefined) out.push('reflect', args[ACL_FORM.reflectName]!, ...(args[ACL_FORM.reflectTail] ?? '').trim().split(/\s+/).filter(Boolean));
   return out;
 }
 
@@ -263,6 +269,9 @@ const naclEntryP3: CommandHandler = (ctx, args, negate) => {
   if (formType !== section.type) return { error: MSG_ACL_TYPE_MISMATCH(section.name, section.type) };
   const tokens = canonicalEntryTokens(section.type, args);
   if (tokens === undefined) return { error: MSG_ACL_P3_ENTRY };
+  if ((tokens[0] === 'evaluate' || tokens.includes('reflect')) && aclTypeOfNumber(section.name) !== undefined) {
+    return { error: '% Reflexive session filtering requires a named extended access list.' };
+  }
   if (negate) return outcomeOf(ctx.config(tokens, true));
   if (seq !== undefined) {
     // config-ast stores nothing for a taken number or an entry the list already holds (its header: the handler words
@@ -442,6 +451,17 @@ export function renderAclList(list: AclList, matches: ReadonlyMap<number, number
 
 /** `show access-lists [<list>]` and `show ip access-lists [<list>]`. */
 const showAccessLists: CommandHandler = (ctx, args) => {
+  if (args['dynamic'] === 'true') {
+    const raw = ctx.processState(ACL_PROCESS)?.state['reflexiveSessions'];
+    const sessions = Array.isArray(raw) ? raw.filter((item): item is Record<string, unknown> => item !== null && typeof item === 'object') : [];
+    const lines = ['Reflexive IP sessions'];
+    for (const session of sessions) {
+      const left = typeof session['expiresAt'] === 'number' ? Math.max(0, Math.ceil((session['expiresAt'] - ctx.now) / 1_000_000_000)) : 0;
+      lines.push(`  ${String(session['name'])} #${String(session['id'])} permit ${String(session['protocol'])} ${String(session['source'])} -> ${String(session['destination'])}; ${left}s idle time left; created PDU ${String(session['createdPdu'])}, latest PDU ${String(session['lastPdu'])}`);
+    }
+    if (sessions.length === 0) lines.push('  No active reflexive sessions.');
+    return { output: lines.join('\n') };
+  }
   const lists = readAcls(ctx.running);
   const want = args['list'];
   let shown = [...lists.values()];
@@ -538,6 +558,7 @@ const showIpInterface: CommandHandler = (ctx, args) => {
 
 /** @since P3 Registry fragment: the P3 access-list lines and shows (`ACL_P3_HANDLERS` ids). */
 export const aclP3Handlers: Readonly<Record<string, CommandHandler>> = {
+  [ACL_P3_HANDLERS.ifIpUnreachables]: (ctx, _args, negate) => outcomeOf(ctx.config(['ip', 'unreachables'], negate)),
   [ACL_P3_HANDLERS.configAccessListEntry]: accessListEntry,
   [ACL_P3_HANDLERS.configAccessListRemark]: accessListRemark,
   [ACL_P3_HANDLERS.configIpAccessListExtended]: ipAccessListExtended,

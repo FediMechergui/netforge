@@ -67,7 +67,7 @@ const isP2Process = (name: string): boolean => P2_DAEMONS.includes(name);
 /** P2 tables: descriptors `since: 'P2'`. */
 const P2_TABLE_NAMES = new Set(Object.values(TABLE_DESCRIPTORS).filter((d) => d.since === 'P2').map((d) => d.name));
 /** P3 tables: descriptors `since: 'P3'` (read at call time, rule 12). */
-const p3TableNames = (): Set<string> => new Set(Object.values(TABLE_DESCRIPTORS).filter((d) => d.since === 'P3').map((d) => d.name as string));
+const p3TableNames = (): Set<string> => new Set(Object.values(TABLE_DESCRIPTORS).filter((d) => (d.since === 'P3' || d.since === 'P3c')).map((d) => d.name as string));
 
 /**
  * Processes a device derives only through `since: 'P3'` capability rows (a P3 daemon, or D22's dormant `udp` and
@@ -75,7 +75,7 @@ const p3TableNames = (): Set<string> => new Set(Object.values(TABLE_DESCRIPTORS)
  */
 function p3OnlyProcess(capabilities: readonly string[], process: string): boolean {
   const rows = capabilities.flatMap((c) => (CAPABILITY_PROCESSES[c as Capability] ?? []).filter((r) => r.process === process));
-  return rows.length > 0 && rows.every((r) => r.since === 'P3');
+  return rows.length > 0 && rows.every((r) => (r.since === 'P3' || r.since === 'P3c'));
 }
 
 /**

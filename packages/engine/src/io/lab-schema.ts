@@ -33,7 +33,11 @@
  * builder), so nothing here reads another module at module scope.
  */
 import { z } from 'zod';
+import { parseDisplayFilter } from '../capture/filter/parser.js';
+import { isOid } from '../automation/mib/model.js';
+import { CONVERGENCE_QUIET_MS } from '../contracts/timeline.js';
 import type { FaultKind } from '../contracts/events.js';
+import { validateExpression } from '../core/expression.js';
 import type { LabDocument } from '../contracts/lab-document.js';
 import type { DropReason, MediaType } from '../contracts/link.js';
 import type { ErrDisableCause, PortCounters, SwitchportMode } from '../contracts/port.js';
@@ -136,6 +140,7 @@ const FACT_NAMES: Record<LabFactName, true> = {
   'logging.buffered': true,
   'logging.trap': true,
   'automation.lastRun': true,
+  'automation.lastRunChanges': true,
   'eigrp.fd': true,
   'eigrp.successor': true,
   'eigrp.feasibleSuccessor': true,
@@ -192,6 +197,9 @@ const DROP_REASONS: Record<DropReason, true> = {
   'ip-source-guard': true,
   'storm-control': true,
   'span-destination': true,
+  'ipv6-ra-guard': true,
+  'dhcpv6-guard': true,
+  'nd-inspection': true,
 };
 
 const TRACE_KINDS: Record<TraceKind, true> = {
@@ -308,8 +316,8 @@ const HSRP_STATES: Record<HsrpRow['state'], true> = { initial: true, learn: true
 
 // ── leaf helpers ──────────────────────────────────────────────────────────
 
-const OBJECT = { invalid_type_error: 'must be an object' } as const;
-const ARRAY = { invalid_type_error: 'must be an array' } as const;
+const OBJECT = { error: 'must be an object' } as const;
+const ARRAY = { error: 'must be an array' } as const;
 
 /** A strict object: an unknown member is an issue (`unknown keys: …`). */
 const obj = <S extends z.ZodRawShape>(shape: S) => z.object(shape, OBJECT).strict();
@@ -318,30 +326,30 @@ const obj = <S extends z.ZodRawShape>(shape: S) => z.object(shape, OBJECT).stric
 function oneOf<T extends string>(values: Readonly<Record<T, true>>): z.ZodType<T> {
   const list = Object.keys(values) as T[];
   const message = `must be one of ${list.join(', ')}`;
-  return z.enum(list as [T, ...T[]], { errorMap: () => ({ message }) });
+  return z.enum(list as [T, ...T[]], { error: () => ({ message }) });
 }
 
-const text = (max: number) => z.string({ invalid_type_error: 'must be a string' }).max(max, `must be at most ${max} characters`);
+const text = (max: number) => z.string({ error: 'must be a string' }).max(max, `must be at most ${max} characters`);
 const nonEmpty = (max: number) => text(max).min(1, 'must not be empty');
 
-const finite = () => z.number({ invalid_type_error: 'must be a number' }).finite('must be finite');
+const finite = () => z.number({ error: 'must be a number' }).finite('must be finite');
 const atLeastZero = () => finite().min(0, 'must be >= 0');
 const integer = (min: number, max: number) =>
   z
-    .number({ invalid_type_error: 'must be a number' })
+    .number({ error: 'must be a number' })
     .int('must be an integer')
     .min(min, `must be between ${min} and ${max}`)
     .max(max, `must be between ${min} and ${max}`);
-const natural = () => z.number({ invalid_type_error: 'must be a number' }).int('must be an integer').min(0, 'must be >= 0');
+const natural = () => z.number({ error: 'must be a number' }).int('must be an integer').min(0, 'must be >= 0');
 
-const bool = () => z.boolean({ invalid_type_error: 'must be true or false' });
+const bool = () => z.boolean({ error: 'must be true or false' });
 const list = <T extends z.ZodTypeAny>(item: T, max: number = MAX_LAB_LIST_ITEMS) =>
   z.array(item, ARRAY).max(max, `must have at most ${max} entries`);
 
 /** A compared value: text, a number or a flag. */
 const scalar = () =>
   z.union([z.string().max(MAX_LAB_LINE_CHARS, `must be at most ${MAX_LAB_LINE_CHARS} characters`), finite(), z.boolean()], {
-    errorMap: () => ({ message: 'must be text, a number or true/false' }),
+    error: () => ({ message: 'must be text, a number or true/false' }),
   });
 
 /** JSON data at most MAX_LAB_PARAMS_DEPTH levels deep (a fault's `params` values). */
@@ -374,13 +382,13 @@ function buildLabSchemas() {
   const longText = text(MAX_LAB_TEXT_CHARS);
   const vlan = integer(1, 4094);
   const l4Port = integer(0, 65535);
-  const family = z.union([z.literal(4), z.literal(6)], { errorMap: () => ({ message: 'must be 4 or 6' }) });
-  const aclEntry = z.union([natural(), z.literal('implicit')], { errorMap: () => ({ message: 'must be an entry number or "implicit"' }) });
+  const family = z.union([z.literal(4), z.literal(6)], { error: () => ({ message: 'must be 4 or 6' }) });
+  const aclEntry = z.union([natural(), z.literal('implicit')], { error: () => ({ message: 'must be an entry number or "implicit"' }) });
   /** @since P3c [S11] The `acl` kind's entry: also an IPv6 list's implicit ND rows. */
   const aclEntry6 = z.union([natural(), z.literal('implicit'), z.literal('nd-na'), z.literal('nd-ns')], {
-    errorMap: () => ({ message: 'must be an entry number, "implicit", "nd-na" or "nd-ns"' }),
+    error: () => ({ message: 'must be an entry number, "implicit", "nd-na" or "nd-ns"' }),
   });
-  const media = z.enum(MEDIA_TYPES as [MediaType, ...MediaType[]], { errorMap: () => ({ message: `must be one of ${MEDIA_TYPES.join(', ')}` }) });
+  const media = z.enum(MEDIA_TYPES as [MediaType, ...MediaType[]], { error: () => ({ message: `must be one of ${MEDIA_TYPES.join(', ')}` }) });
   const notes = { feedback: longText.optional(), misconception: line.optional() };
 
   /** A grader fault inside a clone (`LabFault`): exactly one of its four forms. */
@@ -433,11 +441,12 @@ function buildLabSchemas() {
 
   /** Every assertion kind but `connectivity` (the follow-up checks of `connectivity.then`). */
   const statics = {
+    expression: obj({kind:z.literal('expression'),source:z.string().min(1).max(8192).superRefine((source,ctx)=>{try{validateExpression(source);}catch(error){ctx.addIssue({code:z.ZodIssueCode.custom,message:error instanceof Error?error.message:'Invalid expression.'});}}),...notes}),
     config: obj({
       kind: z.literal('config'),
       device,
       path: line,
-      equals: z.union([line, list(line)], { errorMap: () => ({ message: 'must be a string or a list of strings' }) }).optional(),
+      equals: z.union([line, list(line)], { error: () => ({ message: 'must be a string or a list of strings' }) }).optional(),
       exists: bool().optional(),
       contains: line.optional(),
       count: natural().optional(),
@@ -457,7 +466,7 @@ function buildLabSchemas() {
           z.string(),
           obj({
             op: oneOf<Member<'table', 'whereOps'>[string]['op']>({ lt: true, le: true, gt: true, ge: true, ne: true, contains: true }),
-            value: z.union([line, finite()], { errorMap: () => ({ message: 'must be text or a number' }) }),
+            value: z.union([line, finite()], { error: () => ({ message: 'must be text or a number' }) }),
           }),
           OBJECT,
         )
@@ -607,7 +616,7 @@ function buildLabSchemas() {
       applied: list(
         obj({
           iface: port.optional(),
-          vty: z.literal(true, { errorMap: () => ({ message: 'must be true (leave it out otherwise)' }) }).optional(),
+          vty: z.literal(true, { error: () => ({ message: 'must be true (leave it out otherwise)' }) }).optional(),
           dir: oneOf<Member<'acl', 'applied'>[number]['dir']>({ in: true, out: true }),
         }),
       ).optional(),
@@ -679,6 +688,7 @@ function buildLabSchemas() {
   // clone of their own and the grader refuses each inside `then` (registry.ts), so the schema refuses them too and
   // its message lists only the kinds a follow-up may be (W5 fix #26).
   const followUpOptions = [
+    statics.expression,
     statics.config,
     statics.port,
     statics.table,
@@ -704,12 +714,12 @@ function buildLabSchemas() {
     'kind',
     followUpOptions,
     {
-      errorMap: (issue, ctx) =>
-        issue.code === z.ZodIssueCode.invalid_union_discriminator
+      error: (issue) =>
+        issue.code === z.ZodIssueCode.invalid_union
           ? { message: `must be one of ${FOLLOW_UP_KINDS} (a follow-up check reads state in the same clone, so it cannot be a connectivity, service, path or traffic check)` }
           : issue.code === z.ZodIssueCode.invalid_type
             ? { message: 'must be an object' }
-            : { message: ctx.defaultError },
+            : undefined,
     },
   );
 
@@ -723,6 +733,7 @@ function buildLabSchemas() {
     timeoutMs: atLeastZero().optional(),
     after: after.optional(),
     settleMs: atLeastZero().optional(),
+    waitBeforeMs: atLeastZero().int().max(300_000, 'exceeds the 300000 ms simulated wait bound').optional(),
     then: list(followUp, MAX_LAB_ASSERTIONS).optional(),
     proto: oneOf<Member<'connectivity', 'proto'>>({ icmp: true, tcp: true, udp: true }).optional(),
     port: l4Port.optional(),
@@ -734,41 +745,54 @@ function buildLabSchemas() {
     ...notes,
   });
 
-  // ── P3c (ARCHITECTURE-P3C §2.10; W0): the [S8] `convergence` and [S38] `packetSeen` kinds, written against the
-  // contract (the kind check below). A document may name them; until the W3b sim item lands, the grader's W0 stub
-  // fails each with "not available in this build" (sim/lab-checks/registry.ts P3C_UNAVAILABLE_KIND_DETAILS). Clone
-  // kinds: never a follow-up. ──
+  // P3c S8/S38: bounded clone measurements, never follow-up checks (RC14).
   const convergence = obj({
     kind: z.literal('convergence'),
     fault: labFault,
     protocol: oneOf<ConvergenceProtocol>({ stp: true, etherchannel: true, fhrp: true, routing: true, wireless: true, wan: true }),
     only: oneOf<Member<'convergence', 'only'>>({ ospf: true, eigrp: true }).optional(),
-    withinMs: atLeastZero(),
-    atLeastMs: atLeastZero().optional(),
-    windowMs: atLeastZero().optional(),
+    withinMs: atLeastZero().max(300_000),
+    atLeastMs: atLeastZero().max(300_000).optional(),
+    windowMs: finite().positive().max(300_000).optional(),
     ...notes,
   });
   const packetSeen = obj({
     kind: z.literal('packetSeen'),
     at: z.union([obj({ device, port: port.optional() }), obj({ link: z.tuple([device, device]) })]),
-    filter: line.min(1, 'must not be empty'),
+    filter: line.min(1, 'must not be empty').superRefine((text, ctx) => {
+      const parsed = parseDisplayFilter(text);
+      if (!parsed.ok) ctx.addIssue({ code: 'custom', message: `invalid packet filter: ${parsed.error.message}` });
+      else if (text.trim() === '') ctx.addIssue({ code: 'custom', message: 'must not be empty' });
+    }),
     dir: oneOf<Member<'packetSeen', 'dir'>>({ tx: true, rx: true, both: true }).optional(),
     expect: oneOf<Member<'packetSeen', 'expect'>>({ seen: true, absent: true }).optional(),
-    min: natural().optional(),
+    min: integer(1, 10_000).optional(),
     drive: z
       .union([
         obj({ probe: obj({ from: device, to: device, proto: oneOf<'icmp' | 'tcp' | 'udp'>({ icmp: true, tcp: true, udp: true }).optional(), port: l4Port.optional() }) }),
-        obj({ flows: list(flow), runMs: atLeastZero() }),
-        obj({ snmp: obj({ from: device, to: device, community: line, oid: line }), runMs: atLeastZero() }),
-        obj({ runMs: atLeastZero() }),
+        obj({ flows: list(flow, 64).min(1), runMs: finite().positive().max(300_000) }),
+        obj({ snmp: obj({ from: device, to: device, community: line.min(1).max(255), oid: line.refine(isOid, 'must be a valid numeric OID') }), runMs: finite().positive().max(300_000) }),
+        obj({ runMs: finite().positive().max(300_000) }),
       ])
       .optional(),
     includeBackground: bool().optional(),
     after: after.optional(),
-    settleMs: atLeastZero().optional(),
+    settleMs: atLeastZero().max(300_000).optional(),
     ...notes,
   });
-  const kinds = { ...statics, connectivity, convergence, packetSeen };
+  const captureStream = obj({
+    kind: z.literal('captureStream'),
+    at: obj({ device, port: port.optional() }),
+    from: device,
+    url: line.min(8).max(2048).refine((value) => /^http:\/\//i.test(value), 'must be an http:// URL'),
+    requestContains: line.min(1).max(512),
+    responseContains: line.min(1).max(512),
+    runMs: finite().positive().max(300_000).optional(),
+    minPayloadBytes: integer(0, 10_000 * 65_535).optional(),
+    maxRetransmissions: integer(0, 10_000).optional(),
+    ...notes,
+  });
+  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream };
   const KINDS = Object.keys(kinds).join(', ');
   const assertion = z.discriminatedUnion(
     'kind',
@@ -798,14 +822,16 @@ function buildLabSchemas() {
       kinds.traffic,
       kinds.convergence,
       kinds.packetSeen,
+      kinds.captureStream,
+      kinds.expression,
     ],
     {
-      errorMap: (issue, ctx) =>
-        issue.code === z.ZodIssueCode.invalid_union_discriminator
+      error: (issue) =>
+        issue.code === z.ZodIssueCode.invalid_union
           ? { message: `must be one of ${KINDS}` }
           : issue.code === z.ZodIssueCode.invalid_type
             ? { message: 'must be an object' }
-            : { message: ctx.defaultError },
+            : undefined,
     },
   );
 
@@ -827,7 +853,7 @@ function buildLabSchemas() {
     course: line.min(1, 'must not be empty').optional(),
     topic: line.min(1, 'must not be empty').optional(),
     seed: z
-      .number({ invalid_type_error: 'must be a number' })
+      .number({ error: 'must be a number' })
       .int('must be an integer')
       .min(Number.MIN_SAFE_INTEGER, 'out of range')
       .max(Number.MAX_SAFE_INTEGER, 'out of range'),
@@ -859,7 +885,7 @@ function buildLabSchemas() {
   });
   const scheduledFault = obj({
     at: z
-      .number({ invalid_type_error: 'must be a number' })
+      .number({ error: 'must be a number' })
       .int('must be an integer number of nanoseconds')
       .min(0, 'must be >= 0')
       .max(Number.MAX_SAFE_INTEGER, 'exceeds the largest representable time'),
@@ -867,7 +893,7 @@ function buildLabSchemas() {
   });
 
   const documentObject = obj({
-    format: z.literal(LAB_DOCUMENT_FORMAT, { errorMap: () => ({ message: `must be "${LAB_DOCUMENT_FORMAT}"` }) }),
+    format: z.literal(LAB_DOCUMENT_FORMAT, { error: () => ({ message: `must be "${LAB_DOCUMENT_FORMAT}"` }) }),
     meta,
     topology: topologySchema,
     tasks: list(task, MAX_LAB_TASKS),
@@ -957,7 +983,7 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
       named(f.cut.b, [...path, 'cut', 'b']);
     } else if ('powerOff' in f) named(f.powerOff, [...path, 'powerOff']);
     else if ('shutdown' in f) named(f.shutdown.device, [...path, 'shutdown', 'device']);
-    else named(f.config.device, [...path, 'config', 'device']);
+    else if ('config' in f) named(f.config.device, [...path, 'config', 'device']);
   };
   const faults = (list: readonly LabFault[] | undefined, path: readonly (string | number)[]): void => {
     list?.forEach((f, k) => fault(f, [...path, 'after', k]));
@@ -1008,6 +1034,40 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         });
         a.expect.forEach((e, k) => named(e.receiver, [...path, 'expect', k, 'receiver']));
         break;
+      case 'convergence':
+        fault(a.fault, [...path, 'fault']);
+        if ((a.atLeastMs ?? 0) > a.withinMs) add([...path, 'atLeastMs'], 'cannot exceed withinMs');
+        if (a.only !== undefined && a.protocol !== 'routing') add([...path, 'only'], 'only applies to routing convergence');
+        if ((a.windowMs ?? 120_000) < CONVERGENCE_QUIET_MS[a.protocol]) add([...path, 'windowMs'], 'must contain a full quiet period');
+        break;
+      case 'packetSeen': {
+        if ('device' in a.at) named(a.at.device, [...path, 'at', 'device']);
+        else a.at.link.forEach((name, k) => named(name, [...path, 'at', 'link', k]));
+        faults(a.after, path);
+        const drive = a.drive;
+        if (drive !== undefined && 'flows' in drive) drive.flows.forEach((f, k) => {
+          named(f.from, [...path, 'drive', 'flows', k, 'from']);
+          named(f.to, [...path, 'drive', 'flows', k, 'to']);
+          if (f.from === f.to) add([...path, 'drive', 'flows', k, 'to'], 'must differ from the sender');
+        });
+        if (drive !== undefined && ('probe' in drive || 'snmp' in drive)) {
+          const key = 'probe' in drive ? 'probe' : 'snmp';
+          const pair = 'probe' in drive ? drive.probe : drive.snmp;
+          named(pair.from, [...path, 'drive', key, 'from']);
+          named(pair.to, [...path, 'drive', key, 'to']);
+          if (pair.from === pair.to) add([...path, 'drive', key, 'to'], 'must differ from the sender');
+          if ('probe' in drive) {
+            if ((drive.probe.proto ?? 'icmp') !== 'icmp' && drive.probe.port === undefined) add([...path, 'drive', 'probe', 'port'], 'required for TCP and UDP probes');
+            if ((drive.probe.proto ?? 'icmp') === 'icmp' && drive.probe.port !== undefined) add([...path, 'drive', 'probe', 'port'], 'an ICMP probe has no port');
+          }
+        }
+        break;
+      }
+      case 'captureStream':
+        named(a.at.device, [...path, 'at', 'device']);
+        named(a.from, [...path, 'from']);
+        if (a.at.device !== a.from) add([...path, 'at', 'device'], 'the capture device must be the HTTP client named by from');
+        break;
       default:
         break;
     }
@@ -1041,7 +1101,7 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
  * The full lab-document schema (structure and references, file header). Lazy: the schemas are built the first time
  * it parses. The output is a `LabDocument`; the topology keeps its schema id (no migration), like `validateTopology`.
  */
-export const labDocumentSchema: z.ZodType<LabDocument, z.ZodTypeDef, unknown> = z.lazy(() => schemas().document);
+export const labDocumentSchema: z.ZodType<LabDocument, unknown> = z.lazy(() => schemas().document);
 
 /** Result of `validateLabDocument`. */
 export type LabDocumentValidation = { ok: true; document: LabDocument } | { ok: false; errors: string[] };
@@ -1052,7 +1112,7 @@ export type LabDocumentValidation = { ok: true; document: LabDocument } | { ok: 
  * once the structure is valid.
  */
 export function validateLabDocument(json: unknown): LabDocumentValidation {
-  const result = labDocumentSchema.safeParse(json);
+  const result = labDocumentSchema.safeParse(json, { reportInput: true });
   if (!result.success) return { ok: false, errors: formatIssues(result.error) };
   return { ok: true, document: result.data };
 }

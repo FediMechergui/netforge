@@ -147,6 +147,7 @@ import {
   type MacAddress,
 } from '../contracts/addr.js';
 import { L3_ROLES, ROLE_TRAITS, defaultRoleFor } from '../contracts/catalog.js';
+import { IpFragmentReceiver } from './ip-fragments.js';
 import type { PortRole } from '../contracts/catalog.js';
 import type { ConfigDelta, ConfigNode } from '../contracts/config.js';
 import type { PortId, ProcessName } from '../contracts/ids.js';
@@ -355,13 +356,14 @@ function describe(ip: LayerView): string {
 
 /**
  * @since P3 The `show ip route` code of a row (D11): `C`, `L`, `S` / `S*`, `D*` (the DHCP default), `O`, `O E2`,
- * `O*E2`, [C1] `D` / `D*` for an `'EIGRP'` row (the machine source keeps the two apart; D11).
+ * `O*E2`, `O IA` (@since P3c [S4]), [C1] `D` / `D*` for an `'EIGRP'` row (the machine source keeps the two apart; D11).
  */
 export function routeSourceCode(route: Pick<RouteRow, 'source' | 'routeType' | 'isDefault' | 'network' | 'prefixLen'>): string {
   const star = route.isDefault === true || (route.prefixLen === 0 && route.network === '0.0.0.0');
   switch (route.source) {
     case 'O':
       if (route.routeType === 'E2') return star ? 'O*E2' : 'O E2';
+      if (route.routeType === 'IA') return star ? 'O*IA' : 'O IA'; // @since P3c [S4] an inter-area route
       return star ? 'O*' : 'O';
     case 'EIGRP':
       return star ? 'D*' : 'D';
@@ -403,6 +405,7 @@ export function routeCause(route: RouteRow, ctx?: Pick<ProcessCtx, 'config'>): s
   if (route.source === 'O' || route.source === 'EIGRP') {
     const protocol = route.source === 'O' ? 'ospf' : 'eigrp';
     const id = ctx === undefined ? undefined : routingProcessId(ctx, protocol);
+    if (route.discard) return `${protocol}${id === undefined ? '' : ` ${id}`}: ${routeSourceCode(route)} ${route.network}/${route.prefixLen} [${route.ad}/${route.metric}] discard (Null0)`;
     return `${protocol}${id === undefined ? '' : ` ${id}`}: ${routeSourceCode(route)} ${route.network}/${route.prefixLen} [${route.ad}/${route.metric}] via ${route.nextHop ?? route.iface ?? '?'}`;
   }
   return `connected via ${route.iface ?? '?'}`;
@@ -555,6 +558,8 @@ export function parseStaticRoute(ctx: Pick<ProcessCtx, 'ports'>, args: readonly 
  * `ipv4.virtual` and `ipv4.group` requests.
  */
 export function createIpv4(): Process {
+  const reassembly = new IpFragmentReceiver(4);
+  let nextIdentification = 1;
   const interfaces = new Map<PortId, IfaceAddress>();
   /** Static route lines by canonical text, in configuration order. */
   const statics = new Map<string, StaticEntry>();
@@ -620,6 +625,9 @@ export function createIpv4(): Process {
         // [S6] `ip route` lines share a prefix; P3 (D8) so do OSPF paths and [C1] EIGRP successors; offered
         // `ipv4.route` rows (owner set), C/L and D rows install alone
         multipathEligible: (row) => (row.source === 'S' && row.owner === undefined) || row.source === 'O' || row.source === 'EIGRP',
+        // P5: EIGRP DUAL has already enforced feasibility, variance and maximum-paths before offering its successor
+        // set. Admit those unequal metrics only within this one process; every other owner keeps the equal-cost rule.
+        multipathJoin: (winner, candidate) => winner.source === 'EIGRP' && candidate.source === 'EIGRP' && winner.owner === candidate.owner,
         pathCause: (row) => routeCause(row, ctx),
         // P3 (D8, §4.5): two paths of one `ipv4.routes` owner install in its batch order; every other pair keeps the
         // P1/P2 offer order (no batch in a P1/P2 world, so their bytes are unchanged)
@@ -1562,6 +1570,10 @@ export function createIpv4(): Process {
       return [drop(ctx, pdu, 'not-for-me', 'broadcast and multicast packets are never forwarded', port)];
     }
     const route = ctx.lpm(dst).winner;
+    if (route?.discard) {
+      const cause = routeCause(route, ctx);
+      return [drop(ctx, pdu, 'no-route', `destination ${dst} is covered by ${cause}`, port), icmpError(pdu, ICMP_DEST_UNREACHABLE, ICMP_UNREACH_NET, port)];
+    }
     const resolved = route ? resolveEgress(ctx, route, src, dst) : undefined;
     const egress = resolved?.egress;
     if (egress !== undefined && egress.nextHop === dst) {
@@ -1617,6 +1629,8 @@ export function createIpv4(): Process {
    * ICMP protocol unreachable.
    */
   function deliverLocal(ctx: ProcessCtx, pdu: Pdu, ip: LayerView, port: PortId, fromWire: boolean, prefix: string): Action[] {
+    const fragments = reassembly.receive(ctx, pdu, ip, port);
+    if (fragments) return [...fragments.actions, ...(fragments.packet ? deliverLocal(ctx, fragments.packet, fragments.packet.layer('ipv4')!, port, fromWire, prefix) : [])];
     const protocol = Number(ip.fields.protocol);
     const upper = ipv4UpperProcess(ctx.model, protocol);
     // D22: a managed switch's udp/tcp answer nothing until a P3 service line is stored (P2's path, byte for byte)
@@ -1635,6 +1649,12 @@ export function createIpv4(): Process {
 
   /** The receive path after the inbound list (P3, D12): the NAT inbound hook (D14), else the for-me test. */
   function afterInboundAcl(ctx: ProcessCtx, pdu: Pdu, ip: LayerView, port: PortId): Action[] {
+    // NAT needs a complete transport header and checksum, including when later fragments arrive first.
+    // P4's explicit fragmentation control enables bounded reassembly at these translation boundaries too.
+    if (natHooked(ctx) && natRoles.has(port)) {
+      const fragments = reassembly.receive(ctx, pdu, ip, port);
+      if (fragments) return [...fragments.actions, ...(fragments.packet ? afterInboundAcl(ctx, fragments.packet, fragments.packet.layer('ipv4')!, port) : [])];
+    }
     if (natHooked(ctx) && natRoles.get(port) === 'outside') {
       // D14: an outside port hands the packet to nat BEFORE the for-me test; it comes back as ipv4.resume
       debug(ctx, CAT_PACKET, `translating ${describe(ip)} from ${port} before the local test (ip nat outside)`, { pdu: pdu.id, port });
@@ -1699,6 +1719,10 @@ export function createIpv4(): Process {
     const pdu = req.pdu;
     const ip = pdu.layer('ipv4');
     if (!ip) return [drop(ctx, pdu, 'other', 'ipv4.send without an IPv4 header')];
+    if (reassembly.active && Number(ip.fields.id) === 0 && Number(ip.fields.fragOffset) === 0 && (Number(ip.fields.flags) & 3) === 0) {
+      ctx.mutate(pdu, 'ipv4.id', nextIdentification, 'Other', 'IPv4 identification for a locally originated fragmentable datagram');
+      nextIdentification = nextIdentification === 65535 ? 1 : nextIdentification + 1;
+    }
     const src = String(ip.fields.src);
     const dst = String(ip.fields.dst);
     const own = ctx.ownAddress(dst);
@@ -1708,6 +1732,7 @@ export function createIpv4(): Process {
     if (isIpv4Broadcast(dst)) return [drop(ctx, pdu, 'no-route', 'limited broadcast needs an egress interface')];
     const route = ctx.lpm(dst).winner;
     if (!route) return [drop(ctx, pdu, 'no-route', `no route to ${dst}`)];
+    if (route.discard && req.nextHop === undefined) return [drop(ctx, pdu, 'no-route', `destination ${dst} is covered by ${routeCause(route, ctx)}`)];
     const resolved = resolveEgress(ctx, route, src, dst);
     const cause = req.cause ?? resolved.cause;
     let egress = resolved.egress;
@@ -1810,7 +1835,7 @@ export function createIpv4(): Process {
       syncForwarding(ctx);
       syncTransport(ctx);
       syncAccessGroups(ctx);
-      return withWatches(ctx, syncFromConfig(ctx));
+      return [...reassembly.configure(ctx), ...withWatches(ctx, syncFromConfig(ctx))];
     },
 
     onPdu(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
@@ -1832,15 +1857,15 @@ export function createIpv4(): Process {
       return afterInboundAcl(ctx, pdu, ip, port);
     },
 
-    onTimer(): Action[] {
-      return [];
+    onTimer(ctx: ProcessCtx, key: string): Action[] {
+      return reassembly.timer(ctx, key);
     },
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
       syncForwarding(ctx);
       syncTransport(ctx);
       if (isAccessGroupDelta(delta)) syncAccessGroups(ctx);
-      return withWatches(ctx, configDelta(ctx, delta));
+      return [...reassembly.configure(ctx), ...withWatches(ctx, configDelta(ctx, delta))];
     },
 
     onLinkChange(ctx: ProcessCtx, port: PortId, up: boolean): Action[] {
@@ -1867,6 +1892,8 @@ export function createIpv4(): Process {
         ifaces.push(view);
       }
       const state: Record<string, unknown> = { forwarding, interfaces: ifaces, staticRoutes: statics.size, forwarded, delivered, sent, dropped };
+      const fragments = reassembly.snapshot();
+      if (fragments) state.reassembly = fragments;
       if (dhcpPorts.length > 0) state.dhcp = dhcpPorts.slice();
       if (natRoles.size > 0) {
         const nat: Record<string, string> = {};

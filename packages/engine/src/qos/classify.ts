@@ -1,3 +1,4 @@
+import type { AclEvaluationContext } from '../core/time-range.js';
 /**
  * qos/classify.ts — the MQC classifier (ARCHITECTURE-P3 D16, §3.0 (a) step 9 and (b) step 10c, §3.5 step 3; §7 W2 qos).
  *
@@ -33,6 +34,7 @@ export interface QosPacketFacts {
   readonly tuple?: PacketTuple;
   /** The port the frame arrived on (`match input-interface`). */
   readonly inputInterface?: string;
+  readonly aclContext?: AclEvaluationContext;
 }
 
 function uint(v: unknown, max: number): number | undefined {
@@ -87,7 +89,7 @@ export function qosMatchHits(m: QosMatch, facts: QosPacketFacts, acls: ReadonlyM
       return facts.inputInterface !== undefined && facts.inputInterface === m.port;
     case 'access-group': {
       const list = acls.get(m.list);
-      return list !== undefined && facts.tuple !== undefined && evaluateAcl(list, facts.tuple).action === 'permit';
+      return list !== undefined && facts.tuple !== undefined && evaluateAcl(list, facts.tuple, facts.aclContext).action === 'permit';
     }
   }
 }

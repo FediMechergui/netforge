@@ -122,7 +122,7 @@ describe('validateTopology / parseTopology — failures with readable messages',
     const r = validateTopology(j);
     expect(r.ok).toBe(false);
     // ARCHITECTURE-P3 §9.2 item 15 (W1 io): the message lists the four ids; ARCHITECTURE-P3C §9.2 item 10: the five ids
-    if (!r.ok) expect(r.errors[0]).toBe('schema: must be one of "netforge.topology/1.0", "netforge.topology/1.1", "netforge.topology/1.2", "netforge.topology/1.3", "netforge.topology/1.4"');
+    if (!r.ok) expect(r.errors[0]).toBe('schema: must be one of "netforge.topology/1.0", "netforge.topology/1.1", "netforge.topology/1.2", "netforge.topology/1.3", "netforge.topology/1.4", "netforge.topology/1.5"');
   });
 
   it('rejects a non-integer seed', () => {

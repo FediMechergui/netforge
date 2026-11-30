@@ -1,0 +1,19 @@
+.acl-workbench { padding: 12px; border-bottom: 1px solid var(--border); }
+.acl-workbench h3 { margin: 0 0 10px; }
+.acl-workbench p { color: var(--text-dim); line-height: 1.5; }
+.acl-workbench label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.acl-workbench select, .acl-workbench input, .acl-workbench textarea { width: 100%; min-width: 0; box-sizing: border-box; color: var(--text); background: var(--bg); border: 1px solid var(--border); padding: 7px; }
+.acl-workbench textarea { resize: vertical; font-family: var(--mono); }
+.acl-workbench details { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.acl-workbench summary { cursor: pointer; font-weight: 600; }
+.acl-entries { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12px; }
+.acl-entries caption { text-align: left; padding: 6px 0; font-weight: 600; }
+.acl-entries th, .acl-entries td { text-align: left; vertical-align: top; padding: 7px 5px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.acl-entries code { white-space: normal; }
+.acl-implicit { color: var(--text-dim); }
+.acl-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+.acl-workbench .acl-checkbox { flex-direction: row; align-items: center; margin: 12px 0; }
+.acl-checkbox input { width: auto; }
+.acl-decision { margin-top: 12px; border-left: 3px solid var(--accent); padding: 8px 10px; }
+.acl-decision ol { padding-left: 18px; }
+.acl-decision li { margin: 6px 0; }

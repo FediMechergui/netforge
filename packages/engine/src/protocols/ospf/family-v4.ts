@@ -62,7 +62,7 @@ import {
   type OspfLsaBody,
 } from './lsdb.js';
 import { ospfNeighborRole } from './nsm.js';
-import { defaultExternalBody, networkLsaBody, routerLsaBody, type OriginIface } from './originate.js';
+import { defaultExternalBody, isAreaBorder, networkLsaBody, routerLsaBody, type OriginIface } from './originate.js';
 import { computeOspfRoutes, ospfRouteText } from './routes.js';
 
 /** @since P3 The DSCP of every OSPF packet (D7: the classic TOS 0xc0). */
@@ -76,6 +76,7 @@ const NAME = OSPF_PROCESS;
 /** @since P3c The OSPFv2 LSA forms (protocols/ospf/lsdb.ts): types 1, 2 and 5; scope = the area, or 'as' for type 5. */
 export const OSPF_V4_LSA: OspfLsaOps = Object.freeze({
   proto: 'ospf-lsa',
+  keyOf: lsaKeyOf,
   wireOf: lsaWireOf,
   isKnownType: isOspfLsaType,
   scopeOf: (type: number, area: string) => lsaScopeOf(type, area),
@@ -259,8 +260,10 @@ export function createOspfFamilyV4(): OspfFamily {
     const areas = v.areas;
     const cfg = v.cfg;
     const external = cfg?.process?.defaultOriginate !== undefined && (cfg.process.defaultOriginate === 'always' || v.haveDefault);
+    // @since P3c [S4] the B bit by the D7 rule (an up area-0 interface and one more area), not `areas.length > 1`
+    const areaBorder = isAreaBorder(oifs);
     for (const area of areas) {
-      const body = routerLsaBody(rid, area, oifs, { areaBorder: areas.length > 1, asbr: external });
+      const body = routerLsaBody(rid, area, oifs, { areaBorder, asbr: external });
       const key = lsaKeyOf(area, 1, rid, rid);
       const had = v.lsdb.get(key);
       if (body.links.length > 0 || (had !== undefined && had.maxAge !== true)) out.set(key, body);
@@ -283,6 +286,8 @@ export function createOspfFamilyV4(): OspfFamily {
     allRouters: OSPF_ALL_ROUTERS,
     allDRouters: OSPF_ALL_DROUTERS,
     dbdOptions: OSPF_OPTIONS,
+    electionId: (_rid, address) => address,
+    debug: OSPF_DEBUG,
     lsa: OSPF_V4_LSA,
 
     packetLayers(proc: Proc, i: Iface, dst: string, type: number, fields: Record<string, FieldValue>): LayerSpec[] {

@@ -42,6 +42,7 @@ import { P3C_PENDING_FACTS, P3C_PENDING_PROTOCOLS } from './p3c-approved-items.j
 
 /** Every assertion kind of the contract (a missing or extra key does not compile). */
 const KINDS: { readonly [K in LabAssertion['kind']]: true } = {
+  expression: true,
   config: true,
   port: true,
   table: true,
@@ -68,6 +69,7 @@ const KINDS: { readonly [K in LabAssertion['kind']]: true } = {
   // ARCHITECTURE-P3C §2.10 (W0): the [S8] and [S38] kinds, stubs until their W3b sim item
   convergence: true,
   packetSeen: true,
+  captureStream: true,
 };
 
 /** Every neighbour protocol, with the detail its W1 stub gives. */
@@ -123,6 +125,7 @@ const FACTS: { readonly [F in LabFactName]: true } = {
   'logging.buffered': true,
   'logging.trap': true,
   'automation.lastRun': true,
+  'automation.lastRunChanges': true,
   'eigrp.fd': true,
   'eigrp.successor': true,
   'eigrp.feasibleSuccessor': true,

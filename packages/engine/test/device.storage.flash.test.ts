@@ -37,7 +37,10 @@ import { createPduFactory } from '../src/pdu/factory.js';
 import { deviceStorageOf } from '../src/sim/snapshot-cache.js';
 import { P3C_STORAGE, createStagedCatalog } from './staged.world.js';
 
-/** The P3c runtime members this item adds (not on the `DeviceRuntime` contract yet: a reported gap). */
+/**
+ * The P3c runtime members this item uses: declared on `DeviceRuntime` by the W2b device item (ruling RC5 (f)), each
+ * optional by meaning, so the real runtime is read through this required view.
+ */
 interface StoreRuntime {
   hasFileStore(fs: FileSystemId): boolean;
   files(fs: FileSystemId): readonly StoredFileMeta[];
@@ -112,9 +115,9 @@ function imageContent(nominalBytes: number): string {
 
 const NF2911 = 'router.nf2911';
 
-describe('hasFileStore(fs) and the real catalog (nothing changes before the W4b flip)', () => {
-  it('a real router keeps no store; a host keeps files: only; no real model has storage yet', () => {
-    const catalog = real();
+describe('hasFileStore(fs) across catalog stages', () => {
+  it('a historical P3 router keeps no store; a host keeps files: only', () => {
+    const catalog = createStagedCatalog({ stage: 'P3' });
     for (const m of catalog.list()) expect(m.storage, m.type).toBeUndefined();
     const r = rig(NF2911, catalog);
     for (const fs of ['files', 'flash', 'nvram'] as const) {
@@ -209,11 +212,11 @@ describe('flash: — the virtual image, user files and the capacity check ([S29]
     expect(runtimeDebug(r.events)).toHaveLength(2);
   });
 
-  it('the running image name, nvram:, files: on a router and a bad name are refused', () => {
+  it('the running image name, nvram: (but its startup-config), files: on a router and a bad name are refused', () => {
     const r = rig(NF2911, p3c());
     r.device.applyActions('tftp', [
       write('flash', storage.image.file, 'x'),
-      write('nvram', 'startup-config', 'hostname X\n'),
+      write('nvram', 'notes.txt', 'hostname X\n'),
       write('files', 'a.py', 'x'),
       write('flash', 'dir/x', 'x'),
     ], 1 * SEC);
@@ -221,6 +224,13 @@ describe('flash: — the virtual image, user files and the capacity check ([S29]
     expect(r.store.files('nvram')).toEqual([]);
     expect(r.store.files('files')).toEqual([]);
     expect(runtimeDebug(r.events)).toHaveLength(4);
+    // W2b device (ruling RC8 (f)): a write of nvram:startup-config replaces the saved configuration (§3.4 step 3); it
+    // is never a stored file, and `readFile` reads it back as the rendered text
+    r.device.applyActions('tftp', [write('nvram', 'startup-config', 'hostname X\n')], 2 * SEC);
+    expect(runtimeDebug(r.events)).toHaveLength(4);
+    expect(r.store.files('nvram')).toEqual([]);
+    expect(r.device.startup?.render()).toContain('hostname X');
+    expect(r.store.readFile('nvram', 'startup-config')?.content).toBe(r.device.startup?.render());
   });
 
   it('the store survives power-off and reload, like a disk', () => {

@@ -626,7 +626,11 @@ export function frameArrivalVerdict(input: FrameArrivalInput): FrameArrivalVerdi
   if (fragment !== undefined) {
     return fragment < ETH_MIN_FRAME ? drop('runt', `${fragment} bytes`, ['runts', 'inErrors']) : drop('fcs-error', undefined, ['crcErrors', 'inErrors']);
   }
-  const encap = checkEncap(effectivePortEncap(port), frame.layers[0]?.proto);
+  // A CSU/DSU or provider access line relays the endpoint's PPP framing without terminating PPP.
+  // Keep the port's stored HDLC setting; validate this frame's PPP length and FCS before demuxing it.
+  const wireEncap = role === 'access-line' && port.spec.kind === 'serial' && frame.layers[0]?.proto === 'ppp'
+    ? 'ppp' : effectivePortEncap(port);
+  const encap = checkEncap(wireEncap, frame.layers[0]?.proto);
   if (!encap.ok) return drop('other', encap.detail, ['inDrops']);
   const invalid = validateFraming(encap.outer, frame, input.corrupted, port.mtu);
   if (invalid !== undefined) return invalid;

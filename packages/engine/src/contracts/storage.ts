@@ -74,3 +74,19 @@ export interface TopologyFile {
   /** @since P3c (optional by meaning) [S30] An image file's nominal size. Schema 1.4 only. */
   readonly nominalBytes?: number;
 }
+
+/**
+ * @since P3c [S29] [S30] What `dir <fs>:` shows (ARCHITECTURE-P3C §3.4 step 5; `DeviceRuntime.dir`, ruling RC5 (f)):
+ * the virtual entries first (the model's running image on `flash:`, `startup-config` on `nvram:` when one is saved;
+ * never stored, never exported, never in a snapshot; `modifiedAt` 0), then the stored files by path, and the capacity,
+ * the bytes used and free. `capacity` and `free` are undefined for a host's `files:` store, which has no byte bound
+ * (only the io limits, ruling R20). Structured-clone safe.
+ */
+export interface FileSystemListing {
+  readonly fs: FileSystemId;
+  readonly virtual: readonly StoredFileMeta[];
+  readonly files: readonly StoredFileMeta[];
+  readonly capacity: number | undefined;
+  readonly used: number;
+  readonly free: number | undefined;
+}

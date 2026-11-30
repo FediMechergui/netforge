@@ -122,7 +122,7 @@ export function Markdown({ blocks, onConcept, baseLevel = 4 }: { blocks: readonl
 export interface LabTaskRow {
   readonly task: LabTaskMeta;
   readonly mark: '✓' | '✗' | '·';
-  readonly state: 'passed' | 'not yet' | 'not checked';
+  readonly state: 'passed' | 'not yet' | 'not checked' | 'needs review';
   readonly points: number;
   /** Details of the parts that did not pass, in assertion order. */
   readonly details: readonly string[];
@@ -137,8 +137,8 @@ export function labTaskRows(meta: ScenarioMeta | null, status: LabStatus | null)
     const details = result.assertions.filter((a) => !a.pass && a.detail !== undefined).map((a) => a.detail as string);
     return {
       task,
-      mark: result.pass ? '✓' : '✗',
-      state: result.pass ? 'passed' : 'not yet',
+      mark: result.status ? '·' : result.pass ? '✓' : '✗',
+      state: result.status ? 'needs review' : result.pass ? 'passed' : 'not yet',
       points: result.points,
       details,
     };

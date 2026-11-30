@@ -233,6 +233,7 @@ describe('ip.ppp-plumbing [S19]: IPv6 over PPP is received, and waits for IPv6CP
       { layer: 'ethernet', ethertype: ETHERTYPE_IPV6, roles: L3_ROLES },
       { layer: 'hdlc', ethertype: HDLC_PROTO_IPV6, roles: ['wan'] },
       { layer: 'ppp', ethertype: PPP_PROTO.ipv6, roles: ['wan'] },
+      { layer: 'ipv6', roles: ['tunnel'] },
     ]);
     expect(PPP_PROTO.ipv6).toBe(0x0057);
     const processes = new Map<ProcessName, Process>([['arp', createArp()], ['ipv4', createIpv4()], ['ipv6', createIpv6()], ['nd', createNd()]]);

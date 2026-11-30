@@ -143,7 +143,7 @@ export const ROUTER_CHILD_ORDER: readonly string[] = [
  * @since P3 [C1] (§2.16) Canonical order of the children of `router eigrp <as>`: `eigrp router-id`, `metric weights`,
  * `network`, `passive-interface`, `maximum-paths` (keys; `no auto-summary` is accepted and never stored).
  */
-export const EIGRP_CHILD_ORDER: readonly string[] = ['eigrp', 'metric', 'network', 'passive-interface', 'no passive-interface', 'maximum-paths'];
+export const EIGRP_CHILD_ORDER: readonly string[] = ['eigrp', 'metric', 'network', 'passive-interface', 'no passive-interface', 'maximum-paths', 'variance'];
 
 /**
  * @since P3c [S6] (ARCHITECTURE-P3C §5) Canonical order of the children of `ipv6 router ospf <pid>` (mode `config-rtr`):
@@ -253,6 +253,8 @@ function rule(
 export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // ── global identity lines ──
   rule('hostname <name>', G, 1, 'single', { renderSlot: 'hostname' }),
+  // P5 HSRP object tracking: one global line-protocol target per object id.
+  rule('track <object> interface <interface> line-protocol', G, 2, 'single'),
   rule('service <name>', G, 2, 'single', { renderSlot: 'service' }),
   rule('enable secret <rest>', G, 2, 'single', { renderSlot: 'enable', secretToken: 2 }),
   rule('enable password <rest>', G, 2, 'single', { renderSlot: 'enable', secretToken: 2 }),
@@ -289,6 +291,26 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // ── global ip / ipv6 lines ──
   rule('ip dhcp excluded-address <low> <high>', G, 3, 'multi', { group: 'ip', renderSlot: 'dhcp', order: 0 }),
   rule('ip route <rest>', G, 2, 'multi', { group: 'ip', renderSlot: 'ip-post' }),
+  // Explicit P4 simulator controls; historical configurations contain none of these lines.
+  rule('ip reflexive-list timeout <seconds>', G, 3, 'single', { group: 'ip', renderSlot: 'ip-post' }),
+  rule('ip fragmentation overlap <policy>', G, 3, 'single', { group: 'ip', renderSlot: 'ip-pre' }),
+  rule('ip fragmentation', G, 2, 'single', { group: 'ip', renderSlot: 'ip-pre' }),
+  rule('ipv6 reassembly', G, 2, 'single', { group: 'ipv6', renderSlot: 'ipv6-pre' }),
+  rule('ipv6 nd raguard policy <name>', G, 5, 'single', { section: { mode: 'config-ra-guard', separator: true }, renderSlot: 'ipv6-pre' }),
+  rule('ipv6 dhcp guard policy <name>', G, 5, 'single', { section: { mode: 'config-dhcp-guard', separator: true }, renderSlot: 'ipv6-pre' }),
+  rule('time-range <name>', G, 2, 'single', { section: { mode: 'config-time-range', separator: true }, renderSlot: 'ip-post' }),
+  rule('absolute <rest>', ['time-range'], 1, 'single'),
+  rule('periodic <rest>', ['time-range'], 1, 'multi'),
+  rule('ipv6 nd inspection policy <name>', G, 5, 'single', { section: { mode: 'config-nd-inspection', separator: true }, renderSlot: 'ipv6-pre' }),
+  rule('tracking <state>', ['ipv6 nd inspection policy'], 1, 'single'),
+  rule('limit address-count <count>', ['ipv6 nd inspection policy'], 2, 'single'),
+  rule('ipv6 nd inspection <rest>', IF, 3, 'single', { group: 'ipv6' }),
+  rule('ipv6 neighbor binding vlan <vlan> <address> <rest>', G, 6, 'single', { group: 'ipv6', renderSlot: 'ipv6-pre' }),
+  rule('device-role <role>', ['ipv6 nd raguard policy', 'ipv6 dhcp guard policy', 'ipv6 nd inspection policy'], 1, 'single'),
+  rule('trusted-port', ['ipv6 nd raguard policy', 'ipv6 dhcp guard policy', 'ipv6 nd inspection policy'], 1, 'single'),
+  rule('unknown-next-header <action>', ['ipv6 nd raguard policy', 'ipv6 dhcp guard policy', 'ipv6 nd inspection policy'], 1, 'single'),
+  rule('ipv6 nd raguard <rest>', IF, 3, 'single', { group: 'ipv6' }),
+  rule('ipv6 dhcp guard <rest>', IF, 3, 'single', { group: 'ipv6' }),
   rule('ip default-gateway <gateway>', G, 2, 'single', { group: 'ip', renderSlot: 'ip-post' }),
   rule('ip forward-protocol <rest>', G, 2, 'multi', { group: 'ip', renderSlot: 'ip-post' }),
   rule('ip http server', G, 3, 'single', { group: 'ip', renderSlot: 'ip-post' }),
@@ -310,6 +332,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('mac-address <mac>', IF, 1, 'single'),
   rule('ip address <rest>', IF, 2, 'single', { group: 'ip' }),
   rule('ip helper-address <address>', IF, 2, 'multi', { group: 'ip' }),
+  // P5 EIGRP summary routes are one interface-scoped setting per AS and prefix; the trailing distance is optional.
+  rule('ip summary-address eigrp <as> <address> <mask> <rest>', IF, 6, 'single', { group: 'ip' }),
   rule('ipv6 enable', IF, 2, 'single', { group: 'ipv6' }),
   rule('ipv6 address autoconfig', IF, 3, 'single', { group: 'ipv6' }),
   rule('ipv6 address <prefix> <kind>', IF, 2, 'multi', { group: 'ipv6' }),
@@ -365,6 +389,15 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
 
   // ── P2 §5.1 switching (interface) ──
   rule('switchport mode <rest>', IF, 2, 'single'),
+  rule('private-vlan association <list>', ['vlan'], 2, 'single'),
+  rule('private-vlan <role>', ['vlan'], 1, 'single'),
+  rule('switchport private-vlan host-association <primary> <secondary>', IF, 3, 'single'),
+  rule('switchport private-vlan mapping trunk <primary> <list>', IF, 5, 'single'),
+  rule('switchport private-vlan mapping <primary> <list>', IF, 3, 'single'),
+  rule('switchport private-vlan association trunk <primary> <secondary>', IF, 5, 'single'),
+  rule('switchport private-vlan trunk native vlan <vlan>', IF, 5, 'single'),
+  rule('switchport private-vlan trunk allowed vlan <list>', IF, 5, 'single'),
+  rule('private-vlan mapping <list>', IF, 2, 'single'),
   rule('switchport access vlan <vlan>', IF, 3, 'single'),
   rule('switchport trunk native vlan <vlan>', IF, 4, 'single'),
   rule('switchport trunk allowed vlan <rest>', IF, 4, 'single'),
@@ -433,6 +466,9 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('standby <group> preempt <rest>', IF, 3, 'single'),
   rule('standby timers <rest>', IF, 2, 'single'),
   rule('standby <group> timers <rest>', IF, 3, 'single'),
+  // P5: one priority decrement per tracked object, with group-less group 0 and explicit group forms.
+  rule('standby track <object> decrement <decrement>', IF, 3, 'multi'),
+  rule('standby <group> track <object> decrement <decrement>', IF, 4, 'multi'),
 
   // ── P2 §5.3 wireless ──
   rule('capwap enable', G, 2, 'single', EARLY_GLOBAL),
@@ -488,6 +524,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // one line per direction: the handler removes the same-direction line before storing (D12), so the AST keeps a multi
   // line whose value is the whole `<list> <dir>` pair
   rule('ip access-group <list> <direction>', IF, 2, 'multi', { group: 'ip' }),
+  // P4 `evaluate NAME` is an ordered non-IP ACL row and shares the section's entry sequence with permit/deny lines.
+  rule('evaluate <name>', ['ip access-list extended'], 1, 'multi', SEQ_SECTION),
   rule('access-class <list> <direction>', LINE, 1, 'single'),
   rule('transport input <rest>', LINE, 2, 'single'),
   rule('crypto key generate rsa <rest>', G, 4, 'single', { renderSlot: 'ip-pre', order: 1 }),
@@ -550,6 +588,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('passive-interface <interface>', EIGRP, 2, 'multi', { bothForms: true }),
   rule('metric weights <rest>', EIGRP, 2, 'single'),
   rule('maximum-paths <paths>', EIGRP, 1, 'single'),
+  rule('variance <multiplier>', EIGRP, 1, 'single'),
+  rule('eigrp stub <options>', EIGRP, 2, 'single'),
   rule('delay <tens-of-us>', IF, 1, 'single'),
   rule('ip hello-interval eigrp <as> <seconds>', IF, 4, 'single', { group: 'ip' }),
   rule('ip hold-time eigrp <as> <seconds>', IF, 4, 'single', { group: 'ip' }),
@@ -612,8 +652,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // and the MD5 keys, one slot per key id (multi-instance: `no ip ospf message-digest-key 1` removes key 1 only)
   rule('area <area> authentication <rest>', ROUTER, 3, 'single'),
   rule('ip ospf authentication <rest>', IF, 3, 'single', { group: 'ip' }),
-  rule('ip ospf authentication-key <key>', IF, 3, 'single', { group: 'ip', secretToken: 3 }),
-  rule('ip ospf message-digest-key <id> md5 <key>', IF, 4, 'single', { group: 'ip', secretToken: 5 }),
+  rule('ip ospf authentication-key <rest>', IF, 3, 'single', { group: 'ip', secretToken: 3, freeTextFrom: 3 }),
+  rule('ip ospf message-digest-key <id> md5 <rest>', IF, 4, 'single', { group: 'ip', secretToken: 5, freeTextFrom: 5 }),
   // [C7] (`ip mtu <bytes>` is the [S18] rule above)
   rule('ip ospf mtu-ignore', IF, 3, 'single', { group: 'ip' }),
   // [S6] OSPFv3: the `ipv6 router ospf <pid>` section (identity 4, so a second pid is another slot the handler refuses,
@@ -667,7 +707,9 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // [S31] `config-register 0x<hex>` has NO rule (D10): it writes the register at once and is never stored
   // [S33] SNMP v2c: one slot per community and per trap host (multi-instance); location and contact are free text;
   // `snmp-server enable traps <type> …` is one slot per trap type, the bare form its own slot
-  rule('snmp-server community <community> <rest>', G, 3, 'single'),
+  rule('snmp-server community <community> <rest>', G, 3, 'single', { secretToken: 2 }),
+  rule('snmp-server host <address> traps version 2c <rest>', G, 3, 'single', { secretToken: 6 }),
+  rule('snmp-server host <address> version 2c <rest>', G, 3, 'single', { secretToken: 5 }),
   rule('snmp-server host <address> <rest>', G, 3, 'single'),
   rule('snmp-server location <rest>', G, 2, 'single', { freeTextFrom: 2 }),
   rule('snmp-server contact <rest>', G, 2, 'single', { freeTextFrom: 2 }),
@@ -675,6 +717,7 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('snmp-server enable traps', G, 3, 'single'),
   // [C23] SNMPv3: one slot per group and per user; the user's keys are secret from the auth key on
   rule('snmp-server group <group> <rest>', G, 3, 'single'),
+  rule('snmp-server user <user> <group> v3', G, 3, 'single'),
   rule('snmp-server user <user> <group> v3 auth <hash> <rest>', G, 3, 'single', { secretToken: 7 }),
   // [S34] SPAN: every source and destination line of a session shares the session's identity (multi-instance), so
   // `no monitor session <n>` removes the whole session
@@ -815,9 +858,17 @@ export function sequencedListOf(
   if (seq === undefined) return undefined;
   if (seq.list === 'section') {
     const entry = context[context.length - 1];
-    return entry === undefined ? undefined : entry[entry.length - 1];
+    return entry === undefined ? undefined : sequencedSectionListOf(context);
   }
-  return line[seq.list.token];
+  const name = line[seq.list.token];
+  return name === undefined ? undefined : JSON.stringify(['ip', name]);
+}
+
+/** Family-qualified list identity; IPv4 numbered sections and global entries still share their namespace. */
+export function sequencedSectionListOf(context: readonly (readonly string[])[]): string | undefined {
+  const entry = context.at(-1);
+  const name = entry?.at(-1);
+  return name === undefined ? undefined : JSON.stringify([entry?.[0] === 'ipv6' ? 'ipv6' : 'ip', name]);
 }
 
 /**

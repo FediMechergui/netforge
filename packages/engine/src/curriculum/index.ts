@@ -8,8 +8,10 @@
  * every lesson had its theory and every lab of the approved scope existed; CCNA 3 since P3 W7 (ARCHITECTURE-P3 §7 W7
  * course, §11.3), when its 40 lessons had their theory and the 21 labs of the approved plan existed. That change is
  * also the profile flip (§8.5 P15): `LATEST_DEFAULTS_PROFILE` became 'P3' with it, and the web's `profileForCourse`
- * reads `Course.profile` from then on. The next level, the security track, is announced as a planned card with no
- * lessons (§8.5 P11).
+ * reads `Course.profile` from then on. P4 and P5 roadmap courses follow the same plain-data contract: a course stays
+ * planned until its first coherent slice is authored, becomes in progress during delivery, and becomes available only
+ * after its release gate passes. Security Foundations now has twelve lessons and graded labs, Security Operations has
+ * three endpoint/process and capture-analysis lessons, Network defense has eight, and Enterprise core has four while the remaining scope is authored.
  *
  * `COURSES` is plain data all the way down and can be posted from the worker as is.
  *
@@ -30,6 +32,26 @@ import { CCNA2_VIDEOS } from './ccna2/videos.js';
 import { CCNA3_MODULES } from './ccna3/lessons.js';
 import { CCNA3_THEORY } from './ccna3/theory.js';
 import { CCNA3_VIDEOS } from './ccna3/videos.js';
+import { SECURITY_FOUNDATIONS_MODULES } from './security-foundations/lessons.js';
+import { SECURITY_FOUNDATIONS_THEORY } from './security-foundations/theory.js';
+import { SECURITY_OPERATIONS_MODULES } from './security-operations/lessons.js';
+import { SECURITY_OPERATIONS_THEORY } from './security-operations/theory.js';
+import { NETWORK_DEFENSE_MODULES } from './network-defense/lessons.js';
+import { NETWORK_DEFENSE_THEORY } from './network-defense/theory.js';
+import { ENARSI_MODULES } from './enarsi/lessons.js';
+import { ENARSI_THEORY } from './enarsi/theory.js';
+import { ENCOR_MODULES } from './encor/lessons.js';
+import { ENCOR_THEORY } from './encor/theory.js';
+export { SECURITY_FOUNDATIONS_OBJECTIVES } from './security-foundations/objectives.js';
+export { SECURITY_OPERATIONS_OBJECTIVES } from './security-operations/objectives.js';
+export type { SecurityOperationsObjective } from './security-operations/objectives.js';
+export type { SecurityBlueprintReference, SecurityCourseObjective, SecurityObjectiveFidelity } from './security-foundations/objectives.js';
+export { NETWORK_DEFENSE_OBJECTIVES } from './network-defense/objectives.js';
+export { ENARSI_OBJECTIVES } from './enarsi/objectives.js';
+export type { EnarsiObjective } from './enarsi/objectives.js';
+export type { NetworkDefenseObjective } from './network-defense/objectives.js';
+export { ENCOR_OBJECTIVES } from './encor/objectives.js';
+export type { EncorObjective } from './encor/objectives.js';
 
 export { CCNA1_MODULES } from './ccna1/lessons.js';
 
@@ -92,27 +114,79 @@ const CCNA3: Course = {
   profile: 'P3',
 };
 
-/**
- * The next level (ARCHITECTURE-P3 §8.5 P11): the security track planned for P4, announced with no lessons so the
- * landing page keeps one planned card. Its worlds would take the newest defaults ('P3'; `Course.profile` is required
- * since the W8 exit gate, item 45).
- */
-const SECURITY: Course = {
-  id: 'security',
-  level: 'Security',
-  title: 'Defending the network',
-  subtitle: 'Firewalls, intrusion prevention, remote-access VPNs and incident response',
-  description:
-    'The next level: watch attacks unfold on a practice range and learn to stop them with firewalls, intrusion prevention, remote-access VPNs and logs gathered in one place, then follow a calm method when something gets through. Not written yet.',
-  status: 'planned',
-  modules: [],
+const SECURITY_FOUNDATIONS: Course = {
+  id: 'security-foundations',
+  level: 'P4 · foundations',
+  title: 'Security foundations',
+  subtitle: 'Host hardening, access control, risk and incident basics',
+  description: 'Learn security fundamentals through twelve graded case studies and contained endpoint exercises. This course remains in progress while its P4 release scope is completed.',
+  status: 'in-progress',
+  modules: withContent(SECURITY_FOUNDATIONS_MODULES, SECURITY_FOUNDATIONS_THEORY, {}),
   profile: 'P3',
 };
 
-/** Every course, in level order: the ones you can take, then the one that is coming. */
-export const COURSES: readonly Course[] = [CCNA1, CCNA2, CCNA3, SECURITY];
+const NETWORK_DEFENSE: Course = {
+  id: 'network-security',
+  level: 'P4 · defense',
+  title: 'Network defense',
+  subtitle: 'Identity, segmentation and resilient controls',
+  description: 'Configure and troubleshoot identity, access-layer defenses, stateful policy, sensors, endpoint containment, VPNs and recovery. The course is in progress with eight graded lessons across segmentation, IPv6 guards, reflexive ACLs, access-layer defense, management, site VPN, sensors and endpoint containment.',
+  status: 'in-progress',
+  modules: withContent(NETWORK_DEFENSE_MODULES, NETWORK_DEFENSE_THEORY, {}),
+  profile: 'P3',
+};
+
+const SECURITY_OPERATIONS: Course = {
+  id: 'cyberops',
+  level: 'P4 · operations',
+  title: 'Security operations',
+  subtitle: 'Endpoint and network investigation',
+  description: 'Investigate endpoint events, process trees, packets, flows and incidents in a bounded simulated environment. The in-progress course has graded Linux and Windows process-triage lessons plus a TCP capture-reconstruction lab.',
+  status: 'in-progress',
+  modules: withContent(SECURITY_OPERATIONS_MODULES, SECURITY_OPERATIONS_THEORY, {}),
+  profile: 'P3',
+};
+
+const ENCOR: Course = {
+  id: 'encor',
+  level: 'CCNP · core',
+  title: 'Enterprise core',
+  subtitle: 'Enterprise architecture, routing, switching and automation',
+  description: 'Build and troubleshoot resilient enterprise networks across campus, WAN, wireless, security and automation. The course is in progress with assessed HSRP gateway, LACP and per-VLAN spanning-tree lessons.',
+  status: 'in-progress',
+  modules: withContent(ENCOR_MODULES, ENCOR_THEORY, {}),
+  profile: 'P3',
+};
+
+const ENARSI: Course = {
+  id: 'enarsi',
+  level: 'CCNP · routing',
+  title: 'Advanced routing and services',
+  subtitle: 'Advanced enterprise routing and troubleshooting',
+  description: 'Diagnose route selection, OSPF, EIGRP, BGP, VPN, VRF, multicast, services and automation. The course is in progress with three assessed EIGRP lessons on variance, stub boundaries and route summarization.',
+  status: 'in-progress',
+  modules: withContent(ENARSI_MODULES, ENARSI_THEORY, {}),
+  profile: 'P3',
+};
+
+function plannedCourse(id: string, level: string, title: string, subtitle: string, description: string): Course {
+  return { id, level, title, subtitle, description, status: 'planned', modules: [], profile: 'P3' };
+}
+
+const ROADMAP_COURSES: readonly Course[] = [
+  SECURITY_FOUNDATIONS,
+  SECURITY_OPERATIONS,
+  NETWORK_DEFENSE,
+  plannedCourse('ethical-hacker', 'P4 · assessment', 'Ethical assessment', 'Authorized, contained security testing', 'Define scope, assess simulated targets, preserve evidence, and communicate findings and remediation.'),
+  ENCOR,
+  ENARSI,
+];
+
+/** Every active and planned roadmap course, in learning order. */
+export const COURSES: readonly Course[] = [CCNA1, CCNA2, CCNA3, ...ROADMAP_COURSES];
 
 export function courseById(id: string): Course | undefined {
+  if (id === 'security') return SECURITY_FOUNDATIONS;
   return COURSES.find((c) => c.id === id);
 }
 

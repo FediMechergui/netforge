@@ -27,7 +27,9 @@ export const EIGRP_OPCODE = Object.freeze({ update: 1, query: 3, reply: 4, hello
 /** EIGRP header flag bits (the `eigrp.flags` field). */
 export const EIGRP_FLAG = Object.freeze({ init: 1, cr: 2, rs: 4, eot: 8 });
 /** TLV types used. */
-export const EIGRP_TLV = Object.freeze({ parameters: 0x0001, ipv4Internal: 0x0102 });
+export const EIGRP_TLV = Object.freeze({ parameters: 0x0001, stub: 0x0006, ipv4Internal: 0x0102 });
+/** Bit positions in the EIGRP stub TLV's 16-bit route-category field. */
+export const EIGRP_STUB_FLAG = Object.freeze({ connected: 1, static: 2, summary: 4, queryBoundary: 8, redistributed: 16, leakMap: 32 });
 /** EIGRP header length. */
 export const EIGRP_HEADER_BYTES = 20;
 /** The scaled delay of an unreachable route. */
@@ -147,6 +149,9 @@ function decode(bytes: Uint8Array, offset: number, length: number): DecodedLayer
       fields.holdS = readU16(bytes, v + 6);
       fieldRanges.kValues = [v, 5];
       fieldRanges.holdS = [v + 6, 2];
+    } else if (type === EIGRP_TLV.stub && len >= 6) {
+      fields.stubFlags = readU16(bytes, v);
+      fieldRanges.stubFlags = [v, 2];
     } else if (type === EIGRP_TLV.ipv4Internal) {
       const r = decodeRoute(bytes, v, len);
       if (r === undefined) {
@@ -228,6 +233,10 @@ function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8A
     }
     const hold = u(fields, 'holdS', 16, null);
     tlvs.push(0x00, 0x01, 0x00, PARAM_TLV_BYTES, ...ks, 0, (hold >>> 8) & 0xff, hold & 0xff);
+  }
+  if (fields.stubFlags !== undefined && fields.stubFlags !== null) {
+    const flags = u(fields, 'stubFlags', 16, null);
+    tlvs.push(0x00, 0x06, 0x00, 0x06, (flags >>> 8) & 0xff, flags & 0xff);
   }
   const routes = strField(p, fields, 'routes', '');
   for (const entry of routes.split(';')) if (entry.trim() !== '') tlvs.push(...encodeRoute(entry));

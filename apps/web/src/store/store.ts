@@ -687,8 +687,8 @@ export const useStore = create<Store>()(
           app,
           x: DESKTOP_WINDOW_ORIGIN + offset,
           y: DESKTOP_WINDOW_ORIGIN + offset,
-          w: DESKTOP_WINDOW_DEFAULT.w,
-          h: DESKTOP_WINDOW_DEFAULT.h,
+          w: app==='desktop.endpoint'?720:DESKTOP_WINDOW_DEFAULT.w,
+          h: app==='desktop.endpoint'?640:DESKTOP_WINDOW_DEFAULT.h,
           z: topZ(wins) + 1,
         };
         wins.push(win);

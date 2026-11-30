@@ -445,7 +445,7 @@ describe('R58 (b): a save made before the faults land grades on the faulted netw
 
 describe('R58 (b): an assertion that reads a runtime-only table is not gradable headless', () => {
   it('runtimeTableOf: a table assertion on a runtime-only table, an acl hit count, a fact whose source names one; nothing else', () => {
-    expect(RUNTIME_ONLY_TABLES).toEqual(['vty-logins', 'acl', 'flows', 'syslog-messages', 'restconf-log', 'script-runs']);
+    expect(RUNTIME_ONLY_TABLES).toEqual(['vty-logins', 'acl', 'flows', 'syslog-messages', 'restconf-log', 'script-runs', 'snmp-traps']);
     const table = (t: string): LabAssertion => ({ kind: 'table', device: 'R1', table: t, where: {}, exists: true });
     // §9.2 W7 (qa-labdoc, the review's finding on "`acl` hit rows"): the `acl` case names a hit member; the rest as before
     const hitRow: LabAssertion = { kind: 'table', device: 'R1', table: 'acl', where: { lastIface: 'vty' }, exists: true };
@@ -476,8 +476,9 @@ describe('R58 (b): an assertion that reads a runtime-only table is not gradable 
     expect(runtimeTableOf({ kind: 'aclDecision', device: 'R1', list: '10', packet: { proto: 'ip', src: 'PC1', dst: 'R1' }, expect: 'permit' })).toBeUndefined();
     // the facts whose reader names a runtime-only table (R59 (a): `script-runs` through `automation.lastRun`)
     const facts = (Object.keys(FACT_READERS) as LabFactName[]).filter((fact) => runtimeTableOf({ kind: 'fact', device: 'R1', fact }) !== undefined);
-    expect(facts.sort()).toEqual(['automation.lastRun', 'vty.logins']);
+    expect(facts.sort()).toEqual(['automation.lastRun', 'automation.lastRunChanges', 'vty.logins']);
     expect(runtimeTableOf({ kind: 'fact', device: 'DEV1', fact: 'automation.lastRun' })).toBe('script-runs');
+    expect(runtimeTableOf({ kind: 'fact', device: 'DEV1', fact: 'automation.lastRunChanges' })).toBe('script-runs');
     expect(runtimeTableOf({ kind: 'fact', device: 'R1', fact: 'vty.logins', subject: 'ssh' })).toBe('vty-logins');
     // a follow-up check reads the clone's own tables, which grade alike live and headless
     expect(

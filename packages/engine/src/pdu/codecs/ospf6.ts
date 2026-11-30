@@ -37,8 +37,8 @@
  *   the LSA level.
  *  • Lists are flat strings: `links` '<kind>,<metric>,<ifaceId>,<nbrIfaceId>,<nbrRouterId>' joined by ';' (kinds p2p,
  *    transit, virtual; an unknown kind decodes as its number); `attached` router ids joined by ','; `prefixes`
- *    '<prefix>/<len>' joined by ';', each followed by ',<metric>' in an intra-area-prefix LSA. Prefix option bits are
- *    written as zero and not decoded.
+ *    '<prefix>/<len>' joined by ';', each followed by ',<metric>' in an intra-area-prefix LSA. An optional final
+ *    ',<options>' carries nonzero prefix option bits; zero options keep the original text and wire representation.
  *  • The checksum is OSPFv2's Fletcher over the LSA without its age (RFC 5340 A.4.2 keeps RFC 2328 §12.1.7), and a
  *    header copy carries the full LSA's `checksum` and `length` (both required on encode), exactly as `ospf-lsa`.
  *    `headerOnly` and `checksumValid` (full LSAs only) are decode-only. A type without a body codec decodes its header
@@ -214,6 +214,7 @@ interface Prefix {
   readonly bytes: Uint8Array; // 16, host bits cleared
   readonly len: number;
   readonly metric: number;
+  readonly options: number;
 }
 
 /** Address octets a prefix of `len` bits occupies on the wire: ⌈len / 32⌉ · 4. */
@@ -228,7 +229,10 @@ function parsePrefixes(proto: string, text: string, withMetric: boolean): Prefix
     const slash = parts[0]!.lastIndexOf('/');
     const len = slash < 0 ? NaN : Number(parts[0]!.slice(slash + 1));
     const metric = withMetric ? Number(parts[1]) : 0;
-    if (slash < 0 || !Number.isInteger(len) || len < 0 || len > 128 || parts.length !== (withMetric ? 2 : 1)
+    const options = Number(parts[withMetric ? 2 : 1] ?? 0);
+    const count = withMetric ? 2 : 1;
+    if (slash < 0 || !Number.isInteger(len) || len < 0 || len > 128 || (parts.length !== count && parts.length !== count + 1)
+      || !Number.isInteger(options) || options < 0 || options > 255
       || !Number.isInteger(metric) || metric < 0 || metric > 0xffff) {
       throw new Error(`${proto}.prefixes entry must be '<prefix>/<len>${withMetric ? ',<metric>' : ''}', got "${entry}"`);
     }
@@ -238,13 +242,13 @@ function parsePrefixes(proto: string, text: string, withMetric: boolean): Prefix
       const bits = Math.max(0, Math.min(8, len - i * 8));
       bytes[i] = full[i]! & ((0xff << (8 - bits)) & 0xff);
     }
-    return { bytes, len, metric };
+    return { bytes, len, metric, options };
   });
 }
 
-/** Wire form of one prefix: `len(1) options(1)=0 metric(2) address`. */
+/** Wire form of one prefix: `len(1) options(1) metric(2) address`. */
 function writePrefix(out: number[], p: Prefix, metric: number): void {
-  out.push(p.len, 0, (metric >>> 8) & 0xff, metric & 0xff);
+  out.push(p.len, p.options, (metric >>> 8) & 0xff, metric & 0xff);
   for (let i = 0; i < prefixWireBytes(p.len); i++) out.push(p.bytes[i]!);
 }
 
@@ -263,7 +267,8 @@ function readPrefixes(bytes: Uint8Array, pos: number, end: number, n: number, wi
     const metric = readU16(bytes, pos + 2);
     const size = len > 128 ? -1 : prefixWireBytes(len);
     if (size < 0 || pos + 4 + size > end) return { text: out.join(';'), pos, error: 'OSPFv3 prefix runs past the LSA' };
-    out.push(withMetric ? `${prefixText(bytes, pos + 4, len)},${metric}` : prefixText(bytes, pos + 4, len));
+    const options = bytes[pos + 1]!;
+    out.push(`${prefixText(bytes, pos + 4, len)}${withMetric ? `,${metric}` : ''}${options === 0 ? '' : `,${options}`}`);
     pos += 4 + size;
   }
   return { text: out.join(';'), pos };
@@ -549,7 +554,7 @@ function decodeBody(type: number, bytes: Uint8Array, b: number, end: number, fie
       for (let i = 0; i < n; i++) ids.push(bytesToIpv4(bytes, b + 4 + i * 4));
       fields.attached = ids.join(',');
       fieldRanges.attached = [b + 4, n * 4];
-      return undefined;
+      return b + 4 + n * 4 === end ? undefined : `${name} LSA attached-router ID truncated`;
     }
     case OSPF6_LSA_KIND.interAreaPrefix: {
       if (!need(4)) return `${name} LSA body truncated`;
@@ -558,7 +563,7 @@ function decodeBody(type: number, bytes: Uint8Array, b: number, end: number, fie
       const r = readPrefixes(bytes, b + 4, end, 1, false);
       fields.prefixes = r.text;
       fieldRanges.prefixes = [b + 4, r.pos - (b + 4)];
-      return r.error;
+      return r.error ?? (r.pos === end ? undefined : `${name} LSA has trailing prefix bytes`);
     }
     case OSPF6_LSA_KIND.interAreaRouter: {
       if (!need(12)) return `${name} LSA body truncated`;
@@ -568,7 +573,7 @@ function decodeBody(type: number, bytes: Uint8Array, b: number, end: number, fie
       fieldRanges.options = [b + 1, 3];
       fieldRanges.metric = [b + 5, 3];
       fieldRanges.destRouterId = [b + 8, 4];
-      return undefined;
+      return b + 12 === end ? undefined : `${name} LSA has trailing body bytes`;
     }
     case OSPF6_LSA_KIND.external: {
       if (!need(8)) return `${name} LSA body truncated`;
@@ -583,7 +588,7 @@ function decodeBody(type: number, bytes: Uint8Array, b: number, end: number, fie
       const len = bytes[b + 4]!;
       const size = len > 128 ? -1 : prefixWireBytes(len);
       if (size < 0 || !need(8 + size)) return `${name} LSA prefix runs past the LSA`;
-      fields.prefixes = prefixText(bytes, b + 8, len);
+      fields.prefixes = `${prefixText(bytes, b + 8, len)}${bytes[b + 5] === 0 ? '' : `,${bytes[b + 5]}`}`;
       fieldRanges.prefixes = [b + 4, 4 + size];
       let pos = b + 8 + size;
       if (flags & EXT_FLAG.F) {
@@ -602,8 +607,9 @@ function decodeBody(type: number, bytes: Uint8Array, b: number, end: number, fie
         if (pos + 4 > end) return `${name} LSA referenced id runs past the LSA`;
         fields.refLsId = bytesToIpv4(bytes, pos);
         fieldRanges.refLsId = [pos, 4];
+        pos += 4;
       }
-      return undefined;
+      return pos === end ? undefined : `${name} LSA has trailing body bytes`;
     }
     case OSPF6_LSA_KIND.link: {
       if (!need(24)) return `${name} LSA body truncated`;
@@ -616,7 +622,7 @@ function decodeBody(type: number, bytes: Uint8Array, b: number, end: number, fie
       const r = readPrefixes(bytes, b + 24, end, readU32(bytes, b + 20), false);
       fields.prefixes = r.text;
       fieldRanges.prefixes = [b + 20, r.pos - (b + 20)];
-      return r.error;
+      return r.error ?? (r.pos === end ? undefined : `${name} LSA prefix count does not match its body`);
     }
     case OSPF6_LSA_KIND.intraAreaPrefix: {
       if (!need(12)) return `${name} LSA body truncated`;
@@ -629,7 +635,7 @@ function decodeBody(type: number, bytes: Uint8Array, b: number, end: number, fie
       const r = readPrefixes(bytes, b + 12, end, readU16(bytes, b), true);
       fields.prefixes = r.text;
       fieldRanges.prefixes = [b + 12, r.pos - (b + 12)];
-      return r.error;
+      return r.error ?? (r.pos === end ? undefined : `${name} LSA prefix count does not match its body`);
     }
     default:
       return undefined; // no body decoder: the header is shown, the body stays inside the layer
@@ -751,7 +757,7 @@ function encodeBody(type: number, fields: Readonly<Fields>): Uint8Array {
       out.push(flags);
       u24(uint(p, fields, 'metric', 24, null));
       const pfx = list[0]!;
-      out.push(pfx.len, 0);
+      out.push(pfx.len, pfx.options);
       u16(refType);
       for (let i = 0; i < prefixWireBytes(pfx.len); i++) out.push(pfx.bytes[i]!);
       if (flags & EXT_FLAG.F) out.push(...ip6Bytes(p, 'forward', strField(p, fields, 'forward', null)));
@@ -806,7 +812,9 @@ function encodeLsa6(fields: Fields, payload: Uint8Array, ctx?: CodecContext): Ui
     out.set(payload, OSPF6_LSA_HEADER_BYTES);
     return out;
   }
-  const body = encodeBody(lsType, fields);
+  // The flooding adapter supplies the received body verbatim. Decoding does not retain this encoder-only field,
+  // so an explicit PDU field mutation still re-encodes the edited body and records its checksum change.
+  const body = fields.bodyBytes instanceof Uint8Array ? fields.bodyBytes : encodeBody(lsType, fields);
   const lsaLen = OSPF6_LSA_HEADER_BYTES + body.length;
   if (lsaLen > 0xffff) throw new Error(`ospf6-lsa too large: ${lsaLen} bytes`);
   const out = new Uint8Array(lsaLen + payload.length);

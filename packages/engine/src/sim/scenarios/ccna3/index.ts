@@ -32,6 +32,8 @@ import { CCNA3_AUTOMATION_LABS } from './automation.js';
 import { CCNA3_DISCOVERY_LABS } from './discovery.js';
 import { CCNA3_EIGRP_LABS } from './eigrp.js';
 import { CCNA3_HARDENING_LABS } from './hardening.js';
+import { CCNA3_FILES_LABS } from './files.js';
+import { CCNA3_MGMT_LABS } from './mgmt.js';
 import { CCNA3_OSPF_LABS } from './ospf.js';
 import { CCNA3_QOS_LABS } from './qos.js';
 import { CCNA3_TIME_LABS } from './time.js';
@@ -50,6 +52,8 @@ export * from './discovery.js';
 export * from './time.js';
 export * from './troubleshooting.js';
 export * from './automation.js';
+export * from './mgmt.js';
+export * from './files.js';
 
 /**
  * The CCNA 3 lab names in the order the course meets them (§11.1; the lesson number in each comment). The 21 labs of
@@ -61,6 +65,8 @@ export const CCNA3_LAB_ORDER: readonly string[] = Object.freeze([
   'ccna3-ospf-cost', // 05
   'ccna3-ospf-default-route', // 06
   'ccna3-troubleshoot-ospf', // 07
+  'ccna3-ospf-multi-area', // 08
+  'ccna3-ospf-ipv6', // 09
   'ccna3-eigrp-feasible-successor', // 10 [C1]
   'ccna3-acl-standard', // 15 ([S13] vty-ACL login tasks)
   'ccna3-acl-extended', // 16
@@ -73,9 +79,12 @@ export const CCNA3_LAB_ORDER: readonly string[] = Object.freeze([
   'ccna3-qos-voice-first', // 27 ([S20] LLQ and [S21] policing tasks)
   'ccna3-discover-neighbours', // 28
   'ccna3-time-and-logs', // 29 ([S24]/[S25] logging tasks)
+  'ccna3-watch-the-network', // 30
+  'ccna3-backup-and-upgrade', // 31
   'ccna3-troubleshoot-eigrp', // 33 [C1]
   'ccna3-troubleshoot-enterprise', // 34
   'ccna3-restconf-change', // 38 (W6, automation.ts)
+  'ccna3-playbook-vlans', // 39
   'ccna3-script-inventory', // 40 [S32] (W6, automation.ts)
 ]);
 
@@ -106,6 +115,8 @@ export const CCNA3_LABS: readonly ScenarioInfo[] = inCourseOrder(
     CCNA3_QOS_LABS,
     CCNA3_DISCOVERY_LABS,
     CCNA3_TIME_LABS,
+    CCNA3_MGMT_LABS,
+    CCNA3_FILES_LABS,
     CCNA3_TROUBLESHOOTING_LABS,
     CCNA3_AUTOMATION_LABS,
   ],

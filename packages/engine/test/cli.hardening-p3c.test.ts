@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { SEC } from '../src/contracts/time.js';
+import { readArpAcls, readArpInspectionFilters, readArpValidate } from '../src/protocols/l2/arp-acl.js';
+import { readStormControl } from '../src/protocols/l2/storm-control.js';
+import { readSourceGuard } from '../src/protocols/l2/source-guard.js';
+import { createStagedSimulation } from './staged.world.js';
+
+describe('P3c switch hardening console commands', () => {
+  it('validates source guard prerequisites, storm hysteresis, ARP matches and recovery', () => {
+    const s = createStagedSimulation({ seed: 314, stage: 'P3c' });
+    const device = s.addDevice({ id: 'sw', type: 'switch.nfc2960', name: 'SW' }); s.runFor(60 * SEC);
+    const session = s.cli.open(device, 'console');
+    const exec = (line: string) => s.cli.exec(session, line);
+    const cmd = (line: string) => { const out = exec(line); expect(out.error, `${line}: ${out.output}`).toBeUndefined(); return out; };
+    for (const line of ['enable', 'configure terminal', 'ip dhcp snooping', 'ip dhcp snooping vlan 10', 'interface FastEthernet0/1', 'switchport mode access', 'switchport access vlan 10']) cmd(line);
+    expect(exec('ip verify source port-security').error).toBeDefined(); cmd('switchport port-security'); cmd('ip verify source port-security');
+    for (const line of ['storm-control broadcast level 1.25 0.50', 'storm-control multicast level pps 10k 5k', 'storm-control unicast level bps 1.5m', 'storm-control action shutdown', 'storm-control action trap']) cmd(line);
+    for (const line of ['storm-control broadcast level 101', 'storm-control multicast level pps 5k 10k', 'storm-control unicast level bps 0.5']) expect(exec(line).error).toBeDefined();
+    cmd('exit'); cmd('interface FastEthernet0/2'); cmd('channel-group 1 mode on'); cmd('exit'); cmd('interface Port-channel1');
+    expect(exec('storm-control broadcast level 1').error).toBeDefined();
+    cmd('exit'); cmd('errdisable recovery cause storm-control');
+    expect(cmd('arp access-list SERVERS').prompt).toBe('SW(config-arp-nacl)#');
+    cmd('permit ip host 10.0.10.2 mac host aabb.cc00.0010');
+    cmd('permit response ip 10.0.10.0 0.0.0.255 host 10.0.10.1 mac any host aabb.cc00.0001 log');
+    cmd('deny request ip any mac any'); cmd('exit');
+    cmd('ip arp inspection filter SERVERS vlan 10,20-22 static'); cmd('ip arp inspection validate dst-mac src-mac ip'); cmd('end');
+    const config = s.device(device)!.running;
+    expect(readSourceGuard(config).get('FastEthernet0/1')!.filter).toBe('ip-mac');
+    expect(readStormControl(config).get('FastEthernet0/1')!.levels.map((l) => [l.unit, l.rise, l.fall])).toEqual([['percent', 125, 50], ['pps', 10000, 5000], ['bps', 1500000, 1500000]]);
+    expect(readArpAcls(config).get('SERVERS')!.entries).toHaveLength(3);
+    expect(readArpInspectionFilters(config)[0]).toMatchObject({ acl: 'SERVERS', static: true });
+    expect(readArpValidate(config)).toMatchObject({ srcMac: true, dstMac: true, ip: true });
+    expect(cmd('show storm-control').output).toContain('1.25'); expect(cmd('show ip verify source').output).toContain('deny all unbound sources');
+    expect(cmd('show storm-control FastEthernet0/1 multicast').output).toContain('multicast');
+    expect(cmd('show storm-control FastEthernet0/1 multicast').output).not.toContain('broadcast');
+    expect(cmd('show arp access-list SERVERS').output).toContain('permit response'); expect(cmd('show errdisable recovery').output).toMatch(/storm-control\s+on/);
+    for (const line of ['configure terminal', 'no ip arp inspection validate', 'no ip arp inspection filter SERVERS vlan 10,20-22', 'interface FastEthernet0/1', 'no ip verify source', 'no storm-control multicast level', 'no storm-control action trap', 'end']) cmd(line);
+    expect(readArpValidate(config)).toBeUndefined(); expect(readArpInspectionFilters(config)).toEqual([]);
+    expect(readSourceGuard(config).size).toBe(0); expect(readStormControl(config).get('FastEthernet0/1')!.levels).toHaveLength(2);
+  });
+});

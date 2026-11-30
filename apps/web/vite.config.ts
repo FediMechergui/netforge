@@ -1,6 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+function schoolEngineBuild():string {
+  try{return JSON.parse(readFileSync(new URL('../platform/dist/engine-build.json',import.meta.url),'utf8')).digest;}catch{return '';}
+}
 
 const engine = (file: string): string => fileURLToPath(new URL(`../../packages/engine/src/${file}`, import.meta.url));
 
@@ -92,6 +97,7 @@ function lazyOnly(ids: readonly string[], info: InfoOf): Set<string> {
 }
 
 export default defineConfig({
+  define: {'import.meta.env.NETFORGE_ENGINE_BUILD':JSON.stringify(schoolEngineBuild())},
   plugins: [
     react(),
     // a fresh lazy-module set for every build (the set is computed once per build, on the first manualChunks call)
@@ -115,6 +121,7 @@ export default defineConfig({
     format: 'es',
   },
   server: {
+    proxy: { '/api': { target: 'http://127.0.0.1:4000', changeOrigin: false }, '/collaboration': { target: 'ws://127.0.0.1:4001', ws: true, changeOrigin: false } },
     fs: {
       // allow importing engine sources from the monorepo root
       allow: [fileURLToPath(new URL('../..', import.meta.url))],

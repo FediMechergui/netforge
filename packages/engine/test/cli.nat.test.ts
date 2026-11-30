@@ -154,12 +154,19 @@ describe('NAT configuration lines', () => {
     expect(r.running.render()).not.toContain('pool P\n');
     expect(run(r, P2_HANDLERS.configIpNatSourceList, { acl: 'LAN', via: 'interface', iface: 'gi0/1' })).toEqual({});
     expect(r.running.render()).toContain(`ip nat inside source list LAN interface ${GI1} overload`);
-    expect(run(r, P2_HANDLERS.configIpNatSourceList, { acl: '100', via: 'pool', pool: 'P' }).error).toBe(MSG_BAD_ACL_REF);
+    // [S12] an extended number is a list too; a number outside the four list ranges is refused, with the exact wording
+    expect(MSG_BAD_ACL_REF).toBe('% Give the access list by name, or by a number from 1-199 or 1300-2699.');
+    expect(run(r, P2_HANDLERS.configIpNatSourceList, { acl: '200', via: 'pool', pool: 'P' }).error).toBe('% Give the access list by name, or by a number from 1-199 or 1300-2699.');
     expect(run(r, P2_HANDLERS.configIpNatSourceList, { acl: '1', via: 'interface', iface: 'nope' }).error).toContain('nope');
     expect(run(r, P2_HANDLERS.configIpNatSourceList, { acl: '2' }).error).toBe(MSG_SOURCE_LIST_INCOMPLETE);
     expect(isAclReference('99')).toBe(true);
-    expect(isAclReference('100')).toBe(false);
+    expect(isAclReference('100')).toBe(true);
+    expect(isAclReference('199')).toBe(true);
+    expect(isAclReference('200')).toBe(false);
+    expect(isAclReference('1299')).toBe(false);
     expect(isAclReference('1999')).toBe(true);
+    expect(isAclReference('2699')).toBe(true);
+    expect(isAclReference('2700')).toBe(false);
     expect(isAclReference('LAN-users')).toBe(true);
     expect(run(r, P2_HANDLERS.configIpNatStatic, { local: '192.168.1.10', global: '203.0.113.5' })).toEqual({});
     expect(run(r, P2_HANDLERS.configIpNatStatic, { local: '192.168.1.11', global: '203.0.113.6' })).toEqual({});

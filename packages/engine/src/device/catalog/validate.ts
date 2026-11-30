@@ -415,7 +415,7 @@ function checkDaemons(model: DeviceModel, caps: readonly Capability[], opts: Cat
     if (at > last) last = at;
   });
   if (opts.stage !== undefined && model.capabilities !== undefined) {
-    const expected = deriveProcesses(caps, opts.stage);
+    const expected = deriveProcesses(caps, opts.stage, model.cli);
     if (!sameList(model.processes, expected)) {
       add('processes-mismatch', 'processes', `The daemons must be those of the capabilities for stage ${opts.stage}: ${expected.join(', ') || 'none'}.`);
     }
@@ -624,7 +624,7 @@ function checkOwners(model: DeviceModel, modules: readonly ModuleModel[], opts: 
   // An owner may also be a daemon that a module the model's slots accept adds (a router's switch module brings
   // eth-switch, which owns the router's Vlan1 egress).
   const stage = opts.stage ?? BUILD_STAGES[BUILD_STAGES.length - 1] ?? 'P1';
-  const moduleProcesses = moduleReachableProcesses(model.capabilities ?? [], model.slots ?? [], model.processes, stage, modules);
+  const moduleProcesses = moduleReachableProcesses(model.capabilities ?? [], model.slots ?? [], model.processes, stage, modules, model.cli);
   const present = new Set<PortRole>();
   for (const p of model.ports) {
     if (p.role !== undefined) present.add(p.role);

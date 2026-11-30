@@ -355,6 +355,7 @@ function dhcpHost(hostname: string): string {
 /** SW1 with PC1, a static server, an attacker and a rogue DHCP server; R1 behind a trunk serves VLAN 10. */
 export const ccna3DhcpSnoopingDai: ScenarioInfo = {
   name: 'ccna3-dhcp-snooping-dai',
+  version: 2,
   category: 'ccna3-lab',
   labType: 'build',
   course: 'CCNA 3',
@@ -367,6 +368,8 @@ export const ccna3DhcpSnoopingDai: ScenarioInfo = {
     'Read the bindings snooping records from DHCP exchanges',
     'Drop forged ARP messages with dynamic ARP inspection',
     'Keep a statically addressed host working under inspection with a static binding',
+    'Reject spoofed IPv4 packets with IP source guard',
+    'Configure a broadcast storm threshold on the uplink',
   ],
   tags: ['dhcp snooping', 'trusted port', 'binding', 'dynamic arp inspection', 'dai', 'ip source binding', 'rogue dhcp', 'arp spoofing'],
   difficulty: 3,
@@ -390,6 +393,8 @@ export const ccna3DhcpSnoopingDai: ScenarioInfo = {
     '- **ARP inspection.** Turn on dynamic ARP inspection for VLAN 10 and trust the trunk for it too (`ip arp inspection trust`). An ARP message on an untrusted port must now match a binding.',
     '- **The server.** SRV1 has no lease, so no binding, and inspection drops every ARP it sends. Give SW1 a static binding for it: `ip source binding <SRV1 MAC> vlan 10 ' + `${SNOOPING_ADDRESSES.srv1} interface FastEthernet0/2\` (\`ipconfig /all\` on SRV1 shows its MAC address). Trusting its port would work too, but would let SRV1 claim any address.`,
     `- **Play the attacker.** Give ATTACKER the address of R1 (\`ip address ${SNOOPING_ADDRESSES.r1} 255.255.255.0\`). Its announcement claims R1's address and matches no binding: SW1 drops it (\`show ip arp inspection\` counts it), and PC1 keeps reaching R1.`,
+    '- **IP source guard.** Apply ip verify source on Fa0/1, Fa0/2, Fa0/5 and Fa0/24. DHCP snooping and static bindings now also constrain IPv4 source addresses. Keep the uplink unguarded and ATTACKER’s port untrusted for ARP inspection. ARP inspection acts before the IPv4 filter; Check permits ARP resolution only in its test copy so the spoofed ping must be dropped specifically by IP source guard.',
+    '- **Storm control.** On GigabitEthernet0/1 configure storm-control broadcast level 1.00. Read show storm-control: the rising threshold is one percent. This task checks the stored threshold, not a live traffic-rate sample or a drop counter.',
   ].join('\n'),
   build: () =>
     topology(
@@ -418,7 +423,7 @@ export const ccna3DhcpSnoopingDai: ScenarioInfo = {
       id: 'snooping-on',
       title: 'DHCP snooping guards VLAN 10',
       description: 'SW1 runs DHCP snooping for VLAN 10.',
-      points: 15,
+      points: 10,
       hint: 'Snooping needs both the global line and the VLAN line.',
       assertions: [{ kind: 'fact', device: 'SW1', fact: 'snooping.enabled', subject: '10', equals: true, misconception: 'snooping-global-line-only' }],
     },
@@ -426,7 +431,7 @@ export const ccna3DhcpSnoopingDai: ScenarioInfo = {
       id: 'trust-uplink',
       title: 'Only the uplink is trusted',
       description: 'The trunk to R1 is trusted for DHCP; the access ports, the rogue router\'s port among them, are not.',
-      points: 15,
+      points: 10,
       assertions: [
         { kind: 'fact', device: 'SW1', fact: 'snooping.trusted', subject: 'GigabitEthernet0/1', equals: true, feedback: 'R1\'s answers arrive on the trunk.' },
         ...SNOOP_ACCESS.map((port) => ({ kind: 'fact', device: 'SW1', fact: 'snooping.trusted', subject: port, equals: false, misconception: 'trust-every-port' }) as const),
@@ -437,7 +442,7 @@ export const ccna3DhcpSnoopingDai: ScenarioInfo = {
       id: 'pc1-bound',
       title: 'PC1 leases from R1 and is bound to its port',
       description: 'SW1 holds a binding for PC1 on FastEthernet0/1, and PC1 reaches R1.',
-      points: 20,
+      points: 15,
       hint: 'A binding is written when a lease is granted through a trusted port: give back PC1\'s lease and ask again once snooping is on.',
       assertions: [
         { kind: 'fact', device: 'SW1', fact: 'snooping.bindingPort', subject: 'PC1', equals: 'FastEthernet0/1', feedback: 'SW1 has no binding for PC1 yet.' },
@@ -471,13 +476,30 @@ export const ccna3DhcpSnoopingDai: ScenarioInfo = {
       id: 'spoof-dropped',
       title: 'A forged ARP is dropped',
       description: 'ATTACKER claims R1\'s address, SW1 dropped at least one ARP message on VLAN 10 that matched no binding, and PC1 still reaches R1.',
-      points: 20,
+      points: 15,
       hint: 'Give ATTACKER R1\'s address once inspection is on: it announces the address at once.',
       assertions: [
         // the attack itself: SRV1's own unbound ARPs also count as dropped, so the forged claim must have been made
         { kind: 'port', device: 'ATTACKER', port: 'GigabitEthernet0', field: 'ipv4', equals: SNOOPING_ADDRESSES.r1, feedback: "ATTACKER has not claimed R1's address yet." },
         { kind: 'fact', device: 'SW1', fact: 'dai.dropped', subject: '10', atLeast: 1, feedback: 'SW1 has not dropped an ARP message on VLAN 10 yet.' },
         { kind: 'connectivity', from: 'PC1', to: 'R1', toAddress: SNOOPING_ADDRESSES.r1, expect: 'success' },
+      ],
+    },
+    {
+      id: 'source-guard', title: 'Reject the spoofed IPv4 packet', points: 10,
+      description: 'IP source guard protects every access port and drops ATTACKER’s spoofed ping at SW1.',
+      assertions: [
+        ...SNOOP_ACCESS.map((port) => ({ kind: 'fact', device: 'SW1', fact: 'ipsg.enabled', subject: port, equals: true }) as const),
+        { kind: 'fact', device: 'SW1', fact: 'dai.trusted', subject: 'FastEthernet0/5', equals: false },
+        { kind: 'connectivity', from: 'ATTACKER', to: 'SRV1', expect: 'fail', droppedAt: 'SW1', dropReason: 'ip-source-guard', after: [{ config: { device: 'SW1', lines: ['interface FastEthernet0/5', ' ip arp inspection trust'] } }] },
+      ],
+    },
+    {
+      id: 'storm-threshold', title: 'Limit broadcasts on the uplink', points: 10,
+      description: 'GigabitEthernet0/1 has a one-percent rising broadcast storm threshold.',
+      assertions: [
+        { kind: 'config', device: 'SW1', path: 'interface.GigabitEthernet0/1.storm-control.broadcast', contains: 'level 1' },
+        { kind: 'table', device: 'SW1', table: 'storm-control', where: { port: 'GigabitEthernet0/1', kind: 'broadcast', rise: 100 }, exists: true },
       ],
     },
   ],
@@ -488,9 +510,11 @@ export const ccna3DhcpSnoopingDai: ScenarioInfo = {
       'interface GigabitEthernet0/1',
       'ip dhcp snooping trust',
       'ip arp inspection trust',
+      'storm-control broadcast level 1.00',
       'exit',
       'interface range FastEthernet0/1 - 2 , FastEthernet0/5 , FastEthernet0/24',
       `ip dhcp snooping limit rate ${SNOOPING_RATE_LIMIT}`,
+      'ip verify source',
       'exit',
       `ip source binding ${SNOOPING_SRV1_MAC} vlan 10 ${SNOOPING_ADDRESSES.srv1} interface FastEthernet0/2`,
       'ip arp inspection vlan 10',

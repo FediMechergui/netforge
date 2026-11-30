@@ -28,7 +28,7 @@
  * The container (`TimelineStrip`) owns the hooks; `TimelineStripView` is a plain function of its props and the seek
  * logic is `createTimelineController`, so both are tested without a DOM (test/timeline.strip.test.ts).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, Ref } from 'react';
 import { formatSimTime } from '@netforge/engine/contracts';
 import type { DeviceSnapshot, LaneBucket, LaneId, SeekTarget, SimTime, TimelineMarkQuery, TimelineQuery } from '@netforge/engine';
@@ -59,6 +59,16 @@ import {
   type TimelineWindow,
 } from './timeline-client';
 import './timeline.css';
+
+const ConvergencePanel = lazy(() => import('./ConvergencePanel').then((module) => ({ default: module.ConvergencePanel })));
+
+function ConvergenceTool(props: { now: number; reviewing: boolean }) {
+  const [opened, setOpened] = useState(false);
+  return <details className="convergence-panel" onToggle={(event) => { if (event.currentTarget.open) setOpened(true); }}>
+    <summary>Measure convergence</summary>
+    {opened && <Suspense fallback={<p>Loading convergence measurement…</p>}><ConvergencePanel {...props} /></Suspense>}
+  </details>;
+}
 
 // ── wording ─────────────────────────────────────────────────────────────────
 
@@ -361,6 +371,7 @@ export function TimelineStripView(p: TimelineStripViewProps) {
           {p.lanesOpen ? 'Hide lanes' : 'Show lanes'}
         </button>
       </div>
+      <ConvergenceTool now={p.headT} reviewing={past} />
       {banner !== null && (
         <div className="tl-banner" role="group" aria-label="Viewing the past">
           <strong className="tl-banner-title">{banner.title}</strong>

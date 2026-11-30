@@ -1,6 +1,6 @@
-# NetForge device & media catalog (P0.5, updated through P3a)
+# NetForge device & media catalog (updated through P3c)
 
-The shipped catalog is built at stage P3 (`CATALOG_STAGE`), and `LATEST_DEFAULTS_PROFILE` is `'P3'` since the CCNA 3
+The shipped catalog is built at stage P3c (`CATALOG_STAGE`), and `LATEST_DEFAULTS_PROFILE` remains `'P3'` since the CCNA 3
 course flip: File → New and every CCNA 3 lab open a P3 world, CCNA 1 lessons and templates a P1 world and CCNA 2
 lessons a P2 world; a file saved before P3a keeps its profile (P1 or P2) until "Use current defaults" upgrades it. A P3
 daemon does nothing in a P1 or P2 world until a line configures it (the silence rule); what a P3 world adds by default
@@ -256,3 +256,26 @@ recorded by the waves' rulings. Lesson numbers are CCNA 3 lessons.
 | W | The data-formats playground reads YAML 1.2 (`yes` and `no` are strings) and only a subset of it: anchors, aliases, tags and several documents in one text are refused. | 37 |
 | [C1] | EIGRP answers a new neighbour's hello at once; update, query and reply packets are unicast to each neighbour (hellos multicast); load and reliability are the constants 1 and 255; no automatic summarisation (`auto-summary` refused). A DHCP-learned default keeps the P1 display `D*` [254/0] while EIGRP routes also show `D`: the distance and the legend sentence tell them apart (D11). | 10 |
 | [C13] | IPsec cryptography is simulated (real headers, the payload shown decoded under an "Encrypted (ESP, simulated)" banner, FNV-1a proofs and ICVs; the key is in no byte); one fixed proposal; no rekey, lifetime or dead-peer detection; sequence numbers are shown but not checked against a replay window; crossing initiations are resolved by the lower tunnel source address, whose end resends its request at once after a retransmission (R54); VTI only (crypto maps, IKEv1 and remote-access VPN are P4). | 23, 25 |
+
+
+### P3c expansion
+
+The P3a table above records the earlier implementation. The following rows supersede its affected limitations.
+P1 and P2 saved profiles retain their behavior. New storage or boot-register state uses topology schema 1.4;
+worlds without that state retain their earlier schema. `device/catalog/storage.ts` owns model capacities and images.
+
+| Area | Current behavior and limits | Lessons |
+|---|---|---|
+| OSPF areas | Active backbone and non-backbone interfaces make an ABR; separate area databases, type 3/4 summaries and inter-area routes. Stub/NSSA, virtual links, area ranges and arbitrary redistribution remain P5 work. | 08 |
+| OSPF authentication/MTU | Plain authentication and real keyed MD5, key selection and packet-size checks; mismatched MTUs prevent Full adjacency. SHA key chains remain P5 work. | 07 |
+| OSPFv3 | One IPv6 process, link-local neighbours, broadcast elections, per-area database and IPv6 routes. No v3 authentication, address families or external default origination. | 09 |
+| ACLs | IPv6 filters and implicit ND permits, family-aware previews, placement advice, log-input and IPv6 remote-line filters. Non-initial fragments have no transport ports; no fragment generation/reassembly yet. | 15?17 |
+| MTU/GRE | Oversized DF-set IPv4 receives ICMP fragmentation-needed feedback. DF-clear oversize is still dropped; no tunnel pre-fragmentation. GRE supports keys, keepalives, a fixed 10-second recursion hold and IPv6 payloads with Packet Too Big feedback. | 24 |
+| Access layer | ARP ACLs with explicit static/fallback semantics, IP source guard and storm control. Storm control uses fixed one-second windows evaluated on frame arrival, not continuous hardware sampling. | 20 |
+| Carrier/discovery | PPP traverses direct serial and CSU/cloud circuits. P3 phones learn voice VLANs by CDP/LLDP-MED; manual configuration wins. CDP reports native-VLAN and duplex mismatches. | 22, 28, 34 |
+| SNMP | Real simulated UDP polling and traps, bounded retries, a selected MIB and SNMPv3 USM. MD5 localization/HMAC is implemented; SHA tags and privacy are educational simulations. No informs or full arbitrary MIB implementation. | 30 |
+| SPAN | Local source-port mirroring to a reserved destination, with real copied frames and capture metadata. RSPAN remains P4 work. | 30 |
+| Files/boot | Bounded flash/NVRAM/server files, TFTP packet transfers, MD5 verification, boot image selection, configuration registers and ROMMON recovery. Images are scaled metadata fixtures, never executable operating systems; FTP/SCP and USB storage are not supplied here. | 31 |
+| Playbooks | A bounded YAML inventory/task subset and nf.hostname, nf.banner, nf.vlan, nf.interface and nf.save_config modules over simulated RESTCONF; per-host recaps, retries and idempotence. No arbitrary module execution or real-network access. | 39 |
+| Explorers | WAN/VPN, YANG and controller tools illustrate concepts. They do not run MPLS forwarding, NETCONF or an SDN controller on the canvas. | 21, 23, 36, 38 |
+| Grading | Convergence and packet-capture checks use bounded disposable clones. Live trap and automation histories must be generated by the learner; topology-only grading explicitly marks absent runtime evidence. | 06, 30, 39 |

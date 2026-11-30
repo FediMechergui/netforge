@@ -58,8 +58,7 @@ export const CONCEPT_TOOL_VIEWS: Readonly<Record<ConceptTool, ConceptToolView>> 
   queueing: () => <QueueingTool />,
   'data-formats': () => <DataFormatsTool />,
   wildcard: () => <WildcardTool />,
-  // P3c (ARCHITECTURE-P3C §2.10, §9.2 W0 item 1): W0's stub entries, built in W1b as lazy chunks: [S22] 'wan' and
-  // [C26] 'sdn' by web-concept (a), [S28] 'yang' by web-concept (b), each with its `CONCEPT_TOOLS` row
+  // P3c concept tools load as independent chunks and share the CONCEPT_TOOLS metadata.
   wan: () => <WanExplorer />,
   yang: () => <YangBrowser />,
   sdn: () => <SdnExplorer />,

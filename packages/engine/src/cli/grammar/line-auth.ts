@@ -39,6 +39,18 @@ const H = LINE_AUTH_HANDLERS;
 /** The password, banner and line command table. */
 export const LINE_AUTH_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
   {
+    path: ['username', '<name>'],
+    mode: 'config',
+    privilege: 15,
+    help: 'Remove this local user with no; add secret to configure credentials',
+    args: { name: wordArg('User name', { maxLength: 32 }) },
+    handler: H.configUsername,
+    allowNo: true,
+    grammars: NFOS_ONLY,
+    since: 'P3c',
+    objectives: ['CCNA1.2.4'],
+  },
+  {
     path: ['enable', 'password', '<secret>'],
     mode: 'config',
     privilege: 15,

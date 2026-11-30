@@ -192,6 +192,11 @@ export const DORMANT_TRANSPORT_OWNERS: readonly DormantTransportOwner[] = Object
   //    transport through `transportHold` instead, protocols/tftp.ts) ──
   Object.freeze({ service: 'tftp', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['tftp-server'])]) }),
   // ── end [S29] ──
+  // ── P3c [S33] the SNMP agent: `snmp-server community …` (ARCHITECTURE-P3C §4.3; `snmp-server host` alone wakes
+  //    nothing, protocols/snmp-agent.ts) ──
+  Object.freeze({ service: 'snmp-agent', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['snmp-server', 'community'])]) }),
+  Object.freeze({ service: 'snmp-agent', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['snmp-server', 'user']), Object.freeze(['snmp-server', 'group'])]) }),
+  // ── end [S33] ──
 ] as DormantTransportOwner[]);
 
 /** The capability whose transport rows are dormant (D22). */

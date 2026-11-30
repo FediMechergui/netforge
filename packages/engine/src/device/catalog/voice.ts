@@ -33,7 +33,7 @@ export const NF_IPPHONE_MODEL_INPUT: ModelInput = {
   description: 'Desk telephone for voice over IP, powered from its network port, with a pass-through port for a computer',
   category: 'voice',
   icon: 'ip-phone',
-  capabilities: ['host', 'switching', 'poe-powered'],
+  capabilities: ['host', 'switching', 'poe-powered', 'voice-endpoint'],
   ports: [
     hostEth('FastEthernet0', SPEED_100M, { poeDraw: { standard: 'af', drawW: 6.5 }, wiring: 'MDI', group: 'uplink' }),
     hostEth('FastEthernet1', SPEED_100M),

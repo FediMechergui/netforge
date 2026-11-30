@@ -1,0 +1,71 @@
+{
+  "checkedOn": "2026-11-24",
+  "method": "YouTube search, oEmbed title/channel, watch-page lengthSeconds and playableInEmbed, description review, SponsorBlock sponsor/selfpromo lookup. Availability can change; an empty community report does not guarantee absence of advertising.",
+  "videos": [
+    {
+      "lesson": "ccna3-08-more-than-one-area",
+      "youtubeId": "Q5I_uj4pO2M",
+      "url": "https://www.youtube.com/watch?v=Q5I_uj4pO2M",
+      "title": "How to configure OSPF Multi-Area",
+      "channel": "networking with mani",
+      "durationSeconds": 1063,
+      "playableInEmbed": true,
+      "reportedSponsorOrSelfPromoSegments": 0,
+      "coverage": "Configures multiple OSPF areas and checks routing."
+    },
+    {
+      "lesson": "ccna3-09-ospf-for-ipv6",
+      "youtubeId": "FQhdg0sc2DI",
+      "url": "https://www.youtube.com/watch?v=FQhdg0sc2DI",
+      "title": "FREE CCNA Lab 057: OSPFv3 for IPv6",
+      "channel": "Jeremy's IT Lab",
+      "durationSeconds": 611,
+      "playableInEmbed": true,
+      "reportedSponsorOrSelfPromoSegments": 0,
+      "coverage": "Configures OSPFv3 on an IPv6 lab topology."
+    },
+    {
+      "lesson": "ccna3-30-watching-the-network",
+      "youtubeId": "hP5yA3hJlAc",
+      "url": "https://www.youtube.com/watch?v=hP5yA3hJlAc",
+      "title": "Understanding and Configuring SNMPv3",
+      "channel": "CBT Nuggets",
+      "durationSeconds": 692,
+      "playableInEmbed": true,
+      "reportedSponsorOrSelfPromoSegments": 0,
+      "coverage": "Creates SNMPv3 view, group and user, then connects a management system."
+    },
+    {
+      "lesson": "ccna3-31-looking-after-files-and-images",
+      "youtubeId": "K5QizVTGMKA",
+      "url": "https://www.youtube.com/watch?v=K5QizVTGMKA",
+      "title": "How to Backup Cisco IOS and Restore from TFTP Server in GNS3 || [ENGLISH]",
+      "channel": "PGR Spot",
+      "durationSeconds": 661,
+      "playableInEmbed": true,
+      "reportedSponsorOrSelfPromoSegments": 0,
+      "coverage": "Demonstrates image backup and restoration over TFTP."
+    },
+    {
+      "lesson": "ccna3-39-configuration-as-code",
+      "youtubeId": "AwbEWt5gRn0",
+      "url": "https://www.youtube.com/watch?v=AwbEWt5gRn0",
+      "title": "Ansible Network Automation | VLANS",
+      "channel": "Jonshua Guzman",
+      "durationSeconds": 1549,
+      "playableInEmbed": true,
+      "reportedSponsorOrSelfPromoSegments": 0,
+      "coverage": "Configures switch VLANs with a playbook; the lesson explains the narrower nf module implementation."
+    }
+  ],
+  "rejected": [
+    {
+      "youtubeId": "W9PLvA2wZ28",
+      "reason": "Sponsor segment reported at 25.949?43.5 seconds."
+    },
+    {
+      "youtubeId": "bPIxCjMDbG8",
+      "reason": "Spanish auto-caption track; the course video selection is English."
+    }
+  ]
+}

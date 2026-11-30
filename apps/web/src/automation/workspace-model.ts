@@ -42,6 +42,7 @@ import type {
 import { engine } from '../bridge/client';
 import { showDockTab } from '../shared/openDeviceSurface';
 import { store } from '../store/store';
+import { isReviewing } from '../timeline/timeline-client';
 
 // ── files ────────────────────────────────────────────────────────────────────
 
@@ -191,6 +192,13 @@ function asRun(v: unknown): ScriptRunView | undefined {
   if (o['waiting'] === 'sleep' || o['waiting'] === 'http') r.waiting = o['waiting'];
   const error = asFailure(o['error']);
   if (error !== undefined) r.error = error;
+  if (o['kind'] === 'playbook') {
+    r.kind = 'playbook';
+    if (Array.isArray(o['recap'])) r.recap = o['recap'].flatMap((value) => {
+      const entry = obj(value);
+      return entry === undefined || typeof entry['host'] !== 'string' ? [] : [{ host: entry['host'], ok: num(entry['ok']), changed: num(entry['changed']), failed: num(entry['failed']), unreachable: num(entry['unreachable']) }];
+    });
+  }
   return r;
 }
 
@@ -392,6 +400,30 @@ export async function deleteHostFile(device: DeviceId, path: string): Promise<vo
 /** Run `file` on `device` with `argv` (`hostRequest script.run`); resolves to the run's token (the ticket). */
 export async function runHostScript(device: DeviceId, file: string, argv: readonly string[] = []): Promise<string> {
   const ticket = await engine.hostRequest(device, argv.length > 0 ? { app: 'script.run', file, argv: [...argv] } : { app: 'script.run', file });
+  return ticket.requestId;
+}
+
+/** Save the two edited input files, then start the explicit playbook request in the same live world. */
+export async function runHostPlaybook(device: DeviceId, file: string, inventory: string, edits: Readonly<Record<string, string>> = {}): Promise<string> {
+  if (fileNameProblem(file, [], false) || fileNameProblem(inventory, [], false)) throw new Error('Choose valid playbook and inventory file names.');
+  const epoch = store.getState().epoch;
+  const guard = () => {
+    const state = store.getState();
+    if (state.epoch !== epoch) throw new Error('The world changed before the playbook started.');
+    if (isReviewing(state.timeline?.review)) throw new Error('Return to now to run a playbook.');
+  };
+  for (const path of new Set([file, inventory])) {
+    guard();
+    const content = edits[path];
+    if (content !== undefined) {
+      const problem = contentProblem(content);
+      if (problem !== undefined) throw new Error(problem);
+      await saveHostFile(device, path, content);
+    }
+  }
+  guard();
+  const ticket = await engine.hostRequest(device, { app: 'playbook.run', file, inventory });
+  guard();
   return ticket.requestId;
 }
 

@@ -1,3 +1,4 @@
+import {readPrivateVlans,privateSviFlow,privateEgress,type PrivateVlanPlan} from '../protocols/l2/private-vlan.js';
 /**
  * device/device.ts — the live device runtime (spec §4.4 device/port/storage model, §4.8 process
  * model, §7.4 startup/running config; ARCHITECTURE "Frame arrival pipeline", "Sending",
@@ -113,7 +114,7 @@
  *  - the control check on a routed port before step 10a (device/pipeline.ts `routedControlVerdict`): the runtime passes
  *    its running daemons, so a `cdp` or `lldp` frame is delivered to its daemon on the physical port;
  *  - [S19] `encapsulation ppp` is accepted on a router's serial WAN port (the P1 refusal is removed); a serial access
- *    line (NF-CSU-DSU, NF-INTERNET) stays HDLC-only (`DEVICE_CONFIG_MESSAGES.pppAccessLine`, a listed deviation). PPP
+ *    line (NF-CSU-DSU, NF-INTERNET) cannot terminate PPP (`DEVICE_CONFIG_MESSAGES.pppAccessLine`). P3c [C16] lets it relay PPP. PPP
  *    framing and its receive gate live in device/pipeline.ts;
  *  - [S25] the extended-logging default of a P3 world (D2, D20; never in a P1 or P2 world), on the models that take it
  *    (`extendedLoggingModel`: routers and managed switches with the NF-OS CLI, the controller), through `emitLog`: on a
@@ -144,6 +145,20 @@
  *    written, kept across power-off like the file store; the value in effect is latched at power-on;
  *  - `ifIndexSource()` supplies the two lists of the shared interface index (device/if-index.ts `ifIndexOf`): the
  *    physical ports in port order and the virtual interfaces in the order of their first creation since boot.
+ *
+ * P3c (ARCHITECTURE-P3C §3.4 steps 7–8; rulings RC5 (f), RC8 (f); W2b device) [S30] [S31] — the boot path and ROM monitor:
+ *  - on a model with storage `onBoot` latches the register (`configRegisterInEffect = configRegisterNext`, so a 1.4
+ *    load or a ROMMON `confreg` written after power-on counts) and chooses the image (`bootImageChoice`): a boot field
+ *    (low four bits) of 0 halts in ROMMON; else the first `boot system` line of the startup configuration
+ *    (`bootSystemFilesOf`) that names the model's image or a flash file with an image header boots that file; lines
+ *    that name no such file halt in ROMMON with `missing-image`; no line boots the model's image. Bit 0x40
+ *    (`CONFIG_REGISTER_IGNORE_STARTUP`, 0x2142) ignores the startup configuration and its `boot system` lines;
+ *  - ROMMON (`rommon()`, RAM): no process runs and no port comes up; `consoleBreak(now)` enters it inside the boot
+ *    window on a router with `nvram:` (the `cliBreak` journal op, through the Simulation); `rommonBoot(now)` leaves it
+ *    (`boot` / `reset`) and boots `model.bootNs` later. Power-off leaves ROMMON like any RAM;
+ *  - `runningImage()`: the image the last boot ran and its version, for `show version` and the fact `device.imageVersion`;
+ *  - `nvram:startup-config` (ruling RC8 (f)): `readFile` renders the saved configuration, and a `storage` write of it
+ *    replaces the saved configuration (`replaceStartup`, bounded by `storage.nvramBytes`): `copy tftp: startup-config`.
  *
  * P3 (ARCHITECTURE-P3 D16, §3.0 (a) step 9 and (b) step 10c, §3.5, §3.11; rulings R26; W3 device) — QoS in the runtime:
  *  - the policy cache: one compiled policy per (port, direction) (`qos/config.ts` `compileQosPolicy`), tagged with the
@@ -230,7 +245,7 @@ import type {
   StateView,
 } from '../contracts/process.js';
 import type { PortQosView } from '../contracts/snapshot.js';
-import { DEFAULT_CONFIG_REGISTER, type FileSystemId, type StoredFile, type StoredFileInput, type StoredFileMeta } from '../contracts/storage.js';
+import { DEFAULT_CONFIG_REGISTER, type FileSystemId, type FileSystemListing, type StoredFile, type StoredFileInput, type StoredFileMeta } from '../contracts/storage.js';
 import type { L2ChangedEvent, LogRecordEvent } from '../contracts/transport.js';
 import { CHANNELS, type BssSettings, type ChannelWidthMhz, type RadioSettings, type RfBand, type WifiSecurity } from '../contracts/rf.js';
 import {
@@ -279,6 +294,7 @@ import {
 } from '../qos/config.js';
 import { planQosMarking, planQosPoliceMarkdown, qosFactsAfter, type QosMarkMutation } from '../qos/mark.js';
 import { CATALOG_STAGE } from './catalog/index.js';
+import { readSpanPlan, spanDestinationDetail } from '../protocols/l2/span.js';
 import { deriveProcesses, deriveTables, modulePortSpecs } from './catalog/define.js';
 import { parseSubinterfaceName, resolvePortName } from './catalog/names.js';
 import {
@@ -448,20 +464,8 @@ export function storageWriteProblem(paths: ReadonlySet<string> | readonly string
 /** @since P3c [S29] The name of the startup configuration in `nvram:` (a virtual file: the device's saved configuration). */
 export const NVRAM_STARTUP_CONFIG = 'startup-config';
 
-/**
- * @since P3c [S29] [S30] What `dir <fs>:` shows (ARCHITECTURE-P3C §3.4 step 5): the virtual entries first (the model's
- * running image on `flash:`, `startup-config` on `nvram:` when one is saved; never stored, never exported, never in a
- * snapshot; `modifiedAt` 0), then the stored files by path, and the capacity, the bytes used and free. `capacity` and
- * `free` are undefined for a host's `files:` store, which has no byte bound (only the io limits, ruling R20).
- */
-export interface FileSystemListing {
-  readonly fs: FileSystemId;
-  readonly virtual: readonly StoredFileMeta[];
-  readonly files: readonly StoredFileMeta[];
-  readonly capacity: number | undefined;
-  readonly used: number;
-  readonly free: number | undefined;
-}
+/** @since P3c [S29] [S30] What `dir <fs>:` shows: declared in contracts/storage.ts (ruling RC5 (f)), re-exported here. */
+export type { FileSystemListing } from '../contracts/storage.js';
 
 /** @since P3c [S30] The bytes a stored file takes on a bounded file system: its nominal size when it has one, else its size. */
 export function storedFileBytes(f: Pick<StoredFileMeta, 'size' | 'nominalBytes'>): number {
@@ -496,6 +500,49 @@ export function flashWriteProblem(
   const free = storage.flashBytes - flashUsedBytes(storage, others);
   if (bytes > free) return `not enough space on flash: (${Math.max(0, free)} bytes free, ${bytes} needed)`;
   return undefined;
+}
+
+// ── P3c [S30] [S31]: the boot path and ROM monitor (ARCHITECTURE-P3C §3.4 steps 7–8; W2b device) ──────────────────
+
+/** @since P3c [S31] The register bit that makes a boot ignore the startup configuration (0x2142 = 0x2102 | 0x40). */
+export const CONFIG_REGISTER_IGNORE_STARTUP = 0x40;
+/** @since P3c [S31] The register's boot field (its low four bits): 0 halts every boot in ROM monitor. */
+export const CONFIG_REGISTER_BOOT_FIELD = 0xf;
+
+/**
+ * @since P3c [S30] The version an image file's name carries: the text between its last `-` and the `.bin` ending
+ * (`nf2900-15.9.bin` → `15.9`); a name without a `-` gives its stem. Pure.
+ */
+export function imageVersionOf(file: string): string {
+  const stem = file.toLowerCase().endsWith('.bin') ? file.slice(0, -4) : file;
+  const dash = stem.lastIndexOf('-');
+  return dash >= 0 && dash < stem.length - 1 ? stem.slice(dash + 1) : stem;
+}
+
+/**
+ * @since P3c [S30] The files the `boot system` lines of `ast` name, in configuration order: `flash:<f>`, `flash <f>`
+ * or a bare `<f>` name a flash file; any other file system (`tftp:`, `usbflash0:`, …) is listed as null, a source
+ * this build cannot boot from. A negated line names nothing. Pure.
+ */
+export function bootSystemFilesOf(ast: ConfigAst): readonly (string | null)[] {
+  const out: (string | null)[] = [];
+  for (const l of configTextLinesOf(ast.root)) {
+    if (l.context.length !== 0 || l.negate || l.tokens[0] !== 'boot' || l.tokens[1] !== 'system') continue;
+    const rest = l.tokens.slice(2);
+    if (rest.length === 2 && rest[0] === 'flash') out.push(rest[1] as string);
+    else if (rest.length === 1) {
+      const m = /^(?:([A-Za-z0-9]+):)?(.+)$/.exec(rest[0] as string);
+      out.push(m === null || (m[1] !== undefined && m[1].toLowerCase() !== 'flash') ? null : (m[2] as string));
+    } else out.push(null);
+  }
+  return out;
+}
+
+/** @since P3c [S31] Why a router is halted in ROM monitor (`DeviceRuntime.rommon`). */
+export interface RommonState {
+  readonly reason: 'break' | 'missing-image' | 'boot-field';
+  /** The `boot system` file that is not a bootable image in flash (`missing-image` only). */
+  readonly file?: string;
 }
 
 // ── P3 [S25]: the extended-logging default (D2, D20; W2 device) ─────────────────
@@ -701,7 +748,7 @@ export const PHY_CONFIG_KEYS: readonly string[] = Object.freeze([
  */
 export const DEVICE_CONFIG_MESSAGES = Object.freeze({
   /** @since P3 [S19] `encapsulation ppp` on a serial access line (NF-CSU-DSU, NF-INTERNET): HDLC only (D17, a listed deviation). */
-  pppAccessLine: 'This serial access line carries HDLC only.',
+  pppAccessLine: 'This serial access line relays framing transparently; configure PPP on the endpoint routers.',
   /** `encapsulation <other>`. */
   encapsulationUnknown: 'Encapsulation {encap} is not supported on this interface.',
   /** `encapsulation …` on a port that is not a serial interface. */
@@ -1045,6 +1092,8 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   private runningAst: ConfigAst;
   /** One-shot running-config from `spec.runningConfig`, consumed by the first boot; dropped on power-off. */
   private pendingRunning: ConfigAst | undefined;
+  /** Active monitor destinations, refreshed only when monitor configuration changes. */
+  private spanDestinations: ReadonlyMap<PortId, { readonly id: number }> = new Map();
   private clock: SimTime;
   private bootSeq: number | undefined;
   private readonly timers = new Map<string, { seq: number; at: SimTime }>();
@@ -1079,6 +1128,10 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
    */
   private configRegisterNext: number = DEFAULT_CONFIG_REGISTER;
   private configRegisterInEffect: number = DEFAULT_CONFIG_REGISTER;
+  /** @since P3c [S31] Halted in ROM monitor, and why (RAM: power-off leaves it, and ROMMON `boot`/`reset` too). */
+  private rommonState: RommonState | undefined;
+  /** @since P3c [S30] The image the last boot ran (RAM: set at boot completion on a model with storage). */
+  private bootedImage: { readonly file: string; readonly version: string } | undefined;
   /**
    * @since P3c (§3.5) The virtual interfaces in the order of their first creation since boot (removed ones kept), the
    * second list of `ifIndexSource`. RAM: power-off restarts it from the virtual interfaces that survive (the auto ones).
@@ -1375,9 +1428,17 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     return Object.freeze(out);
   }
 
-  /** @since P3 [S32] One file of `fs` with its content, or undefined (@since P3c never a virtual entry). */
+  /**
+   * @since P3 [S32] One file of `fs` with its content, or undefined (@since P3c never the virtual image).
+   * @since P3c [S29] (ruling RC8 (f)) `nvram:startup-config` reads the saved configuration as text (its rendered form,
+   * `modifiedAt` 0), so a `copy startup-config tftp:` sends it; undefined while none is saved.
+   */
   readFile(fs: FileSystemId, path: string): StoredFile | undefined {
     if (!this.hasFileStore(fs)) return undefined;
+    if (fs === 'nvram') {
+      const text = path === NVRAM_STARTUP_CONFIG ? this.startup?.render() : undefined;
+      return text === undefined ? undefined : Object.freeze({ fs, path, size: storedFileSize(text), modifiedAt: 0, content: text });
+    }
     const e = this.storeOf(fs).get(path);
     if (e === undefined) return undefined;
     return Object.freeze({ ...storedMeta(fs, path, e), content: e.content });
@@ -1427,6 +1488,71 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     return true;
   }
 
+  /** @since P3c [S30] The image the device booted and its version; undefined without storage, or not booted. */
+  runningImage(): { readonly file: string; readonly version: string } | undefined {
+    return this.power && this.bootedAt !== undefined ? this.bootedImage : undefined;
+  }
+
+  /** @since P3c [S31] Why the router is halted in ROM monitor, or undefined when it is not. */
+  rommon(): RommonState | undefined {
+    return this.rommonState;
+  }
+
+  /**
+   * @since P3c [S31] A break on a console line (ARCHITECTURE-P3C §3.4 step 8): inside the boot window (powered, the boot
+   * event pending) a router with `nvram:` cancels its boot and halts in ROM monitor. Anywhere else — booted, off, already
+   * in ROMMON, a switch, a model without storage — nothing changes. No trace event: ROMMON runs no process and brings
+   * no port up, and the CLI renders the prompt from `rommon()`.
+   */
+  consoleBreak(now: SimTime): boolean {
+    this.clock = now;
+    if (!this.power || this.bootedAt !== undefined || this.bootSeq === undefined || this.rommonState !== undefined) return false;
+    if (this.model.kind !== 'router' || !this.hasFileStore('nvram')) return false;
+    this.deps.scheduler.cancel(this.bootSeq);
+    this.bootSeq = undefined;
+    this.rommonState = Object.freeze({ reason: 'break' as const });
+    return true;
+  }
+
+  /**
+   * @since P3c [S31] ROMMON `boot` / `reset`: leave ROM monitor and boot `model.bootNs` later; the boot reads the
+   * register written by then (`confreg`), so bit 0x40 ignores the startup configuration. False when not in ROMMON.
+   */
+  rommonBoot(now: SimTime): boolean {
+    this.clock = now;
+    if (!this.power || this.rommonState === undefined) return false;
+    // An explicit recovery boot must use the selected register and startup configuration,
+    // never the running configuration staged by loading a saved, powered-on project.
+    this.pendingRunning = undefined;
+    this.rommonState = undefined;
+    this.configRegisterInEffect = this.configRegisterNext;
+    this.bootSeq = this.deps.scheduler.schedule(now + this.model.bootNs, { kind: 'boot', device: this.id });
+    return true;
+  }
+
+  /**
+   * @since P3c [S30] [S31] Which image this boot runs, on a model with storage (ARCHITECTURE-P3C §3.4 steps 7–8): a
+   * register whose boot field is 0 halts in ROMMON; else the first `boot system` file of the startup configuration that
+   * is the model's image or a flash file with an image header (bit 0x40 ignores the startup configuration, and its
+   * `boot system` lines with it); lines that name no such file halt in ROMMON (`missing-image`); no line boots the
+   * model's image.
+   */
+  private bootImageChoice(): { image: { readonly file: string; readonly version: string } } | { rommon: RommonState } {
+    const storage = this.model.storage as NonNullable<DeviceModel['storage']>;
+    const register = this.configRegisterInEffect;
+    if ((register & CONFIG_REGISTER_BOOT_FIELD) === 0) return { rommon: Object.freeze({ reason: 'boot-field' as const }) };
+    const lines = (register & CONFIG_REGISTER_IGNORE_STARTUP) !== 0 || this.startup === undefined ? [] : bootSystemFilesOf(this.startup);
+    if (lines.length === 0) return { image: Object.freeze({ file: storage.image.file, version: storage.image.version }) };
+    for (const file of lines) {
+      if (file === null) continue;
+      if (file === storage.image.file) return { image: Object.freeze({ file, version: storage.image.version }) };
+      const stored = this.storeOf('flash').get(file);
+      if (stored?.nominalBytes !== undefined) return { image: Object.freeze({ file, version: imageVersionOf(file) }) };
+    }
+    const first = lines.find((f) => f !== null);
+    return { rommon: Object.freeze(first === undefined ? { reason: 'missing-image' as const } : { reason: 'missing-image' as const, file: first }) };
+  }
+
   /**
    * @since P3c (§3.5) The two lists of the shared interface index (device/if-index.ts `ifIndexOf`): the physical ports
    * (every port but the virtual ones, the console and aux lines and USB) in port order, and the virtual interfaces in
@@ -1467,6 +1593,11 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
       this.runtimeDebug(owner, `storage ${a.op} of ${a.path} ignored: this device keeps no files`, now);
       return;
     }
+    // P3c [S29] (ruling RC8 (f)): a write of `nvram:startup-config` replaces the saved configuration (§3.4 step 3)
+    if (a.fs === 'nvram' && a.path === NVRAM_STARTUP_CONFIG && a.op === 'write' && this.hasFileStore('nvram')) {
+      this.replaceStartup(owner, a.file, now);
+      return;
+    }
     // P3c [S29]: `files:` on hosts, `flash:` on a model with storage; `nvram:` holds only the virtual startup-config
     const writable = a.fs !== 'nvram' && this.hasFileStore(a.fs);
     if (!writable || !isStoredFileName(a.path)) {
@@ -1504,6 +1635,26 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     this.fileStore.set(a.fs, store);
   }
 
+  /**
+   * @since P3c [S29] (ruling RC8 (f)) Replace the startup configuration with `file`'s text, parsed as a saved
+   * configuration (the completeness rule's default slots, like `DeviceSpec.startupConfig`): `copy tftp:
+   * startup-config`. Refused with a runtime debug line without content or beyond `storage.nvramBytes`; the running
+   * configuration is not touched (it changes at the next boot).
+   */
+  private replaceStartup(owner: ProcessName, file: StoredFileInput | undefined, now: SimTime): void {
+    if (file === undefined || typeof file.content !== 'string') {
+      this.runtimeDebug(owner, `storage write of ${NVRAM_STARTUP_CONFIG} ignored: no content`, now);
+      return;
+    }
+    const capacity = this.model.storage?.nvramBytes ?? 0;
+    const size = storedFileSize(file.content);
+    if (size > capacity) {
+      this.runtimeDebug(owner, `storage write of ${NVRAM_STARTUP_CONFIG} ignored: not enough space on nvram: (${capacity} bytes, ${size} needed)`, now);
+      return;
+    }
+    this.startup = this.parseSavedConfig(file.content);
+  }
+
   // ── run-loop entry points ───────────────────────────────────────────────
 
   onFrameArrival(portId: PortId, pdu: Pdu, corrupted: boolean | undefined, now: SimTime, rx?: FrameRxInfo): void {
@@ -1515,6 +1666,13 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     c.inPackets++;
     c.inBytes += rx?.fragmentBytes ?? pdu.size;
     port.lastInput = now;
+
+    const monitor = this.spanDestinations.get(portId);
+    if (monitor !== undefined && this.bootedAt !== undefined && port.adminUp && port.operUp && !corrupted) {
+      c.inDrops++;
+      this.emitDrop(pdu, 'span-destination', spanDestinationDetail(monitor.id), portId);
+      return;
+    }
 
     const verdict = frameArrivalVerdict({
       port,
@@ -1629,6 +1787,19 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     this.clock = now;
     this.bootSeq = undefined;
     if (!this.power || this.bootedAt !== undefined) return;
+    // P3c [S30] [S31] (§3.4 steps 7–8): on a model with storage the boot reads the register (as written by now; only a
+    // 1.4 load or ROMMON `confreg` can write it after power-on) and chooses its image, or halts in ROM monitor: no
+    // process starts and no port comes up. A model without storage boots exactly as before.
+    if (this.model.storage !== undefined) {
+      this.configRegisterInEffect = this.configRegisterNext;
+      const choice = this.bootImageChoice();
+      if ('rommon' in choice) {
+        this.rommonState = choice.rommon;
+        this.bootedImage = undefined;
+        return;
+      }
+      this.bootedImage = choice.image;
+    }
 
     // 1. instantiate processes so they receive every config delta; the demux index follows the instances
     for (const name of this.processOrder) {
@@ -1649,7 +1820,11 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
       this.replayConfig(parseConfigText(this.model.defaultConfig.join('\n')));
     }
     for (const lines of profileConfigLines(this.model, this.profile)) this.replayConfig(parseConfigText(lines.join('\n')));
-    const initial = this.pendingRunning ?? this.startup;
+    //    P3c [S31] (§3.4 step 8): with bit 0x40 of the register in effect (`confreg 0x2142`) the startup configuration
+    //    is ignored, so the device boots with the defaults alone and its startup configuration stays saved for a later
+    //    `copy startup-config running-config`. A model without storage has no register and boots exactly as before.
+    const ignoreStartup = this.model.storage !== undefined && (this.configRegisterInEffect & CONFIG_REGISTER_IGNORE_STARTUP) !== 0;
+    const initial = this.pendingRunning ?? (ignoreStartup ? undefined : this.startup);
     this.pendingRunning = undefined;
     if (initial !== undefined) this.replayConfig(initial);
 
@@ -1871,7 +2046,17 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
         return undefined;
       case 'setPortL3': {
         const port = this.ports.get(a.port);
-        if (port !== undefined) port.l3 = mergePortL3(port.l3, a);
+        if (port !== undefined) {
+          const before = port.l3.ipv6;
+          port.l3 = mergePortL3(port.l3, a);
+          // DAD, SLAAC and DHCPv6 can change addresses after the configuration/link dispatch. Only an active v3
+          // process needs this notification; group-only writes must never cause a join/resync loop.
+          const target = a.ipv6 === undefined ? undefined : this.processes.get('ospfv3');
+          const ctx = target === undefined ? undefined : this.ctxs.get('ospfv3');
+          if (ctx !== undefined && target?.onEvent !== undefined && JSON.stringify(before) !== JSON.stringify(port.l3.ipv6)) {
+            return { process: 'ospfv3', actions: target.onEvent(ctx, { kind: 'ext.ospf6.addressesChanged', port: a.port }) };
+          }
+        }
         return undefined;
       }
       case 'log':
@@ -2045,6 +2230,11 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
       this.emitDrop(pdu, 'other', `unknown-port:${portId}`, undefined);
       return undefined;
     }
+    const monitor = this.spanDestinations.get(portId);
+    if (monitor !== undefined && !(owner === 'eth-switch' && pdu.meta.mirror === true)) {
+      this.emitDrop(pdu, 'span-destination', spanDestinationDetail(monitor.id), portId);
+      return undefined;
+    }
     const role = effectivePortRole(port, this.effectiveCaps);
     const egress = ROLE_TRAITS[role].egress;
     if (egress === 'owner') {
@@ -2147,6 +2337,13 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const ref = { device: this.id, port: portId };
     const res = opts === undefined ? this.deps.transmit(ref, pdu, now) : this.deps.transmit(ref, pdu, now, opts);
     if (res.ok) {
+      if (this.spanDestinations.size !== 0 && pdu.meta.mirror !== true) {
+        const bridge = this.processes.get('eth-switch');
+        const ctx = this.ctxs.get('eth-switch');
+        if (bridge?.onRequest !== undefined && ctx !== undefined) {
+          this.applyActions('eth-switch', bridge.onRequest(ctx, { kind: 'span.tx', port: portId, pdu }), now);
+        }
+      }
       // Deferred (segment media): counters arrive later through onTxOutcome.
       if (res.deferred !== true) {
         port.counters.outPackets++;
@@ -2282,7 +2479,8 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   private qosStep(port: PortState, st: QosDirState, dir: QosDirection, pdu: Pdu, scheduler: EgressSchedulerSpec | undefined): QosStepResult | undefined {
     const policy = st.policy;
     if (policy === undefined) return undefined;
-    const facts = qosPacketFacts(pdu, dir === 'input' ? port.id : undefined);
+    const packetFacts = qosPacketFacts(pdu, dir === 'input' ? port.id : undefined);
+    const facts = policy.timeRanges === undefined ? packetFacts : { ...packetFacts, aclContext: { timeRanges: policy.timeRanges, clock: this.clockView(this.now) } };
     const { index: cls, name } = classifyQos(policy, facts);
     const bytes = pdu.size;
     let count = st.counts.get(name);
@@ -2515,7 +2713,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     this.emitConfigChange(traced.join(' '), negate, context.map((c) => c.slice()), origin, now);
     // P2 (§3.0 "Virtual oper state"): a recompute site after the lines that change what an SVI, a Port-channel or a
     // subinterface derives its state from (the daemons wrote their rows in the fan-out above)
-    if (VIRTUAL_RECOMPUTE_KEYS.includes(key)) this.recomputeVirtual(now);
+    if (VIRTUAL_RECOMPUTE_KEYS.includes(key) || key === 'monitor') this.recomputeVirtual(now);
     // [S20]/[S21] (D16): `service-policy output` and interface `fair-queue` are PHY lines of physical ports too
     // (`isSchedulerPhyLine`), so the link model re-reads the port's scheduler spec
     const phyPort =
@@ -2584,6 +2782,9 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
 
   /** Notify every process of `delta` (daemon order), then apply all collected actions in order. */
   private fanOutConfig(delta: ConfigDelta, now: SimTime): void {
+    if (delta.context.length === 0 && delta.line[0] === 'monitor') {
+      this.spanDestinations = this.effectiveCaps.includes('switching') ? readSpanPlan(this.runningAst).destinations : new Map();
+    }
     if (this.processes.size === 0) return;
     const collected: { process: ProcessName; actions: Action[] }[] = [];
     for (const name of this.processOrder) {
@@ -2722,6 +2923,8 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     if (on) {
       this.bootedAt = undefined;
       this.configRegisterInEffect = this.configRegisterNext; // P3c [S31]: the register is read at power-on
+      this.rommonState = undefined; // P3c [S31]: ROMMON is RAM
+      this.bootedImage = undefined;
       this.bootSeq = this.deps.scheduler.schedule(now + this.model.bootNs, { kind: 'boot', device: this.id });
       this.trace.emit({ t: now, kind: 'deviceState', device: this.id, power: true, booted: false });
       return;
@@ -2732,6 +2935,8 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
       this.bootSeq = undefined;
     }
     this.pendingRunning = undefined;
+    this.rommonState = undefined; // P3c [S31]: power-off leaves ROM monitor
+    this.bootedImage = undefined;
     // onShutdown (P1): each daemon may say goodbye (DHCP RELEASE, …) before RAM is lost. Actions apply now, while the
     // ports are still up; the links go down right after, and any timer armed here is cancelled with the rest below.
     for (const name of this.processOrder) {
@@ -3043,7 +3248,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const base = this.model.capabilities ?? [];
     if (this.effectiveCaps.length === base.length && this.effectiveCaps.every((c) => base.includes(c))) return this.model.processes;
     const all: ProcessName[] = [...this.model.processes];
-    for (const p of deriveProcesses(this.effectiveCaps, CATALOG_STAGE)) if (!all.includes(p)) all.push(p);
+    for (const p of deriveProcesses(this.effectiveCaps, CATALOG_STAGE, this.model.cli)) if (!all.includes(p)) all.push(p);
     const rank = (name: ProcessName): number => {
       const at = PROCESS_ORDER.indexOf(name);
       return at < 0 ? PROCESS_ORDER.length : at;
@@ -3058,6 +3263,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
 
   /** Factory-default running-config: hostname plus one interface section per configurable port (Map order). */
   private freshRunning(): ConfigAst {
+    this.spanDestinations = new Map();
     const ast = createConfigAst();
     seedRunningConfig(ast, this.spec.name, this.ports.values(), this.effectiveCaps);
     return ast;
@@ -3111,14 +3317,14 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   }
 
   /** @since P2 The L2 view of a bridged port for `carries` (§3.0): its switchport lines and its oper mode. */
-  private l2ViewOf(port: PortState): L2PortView {
+  private l2ViewOf(port: PortState, privateVlans:PrivateVlanPlan=readPrivateVlans(this.runningAst)): L2PortView {
     const role = effectivePortRole(port, this.effectiveCaps);
     const config = readSwitchport(this.runningAst, port.id, this.model);
     const dtp = this.tables.get<DtpRow>('dtp');
     const oper = role === 'channel'
       ? channelOperOf(config, this.bundledMembers(port.id).map((m) => dtp?.get(m)))
       : operOf(config, dtp?.get(port.id));
-    return { port: port.id, config, oper, role };
+    return { port: port.id, config, oper, role,privateVlans };
   }
 
   /**
@@ -3127,11 +3333,14 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
    * for `vlan` (an `stp-bridge` row), forwards in it. Oper up and the bridged role are checked by the rule itself.
    */
   private sviCarrier(portId: PortId, vlan: number): boolean {
+    const plan=readPrivateVlans(this.runningAst),source=privateSviFlow(plan,vlan);
+    if('error' in source)return false;
     const port = this.ports.get(portId);
-    if (port === undefined) return false;
+    if (port === undefined || this.spanDestinations.has(portId)) return false;
     const member = this.channelRowOf(portId);
     if (member !== undefined && member.state !== 'individual') return false;
-    if (carries(this.l2ViewOf(port), vlan, (v) => this.vlanExists(v)) === undefined) return false;
+    const l2=this.l2ViewOf(port,plan),wire=source.flow?privateEgress(plan,l2.config,l2.oper,source.flow):vlan;
+    if(wire===undefined||carries(l2,wire,(v)=>this.vlanExists(v))===undefined)return false;
     if (this.tables.get('stp-bridge')?.has(vlanKey(vlan)) !== true) return true;
     return this.tables.get<StpPortRow>('stp')?.get(stpKey(vlan, portId))?.state === 'forwarding';
   }

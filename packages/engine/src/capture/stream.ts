@@ -283,10 +283,12 @@ interface Direction {
   held: Held[];
   /** Appended bytes in order, with the record index each run came from. */
   runs: { offset: number; index: number; data: Uint8Array }[];
+  /** Internal sequence ranges absent from the capture but followed by later observed bytes. */
+  gaps: { start: number; end: number }[];
 }
 
 function newDirection(): Direction {
-  return { base: undefined, next: 0, held: [], runs: [] };
+  return { base: undefined, next: 0, held: [], runs: [], gaps: [] };
 }
 
 /**
@@ -302,6 +304,7 @@ export function followStream(key: string, frames: readonly FollowFrame[]): Follo
     endpoints: parsed !== undefined ? [parsed.endpoints[0], parsed.endpoints[1]] : ['', ''],
     chunks: [],
     retransmissions: 0,
+    gaps: [],
   };
   if (parsed === undefined) return result;
 
@@ -450,15 +453,18 @@ export function followStream(key: string, frames: readonly FollowFrame[]): Follo
         }
         const start = Math.max(h.rel, d.next);
         if (h.rel < d.next) retransmissions++;
+        const hadGap = start > d.next;
+        if (hadGap) d.gaps.push({ start: d.next, end: start });
         d.runs.push({ offset: start, index: h.index, data: h.data.subarray(start - h.rel) });
         d.next = end;
-        emit(from, h.index, h.data.subarray(start - h.rel), true);
+        emit(from, h.index, h.data.subarray(start - h.rel), !hadGap);
       }
       d.held = [];
     }
   }
 
   result.retransmissions = retransmissions;
+  result.gaps = dirs.flatMap((d, from) => d.gaps.map((gap) => ({ from: from as 0 | 1, ...gap, bytes: gap.end - gap.start })));
   result.chunks = chunks.map((c) => {
     const bytes = concatBytes(c.parts);
     return { from: c.from, index: c.index, text: streamText(bytes), bytes: c.bytes };
@@ -477,25 +483,36 @@ function httpMessages(dirs: readonly [Direction, Direction]): NonNullable<Follow
   for (const from of [0, 1] as const) {
     const d = dirs[from];
     if (d.runs.length === 0) continue;
-    const all = concatBytes(d.runs.map((r) => r.data));
-    // Position of each run in the concatenation (a run after a never-filled gap follows its predecessor directly).
-    const starts: number[] = [];
-    let o = 0;
-    for (const r of d.runs) {
-      starts.push(o);
-      o += r.data.length;
+    // A message can span contiguous TCP segments, but never bridge an observed sequence gap. Parsing across a
+    // missing range would invent a byte stream that the capture does not establish.
+    const groups: { runs: Direction['runs']; start: number; end: number }[] = [];
+    for (const run of d.runs) {
+      const last = groups[groups.length - 1];
+      if (last !== undefined && last.end === run.offset) {
+        last.runs.push(run);
+        last.end += run.data.length;
+      } else groups.push({ runs: [run], start: run.offset, end: run.offset + run.data.length });
     }
-    const recordAt = (offset: number): number => {
-      let idx = d.runs[0]!.index;
-      for (let i = 0; i < starts.length && starts[i]! <= offset; i++) idx = d.runs[i]!.index;
-      return idx;
-    };
-    let at = 0;
-    for (const m of parseHttpStream(all)) {
-      if (m.method !== undefined || m.status !== undefined) {
-        found.push({ from, entry: { kind: m.kind, startLine: m.startLine, headers: m.headers, body: m.body, index: recordAt(at) } });
+    for (const group of groups) {
+      const all = concatBytes(group.runs.map((r) => r.data));
+      const starts: number[] = [];
+      let o = 0;
+      for (const r of group.runs) {
+        starts.push(o);
+        o += r.data.length;
       }
-      at += m.consumed;
+      const recordAt = (offset: number): number => {
+        let idx = group.runs[0]!.index;
+        for (let i = 0; i < starts.length && starts[i]! <= offset; i++) idx = group.runs[i]!.index;
+        return idx;
+      };
+      let at = 0;
+      for (const m of parseHttpStream(all)) {
+        if (m.method !== undefined || m.status !== undefined) {
+          found.push({ from, entry: { kind: m.kind, startLine: m.startLine, headers: m.headers, body: m.body, index: recordAt(at) } });
+        }
+        at += m.consumed;
+      }
     }
   }
   found.sort((a, b) => a.entry.index - b.entry.index || a.from - b.from);

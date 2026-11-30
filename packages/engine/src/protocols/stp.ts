@@ -1,3 +1,4 @@
+import {readPrivateVlans,privatePrimary,type PrivateVlanPlan} from './l2/private-vlan.js';
 /**
  * protocols/stp.ts — the per-VLAN spanning-tree daemon: PVST+ (802.1D rules per VLAN) and Rapid PVST+ (802.1w rules
  * per VLAN) (ARCHITECTURE-P2 D3, D6, D8, D9, §2.4, §2.6, §3.0 steps 5–6, §3.2 step 6, §3.6, §4.2, §4.3, §5.1).
@@ -63,6 +64,7 @@ import { carries, channelOperOf, classify, frameVlanTag, operOf, vlanExistsIn } 
 import type { L2PortView, VlanExistsFn } from './l2/membership.js';
 import { errdisableRecovery, errdisableTimerKey } from './l2/port-security.js';
 import { readAllSwitchports, readSwitchport } from './l2/switchport-config.js';
+import { readSpanPlan } from './l2/span.js';
 import { channelPathCost, effectivePathCost, portPathCost } from './stp/cost.js';
 import {
   STP_DEFAULT_BRIDGE_PRIORITY,
@@ -272,6 +274,8 @@ interface Instance {
 
 /** The per-call world of the daemon: tables and parsed configuration. */
 interface World {
+  readonly privateVlans:PrivateVlanPlan;
+  readonly monitorDestinations: ReadonlyMap<PortId, unknown>;
   readonly global: StpGlobalLines;
   readonly exists: VlanExistsFn;
   readonly switchports: ReadonlyMap<PortId, SwitchportConfig>;
@@ -449,7 +453,7 @@ class StpDaemon implements Process {
     if (delta.context.length === 0 && delta.line[0] === 'errdisable' && delta.line[1] === 'recovery') {
       return [...this.syncRecoveryTimers(ctx), ...this.reconcile(ctx, 'configuration changed')];
     }
-    if (!isStpRelevantDelta(delta)) return [];
+    if (!isStpRelevantDelta(delta) && delta.line[0]!=='private-vlan' && delta.context[0]?.[0]!=='vlan' && !(delta.context.length === 0 && delta.line[0] === 'monitor')) return [];
     return this.reconcile(ctx, 'configuration changed');
   }
 
@@ -504,6 +508,8 @@ class StpDaemon implements Process {
 
   private world(ctx: ProcessCtx): World {
     return {
+      monitorDestinations: readSpanPlan(ctx.config).destinations,
+      privateVlans:readPrivateVlans(ctx.config),
       global: readStpGlobalLines(ctx.config),
       exists: vlanExistsIn(ctx.tables.get<VlanRow>('vlans')),
       switchports: readAllSwitchports(ctx.config, ctx.model),
@@ -519,15 +525,16 @@ class StpDaemon implements Process {
     const role = roleOf(ctx, view);
     if (role === 'channel') {
       const members = w.etherchannel?.find((r) => r.bundle === view.id && r.state === 'bundled') ?? [];
-      return { port: view.id, config, oper: channelOperOf(config, members.map((m) => w.dtp?.get(m.port))), role };
+      return { port: view.id, config, oper: channelOperOf(config, members.map((m) => w.dtp?.get(m.port))), role,privateVlans:w.privateVlans };
     }
-    return { port: view.id, config, oper: operOf(config, w.dtp?.get(view.id)), role };
+    return { port: view.id, config, oper: operOf(config, w.dtp?.get(view.id)), role,privateVlans:w.privateVlans };
   }
 
   /** Every port the daemon may run on right now, in canonical port order (`override` = the port whose link just changed). */
   private eligiblePorts(ctx: ProcessCtx, w: World, override?: LinkOverride): EligiblePort[] {
     const out: EligiblePort[] = [];
     for (const view of ctx.ports.values()) {
+      if (w.monitorDestinations.has(view.id)) continue;
       const up = override !== undefined && override.port === view.id ? override.up : view.operUp;
       if (!up) continue;
       const role = roleOf(ctx, view);
@@ -556,7 +563,7 @@ class StpDaemon implements Process {
   private candidateVlans(ctx: ProcessCtx, w: World): number[] {
     const set = new Set<number>([1]);
     for (const row of ctx.tables.get<VlanRow>('vlans')?.rows() ?? []) set.add(row.vlan);
-    return [...set].filter((v) => !isReservedVlan(v) && !w.global.disabled.has(v)).sort((a, b) => a - b);
+    return [...set].filter((v) => !isReservedVlan(v) && !w.global.disabled.has(v) && !['isolated','community'].includes(w.privateVlans.roles.get(v)??'')).sort((a, b) => a - b);
   }
 
   /** Reconcile the instance set and every port's parameters with the config, the tables and the port states. */
@@ -967,13 +974,16 @@ class StpDaemon implements Process {
 
   private bpduLayers(ctx: ProcessCtx, inst: Instance, p: StpPort, stp: Record<string, number | string>): LayerSpec[] {
     const layers: LayerSpec[] = [];
+    const config=readSwitchport(ctx.config,p.port,ctx.model),pv=config.privateVlan;
+    const wireVlan=pv?.mode==='isolated-trunk'?pv.mappings.find(m=>m.primary===inst.vlan)?.secondaries[0]??inst.vlan:inst.vlan;
+    const tagged=wireVlan===inst.vlan?p.tagged:wireVlan!==config.nativeVlan;
     const eth: Record<string, string | number> = { dst: STP_GROUP_MAC, src: ctx.macOf(p.port) };
-    if (!p.tagged) eth.type = 0;
+    if (!tagged) eth.type = 0;
     layers.push({ proto: 'ethernet', fields: eth });
-    if (p.tagged) layers.push({ proto: 'dot1q', fields: { vid: inst.vlan } });
+    if (tagged) layers.push({ proto: 'dot1q', fields: { vid: wireVlan } });
     layers.push({ proto: 'llc', fields: { dsap: LLC_SAP_STP, ssap: LLC_SAP_STP, control: 3 } });
     const fields: Record<string, number | string> = { ...stp };
-    if (p.trunk || p.tagged) fields.pvid = inst.vlan;
+    if (p.trunk || tagged) fields.pvid = wireVlan;
     layers.push({ proto: 'stp', fields });
     return layers;
   }
@@ -1057,7 +1067,7 @@ class StpDaemon implements Process {
     const tag = frameVlanTag(pdu);
     const cl = classify(l2, tag, w.exists);
     if (!cl.ok) return [{ type: 'drop', pdu, reason: cl.reason, detail: cl.detail, port }];
-    const vlan = cl.vlan;
+    const vlan = privatePrimary(w.privateVlans,cl.vlan);
     const inst = this.instances.get(vlan);
     const p = inst?.ports.get(port);
     if (inst === undefined || p === undefined) {

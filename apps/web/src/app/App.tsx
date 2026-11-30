@@ -32,6 +32,9 @@ import { StatusBar } from './StatusBar';
 import { Toast } from './Toast';
 import { TopBar } from './TopBar';
 import { Workspace } from './Workspace';
+import { useClassroomRoute } from '../classroom/navigation';
+import { SharedRoomShell } from '../classroom/SharedRoomShell';
+import { LearningActivity } from '../classroom/LearningActivity';
 
 /**
  * @since P3c W0h (the bundle split) The course layer is a lazy chunk: `LearnShell`, the learn surfaces and the course
@@ -40,6 +43,7 @@ import { Workspace } from './Workspace';
  */
 export const loadLearnShell = () => loadCurriculum().then(() => import('../learn/LearnShell'));
 const LearnShell = lazy(() => loadLearnShell().then((m) => ({ default: m.LearnShell })));
+const Classroom = lazy(() => import('../classroom/Classroom').then(m => ({ default: m.Classroom })));
 
 const WALL_TICK_MS = 100;
 const INSPECTOR_MIN = 0;
@@ -64,7 +68,8 @@ function usePersistence(): void {
 }
 
 export function App() {
-  useHotkeys();
+  const classroom = useClassroomRoute();
+  useHotkeys(!classroom);
   useWallTicker();
   useThemeAttribute();
   usePersistence();
@@ -96,7 +101,7 @@ export function App() {
       <div
         className={`app with-timeline ${dockHeight <= DOCK_MIN_HEIGHT ? 'dock-collapsed' : ''}`}
         style={style}
-        hidden={learning}
+        hidden={learning || classroom}
         data-review={reviewing ? 'true' : undefined}
       >
         <TopBar />
@@ -116,7 +121,7 @@ export function App() {
         </section>
         <StatusBar />
       </div>
-      {learning && (
+      {learning && !classroom && (
         <Suspense
           fallback={
             <div className="boot" role="status">
@@ -128,8 +133,11 @@ export function App() {
           <LearnShell />
         </Suspense>
       )}
+      {classroom && <Suspense fallback={<div className="boot" role="status">Loading your classroom…</div>}><Classroom /></Suspense>}
       {/* Fixed to the viewport, so it is outside the grid and a notification is seen from either side. */}
       <Toast />
+      <SharedRoomShell />
+      <LearningActivity simulatorVisible={!classroom&&!learning}/>
     </>
   );
 }

@@ -27,8 +27,8 @@ import { lsaAgeAt, LSA_MAX_AGE_S, type LsaInstance } from '../../core/ospf-lsa.j
 export const OSPF_OPTIONS = 0x02;
 /** @since P3 InfTransDelay, seconds: added to an LSA's age when it leaves in a link-state update (RFC 2328 §13.3). */
 export const OSPF_INF_TRANS_DELAY_S = 1;
-/** @since P3 The LSA types P3a speaks (1 router, 2 network, 5 AS-external). */
-export const OSPF_LSA_TYPES: readonly OspfLsaType[] = Object.freeze([1, 2, 5]);
+/** @since P3 The LSA types P3a speaks (1 router, 2 network, 5 AS-external); 3 summary and 4 ASBR summary @since P3c [S4]. */
+export const OSPF_LSA_TYPES: readonly OspfLsaType[] = Object.freeze([1, 2, 3, 4, 5]);
 
 /** @since P3 One LSA as a packet carries it: the header and, for a full LSA, its body. */
 export interface OspfLsaWire {
@@ -53,9 +53,9 @@ export interface OspfLsaWire {
 /** @since P3 The body of an LSA a router originates (no header numbers). */
 export type OspfLsaBody = Pick<OspfLsaRow, 'type' | 'lsid' | 'advRouter' | 'options' | 'flags' | 'links' | 'mask' | 'attached' | 'metric' | 'external'>;
 
-/** @since P3 True for an LSA type P3a speaks (1, 2 or 5). */
+/** @since P3 True for an LSA type the daemon speaks (1, 2 or 5; 3 and 4 @since P3c [S4]). */
 export function isOspfLsaType(type: number): type is OspfLsaType {
-  return type === 1 || type === 2 || type === 5;
+  return type === 1 || type === 2 || type === 3 || type === 4 || type === 5;
 }
 
 /** @since P3 The flooding scope of an LSA of `type` received or originated in `area`: AS-external LSAs are AS-wide. */
@@ -92,7 +92,7 @@ export function routerLinksText(links: readonly OspfRouterLink[] | undefined): s
 
 /**
  * @since P3 One `ospf-lsa` layer's fields as an LSA (undefined when the header is incomplete). A header copy carries
- * no body; a full LSA of type 1, 2 or 5 carries its body.
+ * no body; a full LSA of type 1, 2 or 5 (3 or 4 @since P3c [S4]) carries its body.
  */
 export function lsaWireOf(fields: Readonly<Record<string, FieldValue>>): OspfLsaWire | undefined {
   const lsid = addr(fields.lsid);
@@ -126,6 +126,10 @@ export function lsaWireOf(fields: Readonly<Record<string, FieldValue>>): OspfLsa
     if (mask !== undefined) out.mask = mask;
     out.metric = num(fields.metric);
     out.external = { e2: fields.e2 !== false, forward: addr(fields.forward) ?? '0.0.0.0', tag: num(fields.tag) >>> 0 };
+  } else if (type === 3 || type === 4) {
+    // @since P3c [S4] summary and ASBR-summary bodies: mask (0.0.0.0 in a type 4) and metric
+    out.mask = type === 4 ? '0.0.0.0' : (addr(fields.mask) ?? '0.0.0.0');
+    out.metric = num(fields.metric);
   }
   return out;
 }
@@ -136,7 +140,7 @@ export function wireInstance(w: Pick<OspfLsaWire, 'seq' | 'checksum' | 'age'>): 
 }
 
 /** @since P3 The instance of an installed row at `now` (its live age). */
-export function rowInstance(row: OspfLsaRow, now: SimTime): LsaInstance {
+export function rowInstance(row: Pick<OspfLsaRow, 'seq' | 'checksum' | 'ageAtInstall' | 'installedAt' | 'maxAge'>, now: SimTime): LsaInstance {
   return { seq: row.seq, checksum: row.checksum, age: lsaAgeAt(row, now) };
 }
 
@@ -193,6 +197,10 @@ export function lsaLayerOf(row: OspfLsaRow, now: SimTime): LayerSpec {
   } else if (row.type === 2) {
     fields.mask = row.mask ?? '0.0.0.0';
     fields.attached = (row.attached ?? []).join(',');
+  } else if (row.type === 3 || row.type === 4) {
+    // @since P3c [S4] the summary body (the codec writes 0.0.0.0 as a type 4's mask)
+    fields.mask = row.type === 4 ? '0.0.0.0' : (row.mask ?? '0.0.0.0');
+    fields.metric = row.metric ?? 0;
   } else {
     fields.mask = row.mask ?? '0.0.0.0';
     fields.e2 = row.external?.e2 !== false;
@@ -313,6 +321,6 @@ export function parseLsrEntries(text: string): { type: number; lsid: Ipv4Address
 
 /** @since P3 'router LSA 1.1.1.1 from 1.1.1.1 seq 0x80000001' — the LSA in debug lines. */
 export function lsaText(l: { readonly type: number; readonly lsid: Ipv4Address; readonly advRouter: Ipv4Address; readonly seq: number }): string {
-  const kind = l.type === 1 ? 'router' : l.type === 2 ? 'network' : l.type === 5 ? 'external' : `type ${l.type}`;
+  const kind = l.type === 1 ? 'router' : l.type === 2 ? 'network' : l.type === 3 ? 'summary' : l.type === 4 ? 'ASBR summary' : l.type === 5 ? 'external' : `type ${l.type}`;
   return `${kind} LSA ${l.lsid} from ${l.advRouter} seq 0x${(l.seq >>> 0).toString(16).padStart(8, '0')}`;
 }

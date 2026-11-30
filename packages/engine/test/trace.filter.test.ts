@@ -89,6 +89,23 @@ describe('trace/filter matchesTraceFilter', () => {
     expect(matching({ kinds: [] })).toEqual([]);
   });
 
+  it('reasons and machines select their event kind even without a kinds filter', () => {
+    expect(matching({ reasons: ['link-loss', 'not-for-me'] })).toEqual([dropWire, dropPort]);
+    expect(matching({ reasons: [] })).toEqual([]);
+    expect(matching({ machines: ['ospf-nbr'] })).toEqual([]);
+    const transition: TraceEvent = {
+      t: 51, kind: 'debug', event: {
+        at: 51, device: 'r1', process: 'ospf', category: 'ip ospf adj', message: 'full',
+        fsm: { machine: 'ospf-nbr', subject: 'GigabitEthernet0/0 2.2.2.2', from: 'loading', to: 'full' },
+      },
+    };
+    expect(matchesTraceFilter({ machines: ['ospf-nbr'] }, transition)).toBe(true);
+    expect(matchesTraceFilter({ machines: ['ospf-if'] }, transition)).toBe(false);
+    expect(matchesTraceFilter({ machines: [], includeBackground: true }, transition)).toBe(false);
+    expect(matchesTraceFilter({ machines: ['ospf-nbr'], devices: ['r2'] }, transition)).toBe(false);
+    expect(matchesTraceFilter({ machines: ['ospf-nbr'], reasons: ['link-loss'] }, transition)).toBe(false);
+  });
+
   it('protos matches any layer of the stack, and falls back to proto without layers', () => {
     expect(matching({ protos: ['udp'] })).toEqual([offer]);
     expect(matching({ protos: ['ethernet'] })).toEqual([frameTx(), offer]);

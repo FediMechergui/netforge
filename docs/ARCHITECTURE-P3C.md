@@ -1,10 +1,11 @@
 # NetForge — P3c (deeper CCNA 3): binding architecture brief
 
-> **Status: design, reviewed (two adversarial reviews, §13) and decided: the product owner answered the 12 questions
-> of §8.5a on 2026-10-14, and the architect's rulings of §8.5b are recorded. Wave 0 is not applied.** P0 to P3a are
+> **Status: P3c complete; W7 exit evidence is recorded in §14 (2026-11-25).** The product owner answered the
+> 12 questions of §8.5a on 2026-10-14. P0 to P3a are
 > complete and live at commit cad4ac9 (engine 544 files / 7622 tests, web 125 / 1663; ARCHITECTURE-P3 §14). This
-> document is the binding design for stage P3c. Nothing in it is built yet. §8 draws the cut lines and recommends a
-> plan; the product owner answers §8.5a; §13 lists what the adversarial reviews changed.
+> document is the binding design for stage P3c. The as-built rulings in §9 record completed implementation.
+> §8 records scope decisions; §13 lists what the adversarial reviews changed. Platform, cybersecurity and CCNP
+> delivery continue under their respective briefs; the P3c exit does not complete those phases.
 
 This is the binding brief for the P3c build. Read it together with the contracts, which are the interfaces every
 module compiles against:
@@ -876,7 +877,7 @@ every typed fake in the same change (rule 2). No other new member is required; t
 `PacketTuple.fragment`, `PacketTuple6.*?` (ports, ICMP, flags, fragment), `acl.clear.family`, `DropRule.family` and
 `AclRow.implicit` (widened, already OBM), the four `ArpInspectionRow` counters, `CdpNeighbourRow.voiceVlan`,
 `LldpNeighbourRow.medVlan`, `.medCapabilities`, `StoredFileMeta.nominalBytes`, `StoredFileInput.nominalBytes`,
-`snmp.op.nonRepeaters`,
+`snmp.op.nonRepeaters`, `.session` (RC10),
 `TunnelRow.keepalive`, `.key`, `.holdUntil`, `ScriptRunRow.kind`, `.recap`, `PduMeta.mirror`, `CaptureSpec.span`,
 `TraceFilter.reasons`, `.vlans`, `RunToIdleOptions.quiet`, `Simulation.aclLists`, `DeviceModel.storage`,
 `TopologyFile.fs`, `.nominalBytes`, `TopologyDevice.nvram`, `tftp.transfer.image`, `snmp.op.user`,
@@ -1037,7 +1038,9 @@ Dual-stack: OSPFv2 runs as before; IPv6 prefixes 2001:db8:12::/64 (R1–R2), 200
    `show ipv6 route` legend gains `O`/`OI`/`OE2` **only when an `ipv6 router ospf` section exists** (as the IPv4 legend
    adds OSPF codes only with a `router ospf` section, `show.ts:516-535`); otherwise it is today's constant
    `ROUTE6_CODES_LEGEND` (`cli/handlers/ipv6.ts:174`), so no P1/P2 `show ipv6 route` output changes.
-   Timings equal v2's on the same timers: point-to-point routes at link-up + 15 s; the LAN's first SPF at U + 45 s.
+   The shared SPF timers equal v2's. A newly linked IPv6 interface first completes the existing one-second DAD
+   interval, so the triangle's route arrives at link-up + DAD + 15 s (RC20). DAD is not bypassed for timing parity.
+   The LAN still uses its 40 s election wait and 5 s initial SPF delay, measured after the interface is IPv6-ready.
    With [S4], ABRs originate inter-area-prefix (0x2003) and inter-area-router (0x2004) LSAs by §3.1's rules and remote
    areas' prefixes are `OI`.
 7. **Failure.** As P3a §3.2 step 2: a direct cut withdraws the routes at T and the SPF at T + 5 s installs the
@@ -2338,9 +2341,10 @@ did not match the code. The ruling accepts each fix it made:
 - **(d) Playbook dialect.** It is NetForge's own: inventory with groups, plays, and the `nf.hostname`, `nf.banner`,
   `nf.vlan`, `nf.interface` and `nf.save_config` modules, idempotent over RESTCONF. W3b's script host pumps
   `runPlaybook`, and confirms that RESTCONF accepts a PATCH merge on an interface entry.
-- **(e) Config rules.** A name used by an IPv4 access list and an IPv6 access list would share sequence numbering,
-  because `config-ast`'s list key is the section's last token. The W3a acl6 handler refuses an IPv6 list name an
-  IPv4 list already uses (and the reverse), with a test. Moved pins: `cli.modes-rules` (`ftp-server username`) and
+- **(e) Config rules.** W3a resolves same-name IPv4/IPv6 list collisions by qualifying the internal sequence key
+  by address family. IPv4 numbered sections and global entries still share a list; IPv6 lists have independent
+  insertion and deletion even at identical names and sequence numbers. The original proposed refusal is superseded
+  by this stronger behavior, covered by the same-name/same-sequence console regression. Moved pins: `cli.modes-rules` (`ftp-server username`) and
   `device.runtime` (`no ip ftp username`), each as strong as before.
 - **(f) Discovery.**
   - The mismatch logs are rate-limited privately; no StateView member is added.
@@ -2441,6 +2445,155 @@ did not match the code. The ruling accepts each fix it made:
   CLI, adapter, web switch and lab 09 stay in the plan and are not cut again. The decision is recorded here and in
   §8.5b.
 
+**W2b integration: ruling RC9 (2026-11-23).**
+
+- The new MTU tests call the implemented ARP init hook explicitly. Trace assertions read their narrowed row fields;
+  the SPAN test uses the typed CAM table. No production contract is weakened to accommodate a test.
+- The RIB retains insertion order across SPF batches. The summary scenario compares its final contents in key order,
+  while its existing event assertions continue to pin the order and time of every route installation.
+- §3.1 steps 8–9 use rounded seconds in prose. Tests pin the exact simulated wire delays: R2 receives the changed
+  R3 LSA after 1,936 ns, so its summary flush is T + 5 s + 1,936 ns; R1 receives R2's changed router LSA after
+  3,096 ns, so route withdrawal starts at T2 + 5 s + 3,096 ns. In step 8, R1 withdraws the remote LAN at
+  T + 10 s + 2,864 ns. These delays must not be rounded away in the engine.
+- In step 9, the smaller summary flushes reach R1 before its pending SPF at T2 + 5 s + 3,096 ns. The existing
+  scheduler coalesces those changes, so there is exactly one SPF at R1, not another at T2 + 15 s. The test pins
+  that one run, all three withdrawals, every summary flush and the final empty summary set.
+- The unsolved lab 07 gives R3 R2's router ID, preventing their adjacency. R2 advertises its two connected networks
+  across areas, but cannot advertise R3's 10.3.0.0/24 LAN until that fault is repaired. The golden-world B-bit scan
+  asserts those two summaries exactly.
+- Review fixes: imported SPAN interface lists are capped at 4,096 entries and reject unsafe integer ranges;
+  monitor destinations leave STP, discard ingress before protocol delivery, and allow only eth-switch mirror copies
+  on egress. Removing the session restores normal STP participation. The runtime caches the destinations on monitor
+  configuration changes, avoiding configuration parsing per packet.
+- TX source copying runs at successful physical transmission through the additive `span.tx` runtime request to
+  eth-switch, including STP, CDP and bundle-member traffic. The earlier eth-switch action-list copying is removed,
+  and mirror frames are excluded, so each session gets one copy per transmitted source frame. Monitor destinations
+  do not count as SVI carriers; monitor changes recompute virtual state even without STP.
+- Summary-ID allocation checks collisions with host routes as well as equal network addresses. It relocates an
+  existing host-bit ID when necessary, in deterministic prefix order. If a prefix and its more-specific routes exhaust
+  all possible IDs, the specifics retain reachability in place of the redundant covering summary.
+- TFTP checks NVRAM capacity for both startup destination spellings before acknowledging an oversized block or
+  reporting success; the old startup configuration is retained. Its daemon-only fixtures implement `hasFileStore`.
+- Minimal additive contract: `ProcessCtx.runningImage?()` exposes the existing runtime image through `ProcessHost`.
+  It is optional by meaning (devices without image storage have no value) and is covered by the optional-member
+  inventory. SNMP reads this live image and effective IPv4 forwarding, and tracks boot traps per configured receiver
+  so staggered link-up events do not lose another receiver's coldStart.
+- An explicit ROMMON boot discards a loaded project's staged running configuration, allowing register 0x2142 to
+  perform recovery while preserving the saved startup configuration. Ordinary first-boot restoration is unchanged.
+- Engine TypeScript passed. The fast project passed 586 files / 8,121 tests. The initial slow run passed 307/308;
+  only `ccna3-troubleshoot-ospf` moved, as §9.5 permits: 5,783 → 5,809 events (debug +14, tableExpire +4,
+  tableWrite +8), windows [60 s, 70 s) and [70 s, 80 s), with the corresponding end snapshots. That one world was
+  re-recorded; its 11-test shard then passed. P1/P2 entries and lab 06 did not move.
+
+**W3a1 service integration: ruling RC10 (2026-11-23; other W3a1 items remain pending).**
+
+- The SNMP v2c manager supports GET, GETNEXT, bounded GETBULK, SET, subtree walks, the opt-in trap receiver,
+  two retries at 2 s, terminal cancellation and result delivery. Jobs, walk steps, results, debug events and traps
+  have explicit bounds. Each response must match the peer, port, version, community and request ID; successful
+  varbinds must match the operation. ICMP quotes must name the active target and port, and the current request ID
+  when present. Operation sockets use `snmp-manager#op:<serial>`, disjoint from the UDP-162 trap socket.
+- The authorized `HostAppRequest` SNMP arm and `HOST_APP_PROCESS` row are implemented together. Minimal additive
+  contract: `snmp.op.session?` (optional by meaning) identifies a terminal job; GUI/process callers omit it.
+- `dhcp.restart` invalidates the old lease and probe candidate, clears the offer, cancels lease/discovery timers and
+  starts a new DORA, waiting for link-up when needed. It does not send the old VLAN's RELEASE on the new VLAN.
+- IPv6 VTY sessions use `ipv6 access-class` independently of IPv4 `access-class`. TCP resolves the hidden IPv6
+  listener as a live view of the existing VTY service at SYN time, only with a stored line-vty section, preferred
+  non-link-local address and an awake transport. This follows DAD/SLAAC/address removal without polling or new
+  socket-table/debug entries. Explicit IPv6 listeners take precedence; the VTY child numbering remains shared.
+- Engine TypeScript and 487 targeted tests passed, including existing DHCP/VTY cases, IPv6 SSH and Telnet permit/
+  deny flows, trap retention after 165 operations, malformed responses, unrelated ICMP errors and late responses
+  after terminal cancellation. Factories remain staged until W4b; SNMPv3 remains the W3c item.
+
+**W3a1 routing and access-layer integration: ruling RC11 (2026-11-23; validation in progress).**
+
+- OSPFv3 uses the shared neighbor/exchange/flooding engine and a shared integer-only Dijkstra traversal. Family
+  adapters own LSA keys, election identities, transport, interface configuration, origination and prefix attachment.
+  OSPFv2 retains its existing wire representation, edge order and next-hop rules. V3's factory remains staged until W4b.
+- Additive optional-by-meaning seam: `ProcessCtx.ifIndexSource?()` exposes the runtime's authoritative physical and
+  virtual interface creation order. OSPFv3 and SNMP use the same source; hand-built contexts retain the fallback.
+  Preferred IPv6 address changes notify an installed OSPFv3 process without introducing idle timers or unconfigured
+  traffic. No new field is written to old-profile table rows.
+- `Ospf6LsaRow` gains optional type-specific `options`, `flags`, `metric`, `destRouterId` and `external` fields for
+  accurate CLI inspection. Nested prefix `options` exist only when nonzero. `SpfVertex` accepts a composite v3
+  network identifier and an IP-family-independent next hop. The optional-by-meaning inventory is now 77.
+- Received v3 LSA bodies are retained internally for byte-identical reflooding, including external references,
+  reserved bits and unknown router-link kinds. Decoder errors, incomplete body/count layouts and unverified LSA
+  checksums are rejected before installation. Nonzero prefix options survive encoding; NU prefixes are excluded
+  from unicast routes and NU/LA Link-LSA prefixes are excluded from the DR's network-prefix advertisement.
+- SPF distinguishes an unreachable vertex (no usable hops) from a directly connected network (an interface-only
+  hop). Only reachable or locally connected prefixes become summary candidates. External forwarding addresses
+  resolved through a learned on-link prefix are retained as explicit next hops. Equal-cost paths across areas are
+  merged before prefix/ASBR summary suppression, for both families. These corrections follow RFC 5340 §4.8 and
+  the existing S4 feedback rule; single-area v2 behavior is unchanged.
+- OSPFv3 derives an omitted dead interval as `min(4 * hello, 65535)` to respect its 16-bit wire field, including
+  accepted hello settings 16384–65535. Explicit timers keep their existing bounds.
+- W3a1 routing CLI now provides v3 configuration/shows/debug/restart, v4 authentication, summary and border-router
+  shows, interface MTU, and GRE key/keepalive configuration. Access-layer CLI supplies IPv6 lists and filters,
+  S12 DSCP/precedence/log-input/fragments, source guard, storm control and ARP ACL/validation commands.
+- Intentional test migrations: OSPF help pins gain `area`, `border-routers`, `summary` and `asbr-summary`; the
+  integer-only SPF lint also covers `spf.ts` and the v3 core files. Modes lose `reserved` as their grammars land.
+  Full help-golden regeneration remains the W3a2 integration step already authorized below; P1 help stays frozen.
+- Evidence so far: v3 SPF, daemon and lossless-LSA regressions pass (31 tests), as do v3 CLI (3), authenticated v4
+  neighbors, multi-area shows and MTU/tunnel console tests. The routing run was 137/138 with only the old
+  `border-routers` help pin outstanding; that pin has been migrated. Access-layer and complete replay validation
+  are still pending; this is not an exit-gate declaration.
+
+**W3a management and recovery integration: ruling RC12 (2026-11-24; six integration checks passed).**
+
+- IPv4 and IPv6 ACL sequence lists use family-qualified identities. The same name and sequence may exist in both
+  families; deleting or resequencing one cannot edit the other. Numbered and named IPv4 lists retain their shared
+  namespace. OSPF authentication secrets preserve internal whitespace across text export and import; password
+  encryption stores recoverable keys, and the protocol reader decodes them. Storm control is limited to physical
+  switched interfaces, and area-authentication replacement iterates a snapshot of imported aliases.
+- Six additive optional-by-meaning `CommandCtx` methods expose file listings, current/next register, register writes,
+  ROMMON boot, running image and configuration merge. Runtime supplies them; older hand-built contexts remain
+  valid. `icmp.ping.df?: true` is omitted on ordinary pings. The P3c optional-by-meaning inventory becomes 84.
+- Configuration restores execute the original lines through headless CLI validation, including explicit negations.
+  Headless restoration preserves existing tagged hashes and reversible passwords instead of hashing or encoding
+  them again. Reversible secret length checks use decoded text. Interactive file copies cannot recursively execute
+  from an imported configuration. Local copies and network receivers check names, serialized file bounds, file
+  counts and nominal image capacity before reporting success or acknowledging final data.
+- TFTP and SNMP manager names resolve through the device DNS client with bounded pending maps and distinct lookup
+  tokens. Cancellation removes the pending owner; late answers cannot revive it. Transfer sockets use a separate
+  namespace from port 69, and a completed receiver's dally state cannot intercept cancellation of the next copy.
+- Console break enters the isolated four-command ROMMON grammar. `confreg` changes next-boot state without adding
+  a running-config line. Recovery, image choice and version displays use device storage. The transition optional
+  `sendBreak` member remains until the W3b worker/UI integration updates all typed fakes.
+- SNMP commands configure v2c communities, notifications, groups and recoverable USM users; live v2c GET/SET/WALK
+  use the manager process. USM packet authentication/privacy remains W3c. Local SPAN commands use the daemon's
+  session reader, reject destination/source conflicts, support selected-source removal, and cap sessions at two.
+- Sized NF-OS pings use total datagram bytes (36..18024); host `-l` uses payload bytes (0..17996). DF is an explicit
+  wire flag. Repeat is bounded to 1..1000. Oversized DF-clear packets still report that fragmentation is not
+  simulated, as S17a specifies; actual fragmentation belongs to P4. These forms share ping objective CCNA1.10.4.
+- R63(d) tracks partial output per session and adds the P3-only leading newline to asynchronous log/debug output,
+  including VTY relay output. Earlier profiles retain their bytes. Help regeneration is restricted to p05 additions;
+  literal grammar validation explicitly permits the new `flash:` and `/md5` words. P1 help is untouched.
+- Review corrections: SPAN applies minimal line deltas, preserving a destination during source edits; identical
+  commands cause no config or STP events. SNMP debug never prints the decoded community. A TFTP configuration
+  merge with rejected lines returns failure to every caller while retaining accepted lines. `no username NAME`
+  removes any credential form. Ping DNS lookups have distinct identities; cancelled results cannot redirect a new
+  job, and sized hostname ping is refused before blocking when the model lacks a DNS client.
+- Help scope review: every OSPFv3 spec is process-gated, so its mode becomes reachable at the W4b activation.
+  File/ROMMON specs exclude the `firewall` and home `nat-gateway` capabilities, whose models have no P3c storage.
+  Additional top-level words required by already approved items were absent from the original table: tunnel
+  `keepalive`, switch debug `storm-control`, and L2-switch `ipv6` for ACL config/show/SVI filters. The table below
+  now records them. No preexisting word or P1 golden changes.
+- Integration pins: the three config-mode inventory tests append `config-rtr`, `config-ipv6-acl` and
+  `config-arp-nacl`; the debug registry tail includes P3c categories; the errdisable cause list adds storm-control.
+  Parser help gains the approved file/SNMP/TFTP words. Sized ping uses separate IPv4 and resolver-gated hostname
+  arguments after the original IPv4 spec, preserving bare-ping error precedence and its help placeholders.
+  The SNMP agent's deferred location SET test now requires a successful stored CLI change. Community and trap-host
+  configuration pins require secret masking. The same-name ACL daemon case requires independent sequence 10 in
+  each family. The IPv6 batch test marks notifications after interface setup, then requires no batch response.
+  R63(d)'s console transcript requires each debug line to start separately after a ping mark; logger comparisons
+  account for that separator while retaining every stamped payload. The scripting lesson spells the Python
+  argument `verify=True`, avoiding confusion with the newly added file command. No assertion or test is removed.
+- First full management integration run: 604 fast files, 8,225 checks passed and 18 failed; the above migrations and
+  ping correction address those failures. Focused verification and the completed six-check run remain required.
+- Verified before the W3a2 management additions: the full slow suite passed, 16 files and 308 checks, after shared
+  SPF and routing fixes. The first file/runtime run passed 542 checks. Management regressions, complete fast/web
+  checks and the subsequent replay run are still pending; this entry does not declare W3a complete.
+
 **W2b**
 
 18. [S12] `cli.nat*.test.ts` pins of `MSG_BAD_ACL_REF`: the new wording, exact.
@@ -2457,12 +2610,199 @@ did not match the code. The ruling accepts each fix it made:
 21. R63 (d): the P3-world pins of 47h, `cli.logging.test.ts` and `accept.p3.vty.test.ts` that show a debug line after a
     `!` mark now show it on its own line; the P1/P2 cases are unchanged.
 
+**W3b workbench integration: ruling RC13 (2026-11-24; implementation in progress).**
+
+- `CliRuntime.sendBreak` and `EngineApi.sendBreak`, `aclLists` and `aclEvaluate` are required with their worker
+  implementations; optional-member pins migrate in the same change. `Simulation.aclLists` keeps its explicitly
+  optional-by-meaning contract, while the standard simulation always implements the read-only projection.
+- `AclEvaluateResult.decision` is `AclDecision | Acl6Decision`: the IPv6 ND implicit-tail decisions cannot be
+  represented by the IPv4-only W0 placeholder. Evaluation selects the tuple's family, permits undefined/empty
+  lists exactly as the daemon does, never counts hits and reads the displayed review world when reviewing.
+- ACL views expose configured unbound lists, canonical interface/VTY bindings, family-qualified hit counts and
+  implicit tail entries. The web's static IPv4 placement/impact preview is bounded to 50 hosts and labels its
+  return-route ingress approximation; it does not claim end-to-end reachability or apply draft changes.
+- The physical console break bypasses a pending paste and invalidates queued input/completions. The runtime
+  remains authoritative about the boot window; worker mutation guards reject timeline-review writes.
+- RC12 six-check evidence: 604 engine fast files / 8,244 tests, 134 web files / 1,773 tests, three TypeScript
+  checks and production build passed. The subsequent W3b slow replay recheck passed all 16 files / 308 tests;
+  the full browser gate remains outstanding.
+- The convergence panel imports the named `measureConvergence` export from `engine/web`. It reads a bounded,
+  complete retained trace interval on request, refuses missing history, and reports actual ping replies separately.
+
+**W3b grader integration: ruling RC14 (2026-11-24; implementation in progress).**
+
+- The internal `CloneHost.run` gains an optional `{isolated: true}` argument for convergence and packet-capture
+  checks. Each such assertion gets its own fault clone and memo slot within an evaluation. Existing P1/P2/P3
+  checks retain their exact shared-clone keys and ordering. An earlier measurement must not settle a later one.
+- Convergence observes the clone after its fault and zero settle, with a maximum 300,000 ms window and bounded
+  event collection. Capture opens after settle, uses at most 10,000 records, and refuses overflow or an active
+  drive that never emits its requested traffic. A deliberately passive window remains available.
+- Packet drive windows and fault settling are bounded to 300,000 ms, flow lists to 64 entries. Probe helpers are
+  reused from the internal grader module; they do not add a public engine entry point. Lab loading validates
+  filter syntax, device references, drive fields and convergence bounds before grading.
+- Verification: engine typecheck passed; schema, registry, previous clone semantics and coverage checks passed.
+  The convergence triangle and packet-capture tests passed all 9 cases, including live-state purity, memo reuse,
+  ACL blocking, ICMP/TCP/UDP drives, DSCP flows, active SNMP versus passive windows, and capture overflow.
+  The integrated wave marker advances to W3a; W3b remains in progress.
+
+**W3b routing and management views: ruling RC15 (2026-11-24; implementation in progress).**
+
+- `topoOverlays.ospfFamily` is required, defaults to 4 and accepts only 4 or 6 when restoring preferences.
+  Separate per-device caches read the two families. V3 neighbour identity comes from the live process; its
+  rows do not supply a wait countdown or the sender of a rejected hello, so those details are not invented.
+- ABR marks require an active backbone interface and an active interface in another area, and survive an
+  area-filter selection. The link-state browser explains type 3/4 summaries; IPv6 routing badges name OSPFv3.
+- The lazy SNMP manager app uses the existing host request and configuration APIs for bounded operations and
+  trap listening, with read-only review behavior. Phone discovery displays uplink CDP before LLDP-MED and
+  explains the configured VLAN override.
+
+**W3b HTTP and playbook integration: ruling RC16 (2026-11-24; implementation in progress).**
+
+- Add the planned `HostAppRequest.http.request` with required method and URL, optional ordered header pairs and
+  UTF-8 body text. Validate payload shape and bounds before allocating a ticket. Only GUI-owned HTTP calls retain
+  response headers/body in their bounded StateView history; CLI and script results keep their existing shape.
+- Add `ProcessRequest.playbook.run { token, file, inventory, session? }` and
+  `HostAppRequest.playbook.run { file, inventory }`, both routed to the existing script host. The explicit request
+  selects the language without relying on file extensions or overloading Python arguments. `session` is absent for
+  GUI runs. The shell defaults to `inventory.yaml` and accepts `playbook <file> -i <inventory>`.
+- Python and playbook runs share the active-run, retained-history, cancellation and table limits. Only playbook
+  rows/views carry `kind: 'playbook'` and the final per-host recap. The pure generator is driven through simulated
+  HTTPS RESTCONF, with inventory Basic authentication, bounded output, effects and requests. Failed or unreachable
+  hosts make the run fail after completing the recap; stopping ignores late responses as existing Python runs do.
+
 **W3b**
+
+**W3c grading adapters: ruling RC17 (2026-11-24; focused checks passed).**
+
+- `Ospf6InterfaceRow` gains required `routerId`, supplied by the running shared OSPF process. The W0 fact
+  contract names this table as its source, but the original row omitted that column. The grader and overlay
+  read the live ID from the row, so a configured ID change is not mistaken for an applied process restart.
+- IPv6 ACL checks use the IPv6 parser, bindings and counters with the same empty-list behavior as the daemon.
+  ND tail counters remain distinct from the implicit deny. IPv6 route assertions translate `OI`/`OE2` to
+  the assertion vocabulary `IA`/`E2` while preserving the table's protocol-specific route code.
+- Storage facts read the actual file listing, running image and current configuration register. SNMP traps are
+  runtime-only grading evidence. No new adapter reads a process StateView to award credit.
+
+**W3c USM integration: ruling RC18 (2026-11-24; focused checks passed).**
+
+- Both agent and manager perform SNMPv3 engine discovery and support noAuthNoPriv, authNoPriv and authPriv.
+  The existing manager bounds apply to discovery, retries, walking and result history. Configured groups set
+  the minimum security level; this educational subset grants their users the implemented writable MIB objects
+  and has no VACM view language. Trap destinations remain v2c as approved in S33.
+- MD5 uses the password localization and whole-message HMAC-MD5-96 procedures in
+  [RFC 3414](https://www.rfc-editor.org/rfc/rfc3414.html), including its A.3.1 test vector.
+  SHA uses a domain-separated simulated tag (M-18). Privacy uses a deterministic simulated cipher over the
+  BER ScopedPDU; it is not AES and is explicitly labelled in the manager and teaching material. authPriv wire
+  views contain encrypted bytes only. Each daemon caches at most 32 localized keys, without plaintext cache keys.
+- The engine ID derives from the stable simulated device ID. The engine-boots value is the simulated boot
+  epoch in seconds plus one, rather than a persistent hardware boot counter; engine-time is time since boot.
+  Authenticated traffic checks the 150-second window and boot epoch. Error reports are unauthenticated and
+  labelled as such by the manager; only discovery uses a report to advance a request, and every successful
+  authenticated response must pass its digest and time checks. No real network traffic is sent.
+- A configured user and group wake a managed switch's transport independently of v2c communities. CLI and
+  desktop requests share the same daemon. Form credentials are not stored in browser preferences; the
+  existing host-request journal retains arguments for deterministic replay as it does for other operations.
+- CLI path matching preserves canonical spelling in help while comparing literals without case, as argument
+  choices already do. This permits the USM level names and positional `-A`/`-X` flags. The grammar structure
+  guard admits exactly these additional literal spellings; existing lower-case paths are unchanged.
+
+**W3c GRE and service controls: ruling RC19 (2026-11-24).**
+
+- IPv6 uses GRE protocol 0x86dd over the IPv4 underlay. Tunnel interfaces carry bare IPv6 and run DAD over the
+  tunnel without Ethernet resolution. The effective payload MTU includes the four-byte optional GRE key.
+  An IPv6-enabled tunnel whose payload MTU falls below 1280 is down with `ipv6-mtu-too-small`; larger packets
+  on a usable tunnel generate ICMPv6 Packet Too Big with its effective MTU. This follows the IPv6 GRE model in
+  [RFC 7676](https://www.rfc-editor.org/rfc/rfc7676.html). IPv6 IPsec remains outside this item.
+- NF-SERVER has a `files:` store and TFTP but no programmable-host daemon. Journaled `file.write` and
+  `file.delete` requests use TFTP as their owner on that model, retaining the facade's file-name, size and
+  lifecycle checks. The Services panel edits the actual store and uses the existing configure seam for
+  listener settings and NF-OS flash exports. Drafts and pending work reset when the world changes.
+- The NetScope shortcut reads the same normalized SPAN plan as the switching daemon, through a pure
+  text-config reader. It captures transmitted frames only on the active session's physical destination,
+  includes background traffic and refuses a destination whose port is down.
+- The shared SPAN parser and plan live in `core/span.ts`; the protocol module is an AST adapter. The GUI
+  feeds the existing text walker's normalized lines to the core reader. The pure entry retains its strict
+  dependency boundary and imports no daemon or CLI configuration implementation.
+- The help golden gains exactly one word, `playbook`, in NF-DEVHOST's existing host-shell list. C22's runner
+  arrives in W3b on the already-derived `script-host`, so this addition cannot wait for the W4b daemon flip.
+  Existing words and model lists are retained. This is the explicit additional help refresh for C22.
+
+**W4a acceptance consolidation: ruling RC20 (2026-11-24; acceptance in progress).**
+
+- Acceptance promotes complete existing integration suites instead of running a duplicate copy. The original
+  assertions remain. OSPF authentication/MTU, GRE recursion/keepalive/IPv6, CDP mismatch, source guard, password
+  recovery, storm control, ARP inspection, TFTP, SPAN, SNMP manager, playbook and OSPFv3 suites move to their
+  corresponding `accept.p3c.*` filenames in §10.1. Summary-LSA integration moves to `ospf-multiarea`; its pure
+  summary tests retain their original file. Tests use the staged P3c catalog, with explicit older profiles only
+  for compatibility checks. Additional acceptance scenarios fill gaps; promotion alone is not a completion gate.
+- The CSU/DSU acceptance exposed a receive-pipeline mismatch: serial access-line ports relayed PPP in their
+  switching process but rejected it as HDLC before delivery. Access-line ingress now validates the received PPP
+  framing and FCS before transparent relay. Endpoint HDLC ports still reject PPP. Access-line configuration
+  continues to reject PPP termination and now explains that endpoint routers own it. The provider-circuit tests
+  exercise CHAP, IPCP and bidirectional IP traffic and preserve each PDU identity through all four cable legs.
+- The first acceptance batch passed 85 of 87 tests; its two failures were the W3c marker pin and the relay defect.
+  The focused correction run passed all 90 tests across eight files (`.p3c-w4a-ppp-fix.log`). W4a remains in progress.
+- The IPv6 triangle timing includes `ND_DAD_TIMEOUT_NS` before OSPFv3 activates on a newly linked interface.
+  The measured route installation is DAD + 15 s; an already-active alternate takes 5 s after a direct cut.
+  The earlier link-up + 15 s wording omitted address readiness. Acceptance derives the additional delay from
+  the ND constant; it preserves DAD and the shared SPF throttle rather than special-casing either protocol.
+
+**W4a workflow corrections: ruling RC21 (2026-11-24).**
+
+- The ACL advisor now resolves recursive static next hops through the RIB before assigning a host to an ingress
+  or egress interface. Previously it omitted lab 15's remote server and information LANs. The pure `routeEgress`
+  helper terminates on a missing route or a cycle; both the browser advisor and acceptance use it.
+- The trace matcher now implements the declared `reasons` and `machines` filters. A reason selects only drops
+  carrying that reason, including when no `kinds` filter is supplied. A machine selects matching FSM debug events.
+  Absent filters retain their existing behavior.
+- Convergence ignores an OSPFv3 neighbor row's refreshed `deadAt`, just as it ignores generic expiry timestamps.
+  Adjacency state, role and interface changes still count. A direct dual-stack triangle cut measures five seconds;
+  the indirect failure case blackholes control traffic behind a broadcast segment while carrier stays up, so
+  surviving neighbors must use dead timers. Reducing hello/dead intervals reduces the measured recovery.
+- Voice-VLAN acceptance includes real CDP and LLDP-MED discovery, DHCP leases in voice VLAN 30 and data VLAN 10,
+  explicit VLAN precedence and P2 silence. The startup scenario allows the bounded DHCP retry after trunk STP
+  convergence; it does not assume the router is ready before the phone starts its first DHCP cycle.
+- Packet evidence observes LLQ marking of initially unmarked packets, mirror delivery at an analyzer, SNMP
+  community polling and absence of unwrapped ICMP on the ESP provider path. The educational ESP codec still
+  exposes its inner decode under the existing simulated-protection banner; `icmp && !esp` tests unwrapped traffic.
+  This does not claim cryptographic confidentiality for the simulator's stored packet bytes.
+
+- The final acceptance promotions also retain the existing IPv6 VTY, convergence-grader, packet-capture-grader
+  and mid-line console tests under their corresponding `accept.p3c` names. The old assertions remain, alongside
+  live forwarding and application workflows. The IPv6 GRE file now explicitly proves the IPv4-only IPsec VTI
+  rejection (`unsupported-ethertype`, `Tunnel0 carries IPv4 only`).
+- Both 50-router scale variants passed: three areas, two ABRs and an ASBR, IPv4 alone and dual stack. Boot stays
+  below the clone cap; the steady minute stays below the hello-derived bound; link-failure SPF runs obey the hold
+  interval; no action-budget drop occurs. This is evidence for W4a, not completion of the W4b catalog flip.
 
 22. [S31] every typed fake of `CliRuntime` and `EngineApi` gains `sendBreak` when its transition `?` is removed (rule 2;
     `test/port.fixtures.ts` spreads and the web engine-API fakes).
 
 **W4b (the flip)**
+
+**Activation preparation: ruling RC22 (2026-11-24).** W4a's review found three panels still statically imported.
+The ACL workbench, TFTP services and convergence controls now have separate chunks; convergence fetches its code
+only after expansion. The full browser suite passed before the change, and its affected 93 tests, TypeScript,
+production build and browser load-on-expansion check pass after it. W4a's 308 slow checks preserve all golden bytes.
+For the W4b silence proof, `goldens/p3c-silence-worlds.json` freezes the original 21 CCNA 3 topologies, faults and
+solutions before W5 adds configured P3c features. This is input data, not regenerated expected output. The new
+silence proof will therefore continue to exercise the historical worlds after their live course entries expand.
+The P3 silence helper now uses the real catalog directly; a P3 defaults profile does not mean a P3 build stage.
+Historical staged-model parity remains separate from current P3c-model parity.
+
+**Activation review: ruling RC23 (2026-11-24).** The real catalog now installs the four P3c daemons, their tables,
+flash geometry and phone discovery capability. Historical P3 fixtures explicitly derive the P3 model shape;
+their order and capability comparisons exclude only the documented P3c additions. The twelve stale fast-suite
+expectations are migrated to the activated catalog or their historical-stage fixture as appropriate. The two
+silence-fixture corrections add the four daemons to the exact coverage list and use the PoE switch's actual
+GigabitEthernet port. No historical trace or replay output changes are authorized by these corrections.
+Built-browser testing exposed a console-tab race across the worker's RPC and subscription ports. `cliOpen` now
+waits for delivery of its session snapshot before returning the session; an asynchronous subscriber test covers
+that handoff. The STP scale test ran above 60 s in both W4a and W4b (70.14 and 74.67 s). Rule 25's named review
+therefore moves `accept.p2.stp-scale.test.ts` to the explicit gate list; assertions and workload stay unchanged.
+The same browser pass found that an empty server's omitted storage listing selected the flash form. TFTP now
+selects the host filesystem from the `host` capability, matching `hasFileStore`; the empty-server regression
+requires a first-file editor. Browser catalog pins gain only the new API/SNMP launchers and owned tables.
 
 23. `protocols.registry.test.ts:161-163`: `processFactory('tftp')` **and** `processFactory('ospfv3')` are registered
     now; the two "never registered" probes move to `'netconf'` ([C21], deferred) and `'ftp'` ([C24], deferred), same
@@ -2487,6 +2827,16 @@ did not match the code. The ruling accepts each fix it made:
 
 **W5b (labs: course plumbing)**
 
+**Lab grading review: ruling RC24 (2026-11-24).** Lab 39 must read the newest completed playbook recap to grade
+idempotence. An array-index assertion over a display state would fail after retries and violate rule 20; finding
+any earlier no-op table row would accept a later changed or failed run. Add the numeric fact
+`automation.lastRunChanges` (optional file-name subject), summing the newest completed playbook row's recap.
+It is absent for missing, running, failed, stopped or empty-recap runs. Register it in the contract, schema and
+fact adapter; its declared source remains `script-runs`, so topology-only grading reports missing live evidence.
+The lab separately requires two completed runs and the actual VLANs on all three switches. Historical behavior
+and bytes are unchanged. W5b registered the five newly authored labs in lesson order; W6 attached their lessons
+and promoted their objective mappings.
+
 31. `lab-versions.json` (architect): new entries at version 1 for labs 08, 09, 30, 31, 39; bumps for 06 [S8], 07 [S5]
     [C7], 17 [S11], 20 [S15] [S16], each re-recorded with `NF_RECORD_LAB_VERSIONS=<lab>`.
 32. `accept.p3.labs`, `labs.ccna3.solutions.test.ts`, the web `labs.browser.p3.test.ts` and the Gate G text: 21 → 26
@@ -2506,6 +2856,16 @@ did not match the code. The ruling accepts each fix it made:
     from the lesson data in the change and typed there (lab 07's minutes +10 do not count: lesson minutes only).
 
 **W6 (course)**
+
+**Practical video review: ruling RC25 (2026-11-24).** The five newly practical lessons receive actual configuration
+demonstrations. Preserve original source titles and channel credits, including three reviewed exceptions to P3a's
+video-title naming rule: `FQhdg0sc2DI` (OSPFv3), `K5QizVTGMKA` (TFTP image backup/restore), and `AwbEWt5gRn0`
+(VLAN playbooks). This exception applies only to these external attributions; the original lesson prose, commands
+and NetForge model names keep their existing rules. Lessons explicitly distinguish the simulated feature subset
+from the tools demonstrated. `docs/p3c-video-verification.json` records the five sources, measured lengths, embedding
+checks and sponsor-segment results. A reported sponsor segment disqualified `W9PLvA2wZ28`; an empty community
+report is recorded as such, not a guarantee of an ad-free viewing session. Lesson 08 becomes 22 minutes and lesson 39
+32 minutes to include the longer demonstrations; every reading-plus-video total remains within its lesson budget.
 
 37. `curriculum.ccna3.test.ts:160-242`: the 18 `'later:P3c'` rows take their §11.3 values exactly; `:453`'s counts
     become `{lab: 59, theory: 13, 'later:P3c': 0, 'untaught:P4': 6, 'untaught:P5': 3}` (recommended plan: +14 lab,
@@ -2550,12 +2910,14 @@ None.
 | NF-OS routers | config | `boot`, `config-register` | `snmp-server`, `tftp-server` |
 | NF-OS routers | priv-exec | `dir`, `delete`, `verify` | — |
 | NF-OS routers | priv-exec show | `flash:`, `file` | `snmp` |
-| NF-OS managed switches | config | `boot`, `config-register`, `monitor`, `arp` (if not already listed) | `snmp-server`, `tftp-server` |
+| NF-OS managed switches | config | `boot`, `config-register`, `monitor`, `arp`, `ipv6` (if not already listed) | `snmp-server`, `tftp-server` |
 | NF-OS managed switches | priv-exec | `dir`, `delete`, `verify` | — |
-| NF-OS managed switches | priv-exec show | `flash:`, `file`, `monitor`, `storm-control` | `snmp` |
-| NF-OS managed switches | config-if | `storm-control` | — |
+| NF-OS managed switches | priv-exec show | `flash:`, `file`, `monitor`, `storm-control`, `ipv6` (if not already listed) | `snmp` |
+| NF-OS managed switches | config-if | `storm-control` on physical switched ports; `ipv6` on L2-switch SVIs | — |
+| NF-OS managed switches | priv-exec debug | `storm-control` | - |
+| NF-OS tunnel-capable models | config-if virtual/tunnel | `keepalive` | - |
 | host shells of servers | user-exec | — | `snmpget`, `snmpwalk`, `snmpset`, `service` (if not already listed), `dir`, `type`, `del` (M-5's gate: runs `script-host` or `tftp`) |
-| new mode listings | — | `config-rtr`, `config-ipv6-acl`, `config-arp-nacl`, `rommon` if the walk reaches it (`P3C_APPROVED_MODES`) | — |
+| new mode listings | — | `config-ipv6-acl`, `config-arp-nacl`, `rommon` where offered; `config-rtr` at W4b with ospfv3 (`P3C_APPROVED_MODES`) | — |
 
 - Sub-word listings are not recorded and do not move the golden: `ping <target> ?` (`size`, `df-bit`, `repeat`),
   `errdisable recovery cause ?` (`storm-control`), host `ping ?` (`-l`, `-f`), `ip ?` (`verify`, `mtu`), `ipv6 ?`
@@ -2631,7 +2993,7 @@ proper needs its own §8.5 row); the web-only items ([S7], [S22], [S26], [S27], 
 | `accept.p3c.ospf-multiarea.test.ts` [S4] | W4a | §3.1 exactly: R2's router-LSAs with B in both areas; the type 3s at U + 5 s and U + 15 s with their metrics; the type 4 for 3.3.3.3 into area 1 only; R1's `O IA` routes at U + 15 s and U + 25 s and `O*E2` via the type 4 at U + 25 s; R1's LSDB holds no area-0 type 1; `show ip ospf border-routers` exact lines (computed from the LSDB, no StateView member); the flush on a lost network (removed at T + 10 s); the ABR that loses area 0: R2's area-1 router-LSA without B at T2, and every `O IA` route and the `O*E2` default gone from R1 at **T2 + 5 s** (RFC 2328 §16.1–16.2: routing by the B bit), the flushes at T2 + 5 s + δ changing no route; an ABR without area 0 never summarises; the B bit follows D7 (a two-area router whose area-0 interface is down has no B); engine/pure parity of `interAreaRoutes`; `runToIdle` returns. |
 | `accept.p3c.ospf-auth.test.ts` [S5] | W4a | Simple-auth Full; a type mismatch refused with its reason and debug line; a key mismatch refused; MD5 Full; a wrong MD5 key refused; a key changed after Full drops the adjacency at dead expiry (`runFor`); no MD5 key byte in any PDU while the simple key is visible; the digest equals an independently computed RFC 2328 D.4.3 vector; `runToIdle` returns in a mismatched world. |
 | `accept.p3c.ospf-mtu.test.ts` [C7] | W4a | 1400 vs 1500 with pinned router ids, both orderings: lower-MTU side with the higher id → ExStart on it and Exchange on the other; higher-MTU side with the higher id → ExStart on both; exact states and debug line in each; `ip ospf mtu-ignore` on the lower side gives Full; a 9216-byte jumbo port against a 1500-byte router sticks the same way (the listed P3 change); a GRE tunnel still advertises its port MTU; `runToIdle` returns; `ip mtu` round-trips through export, reload and the clone. |
-| `accept.p3c.ospfv3.test.ts` [S6] | W4a | §3.3: dual-stack Full on v2 and v3 independently; hellos from link-local to ff02::5, hop limit 1, NH 89; DR/BDR joins ff02::6 and leaves on losing the role; rib6 `O` rows via link-local next hops on the right interface, at link-up + 15 s (point-to-point); `OI` with [S4]; IPv6 ping end to end; failover after a cut at T + 5 s; `show ipv6 ospf neighbor` and `show ipv6 route` exact; silent when unconfigured; the P1/P2/P3 digest shards unchanged. |
+| `accept.p3c.ospfv3.test.ts` [S6] | W4a | §3.3: dual-stack Full on v2 and v3 independently; hellos from link-local to ff02::5, hop limit 1, NH 89; DR/BDR joins ff02::6 and leaves on losing the role; rib6 `O` rows via link-local next hops on the right interface, at link-up + DAD + 15 s in the point-to-point triangle (RC20); `OI` with [S4]; IPv6 ping end to end; failover after a cut at T + 5 s; `show ipv6 ospf neighbor` and `show ipv6 route` exact; silent when unconfigured; the P1/P2/P3 digest shards unchanged. |
 | `accept.p3c.ospf-scale-multiarea.test.ts` [C8] | W4a | 50 routers in 3 areas with 2 ABRs and an ASBR, and a dual-stack variant: converged under the clone cap; a converged minute under a fixed event bound; SPF runs bounded by the throttle; no `action-budget` drop. (`gate` project.) |
 | `accept.p3c.convergence.test.ts` [S8] | W4a | P3a §3.2's triangle: a direct cut settles `routing` at T + 5 s ± 10 ms; an indirect failure on a broadcast segment in [T + 30 s, T + 40 s] + 5 s; hello 5 / dead 20 measures less; an EIGRP pair with a feasible successor measures ≈ 0; the lab kind passes and fails at its boundaries; 3 runs byte-identical. |
 | `accept.p3c.acl-ipv6.test.ts` [S11] | W4a | §3.6: the SYN denied with a family-6 rule and ICMPv6 1/1 (one per 500 ms); ping6 permitted; an explicit `deny ipv6 any any` breaks ND (the NS counted on the explicit row, the ping fails after the entry goes stale) and `nd-blocked` is reported; the implicit `nd-ns`/`nd-na` rows count when no explicit deny precedes them; `ipv6 access-class` refuses an SSH login over IPv6 with a `refused` row; family-4 keys and rows byte-identical. |
@@ -2902,6 +3264,45 @@ disagreed with a review, the row says so.
 ---
 
 ## 14. P3c exit gate record (written at W7)
+
+Verified locally on 2026-11-24, on branch `p3c`; no merge, push or deployment is implied. The current wave is W7.
+All 38 approved feature IDs are accounted for in `P3C-SCOPE-AUDIT.md`. The real catalog is active and the former
+staged derivation helpers delegate to production derivations while preserving historical-stage fixtures.
+
+| Check | Evidence |
+|---|---|
+| Engine TypeScript | Passed, `.p3c-w7-check1.log` |
+| Engine fast | 635 files / 8,518 tests: 8,516 passed in the full run; both corrected fixtures passed in a 32-test rerun. `.p3c-w7-check2.log`, `.p3c-w7-engine-fixes.log` |
+| Web TypeScript | Production and test configurations passed, `.p3c-w7-check3.log`, `.p3c-w7-check4.log` |
+| Web tests | 151 files / 1,826 tests: 1,825 passed; the corrected rounded course-duration expectation passed with all 18 landing tests. `.p3c-w7-check5.log`, `.p3c-w7-web-fix.log` |
+| Production build | Passed in 71 s; main chunk 1,630.55 kB, gzip 504.37 kB. Existing chunk-size advisory remains. `.p3c-w7-check6.log` |
+| Slow/replay | All 17 files / 380 tests passed in 303.47 s. Historical silence, digests and exact replay remain guarded. `.p3c-w7-slow.log` |
+| Scale/storm gate | All four files / six tests passed in 140.64 s, including both 50-router multi-area variants, STP scale and the bounded loop storm. `.p3c-w7-gate.log` |
+| Built browser | All 26 CCNA 3 labs opened at 0/100. All nine new/expanded labs reached 100/100 using real production-worker configuration and interactive actions, then the UI Check button. Landing ? lesson 08 ? lab, every View checkbox toggled and restored, zero browser errors. `.p3c-w7-browser.log`; local QA artifact `netforge-qa-20261124/w7-browser.json` |
+
+The two engine fixture corrections preserve their assertions: the runtime-only fact list now includes
+`automation.lastRunChanges`, and the duplicate-router-ID regression removes lab 07's new MTU fault so the intended
+LSA fight actually occurs. The landing test expects about 11 hours for 632 minutes. No protocol behavior was relaxed
+for the final gate. Production and test TypeScript were checked before these test-only fixture corrections; the
+fixture edits change no types or production code.
+
+W5/W6 delivered five version-1 labs (08, 09, 30, 31, 39), four version-2 expansions (06, 07, 17, 20), 40 lessons,
+14 modules and 81 objectives: 59 lab, 13 theory, six untaught P4 and three untaught P5. All nine lab workflows have
+initial/solution, plausible wrong-answer, bounded-grading and three-run deterministic evidence. The five video
+replacements and their verification limits are recorded in `p3c-video-verification.json` (RC25). The course is
+632 lesson minutes; every lesson is at most 45 minutes.
+
+W5b changed only the four authorized export/status records and their version entries. In the P3 trace digest,
+lab 06 stayed unchanged. Lab 07: configChange 52?60, debug 3141?3146. Lab 17: configChange 39?55, debug 324?537,
+drop 1401?1423, frameRx 1478?1528, frameTx 1482?1532, pduConsumed 38?54, pduCreated 1449?1469, tableExpire 7?6,
+tableWrite 81?131. Lab 20: configChange 50?55, debug 965?966, tableWrite 484?485. P1/P2 records and the other
+frozen P3 worlds were not re-recorded. W4b compatibility changes remain recorded under RC23.
+
+Effort is evidenced by the implementation, review records and named verification runs. Actual human engineer-week
+measurements were not collected, so the planning estimates are not presented as measured delivery effort.
+
+This closes P3c only. The owner also authorized P3b, P4 and P5; their delivery gates remain tracked in the respective
+briefs and `DEVELOPMENT-STATUS.md`. Platform foundation work began alongside these final read-only checks.
 
 ---
 

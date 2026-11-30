@@ -75,6 +75,8 @@ export function modeInGrammar(mode: CliMode, grammar: CliGrammar): boolean {
 
 /** Whether one mode token of `CommandSpec.mode` (a mode name or a class selector) admits `mode`. */
 export function modeTokenAllows(token: CliMode, mode: CliMode): boolean {
+  // ROMMON is an isolated monitor: ordinary exec commands cannot bypass recovery mode.
+  if (mode === 'rommon') return token === 'rommon';
   switch (token) {
     case '@all':
       return true;

@@ -139,7 +139,7 @@ describe('parsing and scope', () => {
     }
     expect(matchCommand(GRAMMAR, matchContextFor(SWITCH, 'priv-exec'), 'show ip protocols').ok).toBe(false);
     const tokens = help(GRAMMAR, matchContextFor(ROUTER, 'priv-exec'), 'show ip ospf database ').items.map((i) => i.token);
-    expect(tokens.filter((t) => /^[a-z]/.test(t))).toEqual(['external', 'network', 'router', 'self-originate']);
+    expect(tokens.filter((t) => /^[a-z]/.test(t))).toEqual(['asbr-summary', 'external', 'network', 'router', 'self-originate', 'summary']);
     const neighbor = help(GRAMMAR, matchContextFor(ROUTER, 'priv-exec'), 'show ip ospf neighbor ').items.map((i) => i.token);
     expect(neighbor.filter((t) => /^[a-z]/.test(t))).toEqual(['detail']);
   });

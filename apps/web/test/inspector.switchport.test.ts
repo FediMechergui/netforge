@@ -255,6 +255,11 @@ describe('SwitchportSection rendering', () => {
     expect(t).toContain('Make an access port');
   });
 
+  it('identifies private roles and mappings without offering the ordinary access-port shortcut',()=>{
+    const p=port('GigabitEthernet0/2',{l2:{oper:'access',config:{mode:'access',negotiate:false,accessVlan:100,nativeVlan:1,allowed:'1-4094',privateVlan:{mode:'host',mappings:[{primary:100,secondaries:[101]}]}}}});
+    const text=html(p);expect(text).toContain('Private VLAN');expect(text).toContain('Primary 100');expect(text).toContain('secondary 101');expect(text).not.toContain('Make an access port');
+  });
+
   it('shows the access port with its voice VLAN and port-security state', () => {
     const t = html(ACCESS);
     expect(t).toContain('access (fixed)');

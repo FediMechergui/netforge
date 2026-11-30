@@ -157,6 +157,11 @@
 .insp-section + .insp-section {
   border-top: 1px solid var(--border);
 }
+.tftp-service form { display: grid; gap: 10px; margin-block: 12px; }
+.tftp-service .settings-field { display: grid; gap: 4px; }
+.tftp-service textarea { width: 100%; resize: vertical; box-sizing: border-box; }
+.tftp-service .table { table-layout: fixed; width: 100%; overflow-wrap: anywhere; }
+.tftp-service .table .btn { margin: 2px; }
 .insp-note {
   padding: 8px 10px;
   color: var(--text-dim);

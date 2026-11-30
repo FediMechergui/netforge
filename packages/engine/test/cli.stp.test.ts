@@ -23,6 +23,7 @@ import {
   P2_GRAMMAR_FRAGMENTS,
   P2_HANDLERS,
   P3_GRAMMAR,
+  P4_GRAMMAR,
   STP_CLEAR_DETECTED_REQUEST,
 } from '../src/cli/grammar/index.js';
 import { HANDLER_REGISTRY, P2_HANDLER_REGISTRY } from '../src/cli/handlers/index.js';
@@ -433,12 +434,12 @@ describe('the W3 fragments, folded into the table by W4 (ARCHITECTURE-P2 §7 W3 
       'vlan', 'switchport-p2', 'subif', 'routing', ...W3, 'wlc',
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh', 'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan',
     ]);
     for (const id of Object.values(P2_HANDLERS)) expect(Object.values(HANDLERS), id).toContain(id);
-    const p2End = GRAMMAR.length - P3_GRAMMAR.length;
+    const p2End = GRAMMAR.length - P3_GRAMMAR.length - P4_GRAMMAR.length;
     expect(GRAMMAR.slice(p2End - P2_GRAMMAR.length, p2End)).toEqual(P2_GRAMMAR);
-    expect(GRAMMAR.slice(p2End)).toEqual(P3_GRAMMAR);
+    expect(GRAMMAR.slice(p2End, GRAMMAR.length - P4_GRAMMAR.length)).toEqual(P3_GRAMMAR);
     expect(BUILTIN_GRAMMAR).toBe(GRAMMAR);
     for (const name of W3) {
       for (const s of P2_GRAMMAR_FRAGMENTS[name] ?? []) {
@@ -465,7 +466,7 @@ describe('the W3 fragments, folded into the table by W4 (ARCHITECTURE-P2 §7 W3 
     // routing row's daemons — `standby` (hsrp) and, under `debug ip`, `nat` (§9.2 W4 item 18)
     const router = help(GRAMMAR, matchContextFor(catalogModel('router.nf2911'), 'priv-exec'), 'debug ').items.map((i) => i.token);
     // ARCHITECTURE-P3 §9.2 W3 item 30e: every §5.8 debug category (the MUST rows and the approved items') joins
-    expect(router).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'ppp', 'restconf', 'standby', 'tcp', 'telnet', 'traceroute', 'tunnel', 'udp']);
+    expect(router).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'ppp', 'restconf', 'snmp', 'standby', 'tcp', 'telnet', 'tftp', 'traceroute', 'tunnel', 'udp']);
   });
 
   it('uses original wording in help, args and messages', () => {

@@ -23,6 +23,7 @@ export { CAPTURE_QUERY_SCAN_BUDGET } from './capture/store.js';
 
 // cli: the configuration walker and the grammar's labels and limits that the GUI forms reuse
 export { walkConfigText } from './cli/config-text.js';
+export { parseConfigText } from './cli/config-ast.js';
 export { DNS_RECORD_TYPES } from './cli/grammar/dns.js';
 export { SERVICE_POOL_NAME } from './cli/grammar/services.js';
 export { WLC_ARG_LIMITS } from './cli/grammar/wlc.js';
@@ -60,4 +61,5 @@ export { vtySshCrypt, vtySshKey, vtyText } from './protocols/vty.js';
 export { QOS_CLASS_DEFAULT, qosDscpText } from './qos/config.js';
 
 // timeline
+export { measureConvergence } from './timeline/convergence.js';
 export { laneOfTable } from './timeline/lanes.js';

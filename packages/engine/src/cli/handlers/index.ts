@@ -1,3 +1,6 @@
+import { aclDynamicHandlers } from './acl-dynamic.js';
+import {privateVlanHandlers} from './private-vlan.js';
+import { ndInspectionHandlers } from './nd-inspection.js';
 /**
  * cli/handlers/index.ts — the command handler registry (spec §7.2; ARCHITECTURE "cli/handlers/*", ARCHITECTURE-P1
  * §8.1 W3 cli, §8.2 W5 cli).
@@ -15,6 +18,8 @@
  * (`createRuntimeHandlers` in `exec.ts`) and are merged over this registry by `createCliRuntime`, so they are
  * intentionally absent here.
  */
+import { ipv6GuardHandlers } from './ipv6-guard.js';
+import { fragmentHandlers } from './ip-fragments.js';
 import type { CommandHandler } from '../../contracts/cli.js';
 import { configHandlers } from './config.js';
 import { dhcpHandlers } from './dhcp.js';
@@ -136,4 +141,9 @@ export const HANDLER_REGISTRY: Record<string, CommandHandler> = {
   ...P3_APPROVED_HANDLERS,
   // P3c (ARCHITECTURE-P3C §7 W0)
   ...P3C_HANDLER_REGISTRY,
+  ...fragmentHandlers,
+  ...privateVlanHandlers,
+  ...aclDynamicHandlers,
+  ...ipv6GuardHandlers,
+  ...ndInspectionHandlers,
 };

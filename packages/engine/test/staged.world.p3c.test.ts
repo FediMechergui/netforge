@@ -156,7 +156,7 @@ function referenceDefineStagedModel(input: ModelInput, stage: BuildStage, regist
 describe('staged.world P3c test-only data', () => {
   it('the P3c items behind the data are approved (§8.5c), and the stage exists after P3', () => {
     for (const id of ['S6', 'S16', 'S29', 'S30', 'S33', 'S35'] as const) expect([id, (P3C_APPROVED_ITEMS as readonly string[]).includes(id)]).toEqual([id, true]);
-    expect(BUILD_STAGES.slice(-2)).toEqual(['P3', 'P3c']);
+    expect(BUILD_STAGES.slice(BUILD_STAGES.indexOf('P3'), BUILD_STAGES.indexOf('P3c') + 1)).toEqual(['P3', 'P3c']);
     expect(stagedDefaultProfile('P3c')).toBe('P3');
   });
 

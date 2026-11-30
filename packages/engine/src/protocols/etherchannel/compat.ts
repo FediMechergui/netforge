@@ -91,6 +91,7 @@ function allowedText(allowed: string): string {
  * VLAN.
  */
 export function switchportDifference(member: SwitchportConfig, bundle: SwitchportConfig): string | undefined {
+  if (JSON.stringify(member.privateVlan)!==JSON.stringify(bundle.privateVlan)) return 'private-VLAN roles or mappings differ';
   if (member.mode !== bundle.mode) return `switchport mode ${switchportModeText(member.mode)} vs ${switchportModeText(bundle.mode)}`;
   if (member.negotiate !== bundle.negotiate) return `${member.negotiate ? 'negotiate' : 'nonegotiate'} vs ${bundle.negotiate ? 'negotiate' : 'nonegotiate'}`;
   if (member.accessVlan !== bundle.accessVlan) return `access VLAN ${member.accessVlan} vs ${bundle.accessVlan}`;

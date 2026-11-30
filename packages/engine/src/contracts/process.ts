@@ -205,7 +205,11 @@ export type ProcessRequest =
    * (default 100). `timeoutNs` per echo (default 2 s). `source` overrides source selection. `ttl` @since P1.
    * @since P1 `target` may also be a NAME: icmpv4 resolves it through dns-client and pings the first address (§4.8).
    */
-  | { kind: 'icmp.ping'; session: SessionId; target: Ipv4Address; count: number; timeoutNs: SimTime; sizeBytes: number; source?: Ipv4Address; ttl?: number }
+  | {
+      kind: 'icmp.ping'; session: SessionId; target: Ipv4Address; count: number; timeoutNs: SimTime; sizeBytes: number; source?: Ipv4Address; ttl?: number;
+      /** @since P3c (optional by meaning) Set Don't Fragment; absence preserves existing ping bytes. */
+      df?: true;
+    }
   /** cli → icmpv4: abort a running ping job (^Shift+6 / ^C). */
   | { kind: 'icmp.abort'; session: SessionId }
   /**
@@ -426,6 +430,10 @@ export type ProcessRequest =
   // ── P3 [S32] NF-Py (D21) ──
   /** @since P3 [S32] host shell (`python`) / GUI (the automation workspace) → script-host: run a script of `files:`. */
   | { kind: 'script.run'; token: string; file: string; argv?: readonly string[]; session?: SessionId }
+  /** @since P3c [C22] Run a playbook against its inventory; session is absent for GUI requests (RC16). */
+  | { kind: 'playbook.run'; token: string; file: string; inventory: string;
+      /** @since P3c (optional by meaning) [C22] Absent for a GUI run. */
+      session?: SessionId }
   /** @since P3 [S32] host shell / GUI → script-host: stop the run `token`. */
   | { kind: 'script.stop'; token: string }
   /** @since P3 [S32] GUI (the automation workspace) → script-host: write a file of `files:` (a `storage` action). */
@@ -481,6 +489,8 @@ export type ProcessRequest =
       image?: true;
     }
   // [S33] SNMP
+  /** @since P3c [S34] runtime → eth-switch after a successful physical send; mirror the transmitted frame once. */
+  | { kind: 'span.tx'; port: PortId; pdu: Pdu }
   /**
    * @since P3c [S33] cli, a process or the GUI (the SNMP manager app) → snmp-manager: one SNMP operation (a walk is
    * client-side GetNext). `user` @since P3c (optional by meaning) [C23] (SNMPv3). `maxRepetitions` (optional by
@@ -493,6 +503,8 @@ export type ProcessRequest =
       op: 'get' | 'getnext' | 'getbulk' | 'walk' | 'set';
       target: IpAddress;
       version: '2c' | '3';
+      /** @since P3c (optional by meaning) The terminal awaiting this operation; absent for GUI/process callers. */
+      session?: SessionId;
       community?: string;
       user?: SnmpV3User;
       oid: string;
@@ -641,7 +653,7 @@ export type AnyPacketTuple = PacketTuple | PacketTuple6;
 /** @since P3 Why a policy dropped a packet (D12, D13): the sentence, and where the rule lives. */
 export interface DropRule {
   /** 'ip-source-guard' @since P3c [S15]; 'storm-control' @since P3c [S16] (appended). */
-  readonly kind: 'acl' | 'dhcp-snooping' | 'arp-inspection' | 'ip-source-guard' | 'storm-control';
+  readonly kind: 'acl' | 'dhcp-snooping' | 'arp-inspection' | 'ip-source-guard' | 'storm-control' | 'ipv6-guard';
   /** Original wording, e.g. 'denied by access list 101 line 20 (deny tcp host 10.1.1.10 any eq www), inbound on GigabitEthernet0/0'. */
   readonly text: string;
   readonly table?: TableName;
@@ -977,6 +989,18 @@ export interface ProcessCtx {
    * the P3a exit gate (W8 item 45): hand-built typed fakes spread `P3_CTX` from test/port.fixtures.ts.
    */
   protect(pdu: Pdu, by: NonNullable<PduMeta['protectedBy']> | null): void;
+
+  // ── P3c (ARCHITECTURE-P3C §2.4; ruling RC8 (f)) ──
+  /**
+   * @since P3c (optional by meaning) [S29] Whether this device keeps file system `fs` (the device's own rule,
+   * `DeviceRuntime.hasFileStore`: `files` on hosts, `flash` and `nvram` on a model with `DeviceModel.storage`), so the
+   * tftp daemon keeps no copy of it. Absent (a hand-built ctx) = no file system.
+   */
+  hasFileStore?(fs: FileSystemId): boolean;
+  /** @since P3c (optional by meaning) [S30/S33] The image currently running; absent on devices without image storage. */
+  runningImage?(): { readonly file: string; readonly version: string } | undefined;
+  /** @since P3c (optional by meaning) [S6/S33] Stable physical and virtual interface creation order. Absent on hand-built contexts. */
+  ifIndexSource?(): { readonly physical: readonly PortId[]; readonly virtual: readonly PortId[] };
 }
 
 export interface Process {

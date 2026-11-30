@@ -1,0 +1,29 @@
+import type { CourseModule } from '../../contracts/curriculum.js';
+
+export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
+  {
+    id: 'security-operations-endpoint-triage',
+    title: 'Endpoint process triage',
+    summary: 'Build an evidence-backed process timeline on both Linux and Windows fixtures while preserving required service.',
+    lessons: [
+      {
+        id: 'security-operations-linux-processes',
+        title: 'Trace a Linux scheduled process tree',
+        outcome: 'Correlate process and journal records, remove a scheduled fixture, stop its parent and child, and verify the portal remains available.',
+        theory: '', lab: 'soc-linux-processes', estimatedMinutes: 22, topic: 'Linux process triage',
+      },
+      {
+        id: 'security-operations-windows-events',
+        title: 'Reconstruct a Windows process event sequence',
+        outcome: 'Correlate Windows event and process views, remove the scheduled fixture, stop its parent and child, and verify the portal remains available.',
+        theory: '', lab: 'soc-windows-events', estimatedMinutes: 22, topic: 'Windows event triage',
+      },
+      {
+        id: 'security-operations-session-reconstruction',
+        title: 'Reconstruct a captured TCP conversation',
+        outcome: 'Use real simulated frames to reconstruct an HTTP exchange, detect internal TCP sequence gaps, and explain the limits of capture completeness.',
+        theory: '', lab: 'soc-session-reconstruction', estimatedMinutes: 25, topic: 'Capture and session reconstruction',
+      },
+    ],
+  },
+];

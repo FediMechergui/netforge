@@ -25,6 +25,7 @@
 import type { Ipv4Address } from '../contracts/addr.js';
 import type { PacketTuple } from '../contracts/process.js';
 import { evaluateAcl, wildcardMatches, type AclAction, type AclList } from './acl.js';
+import { aclTimeActive, type AclEvaluationContext } from './time-range.js';
 
 /** @since P3c [S23] A host whose traffic reaches the router, and the router interface it arrives on. */
 export interface AclPlacementSource {
@@ -42,6 +43,7 @@ export interface AclPlacementDestination {
 
 /** @since P3c [S23] One binding of a list on a router, and the traffic around it. */
 export interface AclPlacementInput {
+  readonly context?: AclEvaluationContext;
   readonly list: Pick<AclList, 'name' | 'type' | 'entries'>;
   readonly iface: string;
   readonly dir: 'in' | 'out';
@@ -81,9 +83,10 @@ function listWords(items: readonly string[]): string {
 }
 
 /** True when an explicit deny entry of an extended list names the pair's addresses (whatever its protocol or ports). */
-function deniesPair(list: Pick<AclList, 'entries'>, src: Ipv4Address, dst: Ipv4Address): boolean {
+function deniesPair(list: Pick<AclList, 'entries'>, src: Ipv4Address, dst: Ipv4Address, context?: AclEvaluationContext): boolean {
   return list.entries.some(({ entry: e }) =>
     e.kind === 'extended' && e.action === 'deny'
+    && (e.timeRange === undefined || aclTimeActive(e.timeRange, context))
     && wildcardMatches(src, e.source.address, e.source.wildcard)
     && wildcardMatches(dst, e.destination.address, e.destination.wildcard));
 }
@@ -120,7 +123,7 @@ export function aclPlacementFindings(input: AclPlacementInput): AclPlacementFind
       if (d.egress !== iface) continue;
       for (const s of input.sources) {
         if (s.ingress === iface) continue;
-        if (!deniesPair(list, s.address, d.address)) continue;
+        if (!deniesPair(list, s.address, d.address, input.context)) continue;
         if (!sources.includes(s.label)) sources.push(s.label);
         if (!destinations.includes(d.label)) destinations.push(d.label);
       }
@@ -161,9 +164,9 @@ export interface AclImpactChange {
   readonly after: AclImpactVerdict;
 }
 
-function verdict(list: Pick<AclList, 'type' | 'entries'> | undefined, t: PacketTuple): AclImpactVerdict {
+function verdict(list: Pick<AclList, 'type' | 'entries'> | undefined, t: PacketTuple, context?: AclEvaluationContext): AclImpactVerdict {
   if (list === undefined) return { action: 'permit', seq: null };
-  const d = evaluateAcl(list, t);
+  const d = evaluateAcl(list, t, context);
   return { action: d.action, seq: d.seq };
 }
 
@@ -176,11 +179,12 @@ export function aclImpact(
   before: Pick<AclList, 'type' | 'entries'> | undefined,
   after: Pick<AclList, 'type' | 'entries'> | undefined,
   flows: readonly AclImpactFlow[],
+  context?: AclEvaluationContext,
 ): AclImpactChange[] {
   const out: AclImpactChange[] = [];
   for (const f of flows) {
-    const b = verdict(before, f.tuple);
-    const a = verdict(after, f.tuple);
+    const b = verdict(before, f.tuple, context);
+    const a = verdict(after, f.tuple, context);
     if (a.action !== b.action) out.push({ id: f.id, before: b, after: a });
   }
   return out;

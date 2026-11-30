@@ -54,6 +54,7 @@ export type EigrpAcceptVariant = 'fs' | 'no-fs' | 'ecmp' | 'switch';
 export type RouterId = typeof R1 | typeof R2 | typeof R3 | typeof R4;
 
 export interface EigrpAcceptOptions {
+  readonly stage?: 'P3' | 'P3c' | 'P4';
   readonly variant?: EigrpAcceptVariant;
   readonly seed?: number;
   /** The `router eigrp` lines of a router, replacing `router eigrp 100` / `network 10.0.0.0` (typed in config mode). */
@@ -108,7 +109,7 @@ export function typed(sim: Simulation, device: string, lines: readonly string[])
 export function eigrpAcceptWorld(opts: EigrpAcceptOptions = {}): EigrpAcceptWorld {
   const variant = opts.variant ?? 'fs';
   const factories = opts.eigrp === undefined ? {} : { eigrp: opts.eigrp };
-  const sim = createStagedSimulation({ seed: opts.seed ?? 312, stage: 'P3', factories, pduRegistryLimit: 200_000 });
+  const sim = createStagedSimulation({ seed: opts.seed ?? 312, stage: opts.stage ?? 'P3', factories, pduRegistryLimit: 200_000 });
   sim.addDevice({ id: R1, type: 'router.nf2911', name: 'R1' });
   sim.addDevice({ id: R2, type: 'router.nf2911', name: 'R2' });
   sim.addDevice({ id: R3, type: 'router.nf2911', name: 'R3' });

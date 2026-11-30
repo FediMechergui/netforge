@@ -104,3 +104,10 @@ export function secretsFor(salt: string): { hash(plain: string): string; verify(
     verify: (stored, plain) => verifySecret(salt, stored, plain),
   };
 }
+
+/** Plain text needed by a protocol, from a literal or reversible credential; hashes cannot be recovered. */
+export function readRecoverableSecret(stored: string): string | undefined {
+  if (!isTaggedSecret(stored)) return stored;
+  if (stored.startsWith('nf1')) return undefined;
+  return decodeReversibleSecret(stored) ?? undefined;
+}

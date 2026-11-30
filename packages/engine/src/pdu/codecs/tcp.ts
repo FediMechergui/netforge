@@ -25,7 +25,7 @@ import type { Codec, CodecContext, DecodedLayer, FieldValue, MutationReason, Pro
 import { IPPROTO_TCP, TCP_MIN_HEADER } from '../../contracts/pdu.js';
 import { finishChecksum, numField, onesSum, readU16, readU32, writeU16, writeU32 } from '../checksum.js';
 import { lookupPortNext } from './dispatch.js';
-import { isQuotedContext, nearestIpLayer, pseudoHeaderSumFor, transportEndpoints } from './udp.js';
+import { isFragmentContext, isQuotedContext, nearestIpLayer, pseudoHeaderSumFor, transportEndpoints } from './udp.js';
 
 /** Flag letters in bit order (bit 0 = F … bit 7 = C); also the canonical letter order of `tcp.flags`. */
 export const TCP_FLAG_LETTERS = 'FSRPAUEC';
@@ -153,6 +153,7 @@ function decode(bytes: Uint8Array, offset: number, length: number, ctx?: CodecCo
   const fields: Record<string, FieldValue> = {};
   const fieldRanges: Record<string, readonly [number, number]> = {};
   const quoted = isQuotedContext(ctx);
+  const fragmented=isFragmentContext(ctx);
 
   if (avail >= 2) {
     fields.srcPort = readU16(bytes, offset);
@@ -206,7 +207,7 @@ function decode(bytes: Uint8Array, offset: number, length: number, ctx?: CodecCo
   }
 
   const optionError = decodeOptions(bytes, offset + TCP_MIN_HEADER, offset + hdrLen, fields, fieldRanges);
-  if (!quoted && nearestIpLayer(ctx)) {
+  if (!quoted&&!fragmented && nearestIpLayer(ctx)) {
     const pseudo = pseudoHeaderSumFor(ctx, IPPROTO_TCP, avail);
     if (pseudo !== undefined) fields.checksumValid = finishChecksum(onesSum(bytes, offset, avail, pseudo)) === 0;
   }
@@ -215,7 +216,7 @@ function decode(bytes: Uint8Array, offset: number, length: number, ctx?: CodecCo
   if (optionError !== undefined) out.error = optionError;
   const dataLen = avail - hdrLen;
   if (dataLen > 0) {
-    const app: ProtoName | undefined = quoted ? undefined : lookupPortNext('tcp.port', fields.dstPort as number, fields.srcPort as number, dataLen);
+    const app: ProtoName | undefined = quoted||fragmented ? undefined : lookupPortNext('tcp.port', fields.dstPort as number, fields.srcPort as number, dataLen);
     out.next = { proto: app ?? 'payload', offset: offset + hdrLen, length: dataLen };
   }
   return out;

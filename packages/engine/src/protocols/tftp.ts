@@ -1,3 +1,4 @@
+import { isHostName } from '../cli/parser.js';
 /**
  * protocols/tftp.ts — [S29] the TFTP daemon: the client of a `copy … tftp:` job and the server of `service tftp on`
  * (an NF-SERVER's `files:` store) and `tftp-server flash:<f>` (one flash file of a router or switch). RFC 1350, with
@@ -24,8 +25,8 @@
  *
  * The client (`tftp.transfer {owner, token, session?, op, server, remote, local, image?}`):
  *  • `put` sends WRQ, then DATA 1…n of the local content (`running`: the rendered running configuration; a file of
- *    `files:` or `flash:`; `startup`: `readFile('nvram', 'startup-config')`, which the device does not serve in this
- *    build: a reported gap, so the job answers fileNotFound), n = ⌊length / 512⌋ + 1;
+ *    `files:` or `flash:`; `startup`: `readFile('nvram', 'startup-config')`, the saved configuration rendered by the
+ *    device (W2b device, ruling RC8 (f)); fileNotFound while none is saved), n = ⌊length / 512⌋ + 1;
  *  • `get` sends RRQ; a copy into `flash:` (or an `image` copy) asks `tsize 0`, and the server's OACK size is checked
  *    against the flash before any DATA moves: for a name ending `.bin` the check counts `tsize × IMAGE_TRANSFER_SCALE`
  *    (the nominal size its image header will carry), else `tsize`. A copy that does not fit answers the OACK with
@@ -33,8 +34,8 @@
  *    (the image header's nominal size once DATA 1 holds it) and aborted with ERROR 3 at the first block that would
  *    overflow. The rule is the device's own (`flashWriteProblem`, device/device.ts);
  *  • the received file goes to the store through the `storage` action, or (`running`) is applied line by line through
- *    the `configure` action with `origin {via: 'tftp', address: server}`: a merge (D10, M-6). `startup` is refused before
- *    any packet (the device keeps nvram's startup-config out of the storage action in this build: a reported gap);
+ *    the `configure` action with `origin {via: 'tftp', address: server}`: a merge (D10, M-6); `startup` replaces the
+ *    saved configuration through the storage write of `nvram:startup-config` (W2b device, ruling RC8 (f); §3.4 step 3);
  *  • a transfer of more than TFTP_MAX_BLOCKS blocks is refused before it starts;
  *  • on a managed switch whose transport is dormant (D22) the job holds it awake through `ext.ipv4.transportHold
  *    {owner: 'tftp', key: <token>, hold: true}` for its lifetime (dally included) and releases it at the end;
@@ -65,7 +66,7 @@ import { IMAGE_HEADER_BYTES, IMAGE_TRANSFER_SCALE, type FileSystemId } from '../
 import { SEC, type SimTime } from '../contracts/time.js';
 import type { ProcessEvent, SocketErrorCode, SocketId, TftpResultEvent } from '../contracts/transport.js';
 import { configTextLinesOf } from '../cli/config-text.js';
-import { flashUsedBytes, flashWriteProblem } from '../device/device.js';
+import { NVRAM_STARTUP_CONFIG, flashUsedBytes, flashWriteProblem, isStoredFileName, storageWriteProblem } from '../device/device.js';
 import { imageHeaderNominalBytes } from '../io/schema.js';
 import { TFTP_ERROR, TFTP_MODE_OCTET, TFTP_OPCODE, tftpCodec } from '../pdu/codecs/tftp.js';
 import { dormantTransportEligible, transportHoldRequest } from './ip-upper.js';
@@ -124,8 +125,6 @@ export const tftpDoneText = (bytes: number, blocks: number, ns: SimTime): string
 export const TFTP_TOO_LARGE_TEXT = `% The file is too large for TFTP (at most ${TFTP_MAX_BLOCKS} blocks of ${TFTP_BLOCK_BYTES} bytes).`;
 /** @since P3c [S29] A job whose local side is not a file system of this device. */
 export const tftpNoFileSystemText = (fs: string): string => `% This device has no ${fs}: file system to copy with.`;
-/** @since P3c [S29] A copy into nvram's startup-config (not reachable through the storage action in this build). */
-export const TFTP_STARTUP_WRITE_TEXT = '% A copy into startup-config over TFTP is not available on this device.';
 /** @since P3c [S29] A server that cannot be reached at all (no route, no address, an ICMP error). */
 export const tftpUnreachableText = (server: IpAddress, why: string): string => `% The TFTP server ${server} cannot be reached: ${why}.`;
 /** @since P3c [S29] Some lines of a restored configuration were not accepted. */
@@ -182,10 +181,12 @@ export function tftpServerConfigOf(root: ConfigNode): TftpServerConfig {
   return { service, flash };
 }
 
-/** Does this device keep the file system `fs` (the device's `hasFileStore` rule, read through the ctx)? */
+/**
+ * Does this device keep the file system `fs`? The device's own rule, `ProcessCtx.hasFileStore` (ruling RC8 (f); W2b
+ * device): the daemon keeps no copy of it. A hand-built ctx without the member keeps no file system.
+ */
 function hasStore(ctx: ProcessCtx, fs: FileSystemId): boolean {
-  if (fs === 'files') return ctx.hasCapability('host');
-  return ctx.model.storage !== undefined;
+  return ctx.hasFileStore?.(fs) ?? false;
 }
 
 const UTF8_ENCODER = new TextEncoder();
@@ -243,6 +244,8 @@ interface Transfer {
 export function createTftp(): Process {
   const bySocket = new Map<SocketId, Transfer>();
   const byToken = new Map<string, Transfer>();
+  const resolving = new Map<string, { req: TransferRequest; startedAt: SimTime }>();
+  let nextLookup = 0;
   /** configure token → the job waiting for its config.result. */
   const configuring = new Map<string, { readonly req: TransferRequest; readonly bytes: number; readonly blocks: number; readonly startedAt: SimTime }>();
   const results: TftpResultEvent[] = [];
@@ -366,33 +369,44 @@ export function createTftp(): Process {
   // ── the client ──
 
   function start(ctx: ProcessCtx, req: TransferRequest): Action[] {
-    if (byToken.has(req.token) || configuring.has(`tftp:${req.token}`)) return refuse(ctx, req, tftpBusyTokenText(req.token));
-    if (!isIpv4(req.server)) return refuse(ctx, req, tftpIpv4OnlyText(req.server));
+    const previous = byToken.get(req.token);
+    if (previous?.answered === true) return [...close(previous), ...start(ctx, req)];
+    if (byToken.has(req.token) || [...resolving.values()].some((j) => j.req.token === req.token) || configuring.has(`tftp:${req.token}`)) return refuse(ctx, req, tftpBusyTokenText(req.token));
+    if (!isIpv4(req.server)) {
+      if (!isHostName(req.server)) return refuse(ctx, req, tftpIpv4OnlyText(req.server));
+      if (!ctx.model.processes.includes('dns-client')) return refuse(ctx, req, '% This device cannot resolve the remote host name.');
+      if (resolving.size >= 16) return refuse(ctx, req, '% Too many file transfers are resolving host names.');
+      const lookup = `tftp-dns:${++nextLookup}`;
+      resolving.set(lookup, { req, startedAt: ctx.now });
+      return [{ type: 'request', to: 'dns-client', req: { kind: 'dns.resolve', owner: NAME, token: lookup, name: req.server, qtype: 'A' } }];
+    }
     const local = req.local;
     let payload: Uint8Array | undefined;
     if ('fs' in local) {
+      if (!isStoredFileName(local.path) || local.path.length > 255 || /[\s:]/.test(local.path)) return refuse(ctx, req, tftpLocalRefusedText('invalid flat file name'));
       if (!hasStore(ctx, local.fs)) return refuse(ctx, req, tftpNoFileSystemText(local.fs));
       if (req.op === 'put') {
         const f = ctx.readFile(local.fs, local.path);
         if (f === undefined) return refuse(ctx, req, fill(CLI_MESSAGES.fileNotFound, { file: `${local.fs}:${local.path}` }));
         payload = UTF8_ENCODER.encode(f.content);
-      } else if (local.fs === 'nvram') {
-        return refuse(ctx, req, TFTP_STARTUP_WRITE_TEXT);
+      } else if (local.fs === 'nvram' && local.path !== NVRAM_STARTUP_CONFIG) {
+        // nvram: holds only the startup configuration (W2b device, ruling RC8 (f)): any other name is refused
+        return refuse(ctx, req, tftpLocalRefusedText(`nvram: holds only ${NVRAM_STARTUP_CONFIG}`));
       }
     } else if (req.op === 'put') {
       if (local.config === 'running') payload = UTF8_ENCODER.encode(ctx.config.render());
       else {
-        const f = hasStore(ctx, 'nvram') ? ctx.readFile('nvram', 'startup-config') : undefined;
-        if (f === undefined) return refuse(ctx, req, fill(CLI_MESSAGES.fileNotFound, { file: 'nvram:startup-config' }));
+        const f = hasStore(ctx, 'nvram') ? ctx.readFile('nvram', NVRAM_STARTUP_CONFIG) : undefined;
+        if (f === undefined) return refuse(ctx, req, fill(CLI_MESSAGES.fileNotFound, { file: `nvram:${NVRAM_STARTUP_CONFIG}` }));
         payload = UTF8_ENCODER.encode(f.content);
       }
-    } else if (local.config === 'startup') {
-      return refuse(ctx, req, TFTP_STARTUP_WRITE_TEXT);
+    } else if (local.config === 'startup' && !hasStore(ctx, 'nvram')) {
+      return refuse(ctx, req, tftpNoFileSystemText('nvram'));
     }
     if (payload !== undefined && blocksOf(payload.length) > TFTP_MAX_BLOCKS) return refuse(ctx, req, TFTP_TOO_LARGE_TEXT);
 
     nextSocket++;
-    const socket = `${NAME}#${nextSocket}`;
+    const socket = `${NAME}:transfer:${nextSocket}`;
     const t: Transfer = {
       token: req.token,
       socket,
@@ -459,6 +473,12 @@ export function createTftp(): Process {
       stored++;
       return [{ type: 'storage', op: 'write', fs: local.fs, path: local.path, file: { content } }, ...finishClient(ctx, t, true)];
     }
+    if (local.config === 'startup') {
+      // `startup` (§3.4 step 3; ruling RC8 (f), W2b device): the device replaces its saved configuration with the text
+      // through the storage write of nvram:startup-config (never a stored file); the running configuration is untouched
+      stored++;
+      return [{ type: 'storage', op: 'write', fs: 'nvram', path: NVRAM_STARTUP_CONFIG, file: { content } }, ...finishClient(ctx, t, true)];
+    }
     // `running`: a merge through the configure seam (D10, M-6); the job ends at its config.result
     t.answered = true;
     const lines = content.split(/\r?\n/).filter((l) => l.trim() !== '' && !l.trimStart().startsWith('!') && l.trim() !== 'end');
@@ -519,11 +539,11 @@ export function createTftp(): Process {
       if (blocksOf(payload.length) > TFTP_MAX_BLOCKS) return refuseRequest(ctx, ev, TFTP_ERROR.undefined, TFTP_ERROR_TEXT.tooLarge);
     } else {
       if (!cfg.service || !hasStore(ctx, 'files')) return refuseRequest(ctx, ev, TFTP_ERROR.accessViolation, TFTP_ERROR_TEXT.noWrite);
-      if (name === '' || /[/\\:\s]/.test(name)) return refuseRequest(ctx, ev, TFTP_ERROR.accessViolation, TFTP_ERROR_TEXT.badName);
+      if (!isStoredFileName(name) || name.length > 255 || /[:\s]/.test(name)) return refuseRequest(ctx, ev, TFTP_ERROR.accessViolation, TFTP_ERROR_TEXT.badName);
     }
     nextSocket++;
     nextSession++;
-    const socket = `${NAME}#${nextSocket}`;
+    const socket = `${NAME}:transfer:${nextSocket}`;
     const src = ownTarget(ctx, ev.to);
     const t: Transfer = {
       token: `srv-${nextSession}`,
@@ -618,6 +638,19 @@ export function createTftp(): Process {
     if (f.block === t.block && t.block > 0) return [packet(t.socket, t.peer, t.peerPort as number, { opcode: TFTP_OPCODE.ack, block: t.block }, t.src)]; // a duplicate
     if (t.phase === 'dally' || f.block !== t.block + 1) return [];
     t.retries = 0;
+    // Reject a startup restore before acknowledging a block that cannot be stored. Both
+    // destination spellings use the same NVRAM slot; the old configuration stays intact.
+    const local = t.req?.local;
+    const startupTarget = local !== undefined && ('config' in local ? local.config === 'startup' : local.fs === 'nvram');
+    if (t.role === 'client' && startupTarget && ctx.model.storage !== undefined) {
+      const bytes = data.length < TFTP_BLOCK_BYTES
+        ? UTF8_ENCODER.encode(new TextDecoder().decode(concat([...t.chunks, data], t.received + data.length))).length
+        : t.received + data.length;
+      if (bytes > ctx.model.storage.nvramBytes) {
+        return [packet(t.socket, t.peer, t.peerPort as number, errorFields(TFTP_ERROR.diskFull, TFTP_ERROR_TEXT.diskFull)),
+          ...finishClient(ctx, t, false, `Startup configuration needs ${bytes} bytes; nvram: holds ${ctx.model.storage.nvramBytes}.`)];
+      }
+    }
     // a client get into flash: checked as blocks arrive (a server that ignored tsize; the header's nominal size)
     const path = t.role === 'client' ? flashTarget(t) : undefined;
     if (path !== undefined) {
@@ -627,6 +660,16 @@ export function createTftp(): Process {
       if (p !== undefined) {
         debug(ctx, `job ${t.token}: block ${f.block} would overflow flash`, { token: t.token, block: f.block });
         return [packet(t.socket, t.peer, t.peerPort as number, errorFields(p.code, TFTP_ERROR_TEXT.diskFull)), ...finishClient(ctx, t, false, p.message)];
+      }
+    }
+    if (data.length < TFTP_BLOCK_BYTES) {
+      const local = t.req?.local;
+      const fs = t.role === 'server' ? 'files' : local !== undefined && 'fs' in local ? local.fs : undefined;
+      const name = t.role === 'server' ? t.file : local !== undefined && 'fs' in local ? local.path : undefined;
+      if (fs !== undefined && fs !== 'nvram' && name !== undefined) {
+        const content = new TextDecoder().decode(concat([...t.chunks, data], t.received + data.length));
+        const problem = storageWriteProblem(ctx.files(fs).map((f) => f.path), name, content);
+        if (problem !== undefined) return [packet(t.socket, t.peer, t.peerPort as number, errorFields(TFTP_ERROR.diskFull, problem)), ...abort(ctx, t, problem)];
       }
     }
     t.chunks.push(data);
@@ -700,7 +743,8 @@ export function createTftp(): Process {
     if (job === undefined) return [];
     configuring.delete(ev.token);
     const rejected = ev.result.lines.filter((l) => !l.ok).length;
-    return answer(ctx, job.req, job.startedAt, true, job.bytes, job.blocks, undefined, rejected > 0 ? tftpConfigRejectedText(rejected) : undefined);
+    return answer(ctx, job.req, job.startedAt, ev.result.ok, job.bytes, job.blocks,
+      ev.result.ok ? undefined : `${tftpConfigRejectedText(rejected)} Accepted lines remain applied.`);
   }
 
   return {
@@ -725,11 +769,29 @@ export function createTftp(): Process {
     },
 
     onRequest(ctx, req): Action[] {
-      return req.kind === 'tftp.transfer' ? start(ctx, req) : [];
+      if ((req.kind === 'file.write' || req.kind === 'file.delete') && hasStore(ctx, 'files')) {
+        if (typeof req.path !== 'string' || req.kind === 'file.write' && typeof req.content !== 'string') return [];
+        return [{ type: 'storage', op: req.kind === 'file.write' ? 'write' : 'delete', fs: 'files', path: req.path, ...(req.kind === 'file.write' ? { file: { content: req.content } } : {}) }];
+      }
+      if (req.kind === 'tftp.transfer') return start(ctx, req);
+      if (req.kind === 'job.abort') {
+        const pending = [...resolving.entries()].find(([, j]) => j.req.session === req.session);
+        if (pending !== undefined) { resolving.delete(pending[0]); return answer(ctx, pending[1].req, pending[1].startedAt, false, 0, 0, '% Copy cancelled.'); }
+        const transfer = [...byToken.values()].find((t) => !t.answered && t.phase !== 'dally' && t.req?.session === req.session);
+        if (transfer !== undefined) return abort(ctx, transfer, '% Copy cancelled.');
+      }
+      return [];
     },
 
     onEvent(ctx, ev: ProcessEvent): Action[] {
       switch (ev.kind) {
+        case 'dns.result': {
+          const job = resolving.get(ev.token);
+          if (job === undefined || ev.qtype !== 'A' || ev.name.toLowerCase().replace(/\.$/, '') !== job.req.server.toLowerCase().replace(/\.$/, '')) return [];
+          resolving.delete(ev.token);
+          const address = ev.addresses.find(isIpv4);
+          return address === undefined ? answer(ctx, job.req, job.startedAt, false, 0, 0, `% Could not resolve ${job.req.server}: ${ev.rcode}.`) : start(ctx, { ...job.req, server: address });
+        }
         case 'sock.datagram':
           return onDatagram(ctx, ev);
         case 'sock.error':

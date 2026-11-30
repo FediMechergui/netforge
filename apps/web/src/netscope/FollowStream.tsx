@@ -69,6 +69,23 @@ export function FollowStream({ result, loading, error, note, onClose }: FollowSt
             ))}
           </pre>
         )}
+        {result && (
+          <div className={result.gaps.length > 0 ? 'ns-err' : 'ns-note'} role={result.gaps.length > 0 ? 'alert' : 'note'}>
+            {result.gaps.length > 0 ? (
+              <>
+                Capture gap detected. The missing sequence bytes are not shown, and decoded messages do not bridge these gaps:{' '}
+                {result.gaps.map((gap, i) => (
+                  <span key={`${gap.from}:${gap.start}:${i}`}>
+                    {i > 0 ? '; ' : ''}{gap.from === 0 ? 'A → B' : 'B → A'} bytes {gap.start}–{gap.end - 1} ({fmtBytes(gap.bytes)})
+                  </span>
+                ))}
+                . A capture also cannot establish whether bytes before its first or after its last observed segment were missed.
+              </>
+            ) : (
+              'No internal sequence gaps were observed. This does not prove the capture includes bytes sent before it started or after it ended.'
+            )}
+          </div>
+        )}
         {result?.http && result.http.length > 0 && (
           <div className="ns-stats">
             <section>

@@ -177,13 +177,15 @@ describe('ipv6 extension headers', () => {
     expect(fillLinkField('ipv6-frag', {}, 'udp')).toEqual({ nextHeader: IPPROTO_UDP });
   });
 
-  it('a non-atomic fragment carries raw payload (no reassembly in P1)', () => {
+  it('decodes the first fragment transport header and keeps later fragments opaque', () => {
+    const partial=new Uint8Array(16);partial.set([0,1,0,2,0,32,0xab,0xcd]);
     const first = encodeLayers([
       v6('::1', '::2', IPPROTO_FRAGMENT),
       { proto: 'ipv6-frag', fields: { nextHeader: IPPROTO_UDP, offset: 0, more: true, id: 5 } },
-      { proto: 'payload', fields: { data: new Uint8Array(16) } },
+      { proto: 'payload', fields: { data: partial } },
     ]);
-    expect(protos(decodeLayers(first, 'ipv6'))).toEqual(['ipv6', 'ipv6-frag', 'payload']);
+    expect(protos(decodeLayers(first, 'ipv6'))).toEqual(['ipv6', 'ipv6-frag', 'udp', 'payload']);
+    expect(decodeLayers(first,'ipv6')[2]!.fields.checksumValid).toBeUndefined();
     const later = encodeLayers([
       v6('::1', '::2', IPPROTO_FRAGMENT),
       { proto: 'ipv6-frag', fields: { nextHeader: IPPROTO_UDP, offset: 2, more: false, id: 5 } },

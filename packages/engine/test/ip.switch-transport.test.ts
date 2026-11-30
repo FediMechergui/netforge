@@ -173,6 +173,8 @@ describe('ip.switch-transport (D22): the wake-up lines', () => {
       ['logger', '', 'logging host', '', ''],
       ['logger', '', 'logging', '', '<address>'],
       ['tftp', '', 'tftp-server', '', ''], // P3c [S29] (ARCHITECTURE-P3C §4.3)
+      ['snmp-agent', '', 'snmp-server community', '', ''], // P3c [S33] (ARCHITECTURE-P3C §4.3)
+      ['snmp-agent', '', 'snmp-server user + snmp-server group', '', ''], // P3c [C23]: v3-only agent
     ]);
     expect(Object.isFrozen(DORMANT_TRANSPORT_OWNERS)).toBe(true);
   });

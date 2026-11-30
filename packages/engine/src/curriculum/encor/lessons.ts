@@ -1,0 +1,54 @@
+import type { CourseModule } from '../../contracts/curriculum.js';
+
+export const ENCOR_MODULES: readonly CourseModule[] = [
+  {
+    id: 'encor-high-availability',
+    title: 'High availability',
+    summary: 'Use gateway redundancy and verify recovery against actual service traffic.',
+    lessons: [
+      {
+        id: 'encor-first-hop',
+        title: 'Keep the default gateway available',
+        outcome: 'Configure an active/standby virtual gateway, select the preferred active router, and prove that a client keeps reaching a service after that router fails.',
+        theory: '',
+        lab: 'encor-first-hop',
+        estimatedMinutes: 18,
+        topic: 'High availability',
+      },
+      {
+        id: 'encor-hsrp-interface-tracking',
+        title: 'Keep gateway priority tied to the path',
+        outcome: 'Track an uplink line protocol, lower HSRP priority when that path fails, keep client traffic on the surviving router, and verify preferred-router recovery.',
+        theory: '',
+        lab: 'encor-hsrp-interface-tracking',
+        estimatedMinutes: 20,
+        topic: 'High availability',
+      },
+    ],
+  },
+  {
+    id: 'encor-campus-switching',
+    title: 'Campus switching',
+    summary: 'Recover resilient trunks by checking link aggregation and per-VLAN spanning-tree state.',
+    lessons: [
+      {
+        id: 'encor-campus-etherchannel',
+        title: 'Restore a resilient campus uplink',
+        outcome: 'Configure compatible LACP modes and member settings, verify the bundle forwards as one logical trunk, and preserve reachability after a member-link loss.',
+        theory: '',
+        lab: 'encor-campus-etherchannel',
+        estimatedMinutes: 20,
+        topic: 'Campus switching',
+      },
+      {
+        id: 'encor-campus-spanning-tree',
+        title: 'Place spanning-tree roots by VLAN',
+        outcome: 'Choose a stable root and backup per VLAN, explain why redundant paths block, and verify the selected path remains connected without a loop.',
+        theory: '',
+        lab: 'encor-campus-stp',
+        estimatedMinutes: 20,
+        topic: 'Campus switching',
+      },
+    ],
+  },
+];

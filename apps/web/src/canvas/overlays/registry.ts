@@ -43,7 +43,7 @@ import {
   type NeighboursModel,
 } from './neighbours-model';
 import { buildL2Overlay, deriveDeviceL2, type DeviceL2, type L2OverlayModel } from './l2-model';
-import { buildOspfOverlay, deriveDeviceOspf, type DeviceOspf, type OspfOverlayModel } from './ospf-model';
+import { buildOspfOverlay, deriveDeviceOspf, deriveDeviceOspf6, type DeviceOspf, type OspfOverlayModel } from './ospf-model';
 import {
   buildQosLayerModel,
   deriveDeviceQos,
@@ -138,6 +138,7 @@ const stpPerDevice = lazyMemo<DeviceStp>(() => deriveDeviceStp);
 const capwapPerDevice = lazyMemo<DeviceCapwap>(() => deriveDeviceCapwap);
 const qosPerDevice = lazyMemo<DeviceQos>(() => deriveDeviceQos);
 const ospfPerDevice = lazyMemo<DeviceOspf>(() => deriveDeviceOspf);
+const ospf6PerDevice = lazyMemo<DeviceOspf>(() => deriveDeviceOspf6);
 const wanPerDevice = lazyMemo<DeviceWan>(() => deriveDeviceWan);
 const eigrpPerDevice = lazyMemo<DeviceEigrp>(() => deriveDeviceEigrp);
 const routePerDevice = lazyMemo<DeviceRoute>(() => deriveDeviceRoute);
@@ -268,7 +269,7 @@ export const OSPF_OVERLAY: OverlayModule<DeviceOspf, OspfOverlayModel, 'ospf'> =
   select: (snapshot: SimSnapshot) => selectAll(snapshot, ospfPerDevice()),
   sync: (input: OverlaySyncInput) =>
     input.state.ospf && input.snapshot !== null
-      ? buildOspfOverlay(input.snapshot, { area: input.state.ospfArea, now: input.now, reducedMotion: input.reducedMotion === true }, ospfPerDevice())
+      ? buildOspfOverlay(input.snapshot, { family: input.state.ospfFamily, area: input.state.ospfArea, now: input.now, reducedMotion: input.reducedMotion === true }, input.state.ospfFamily === 6 ? ospf6PerDevice() : ospfPerDevice())
       : null,
 });
 
@@ -419,6 +420,7 @@ export const TOPO_OVERLAY_DEFAULTS: Readonly<TopoOverlayState> = Object.freeze({
   qos: false,
   ospf: false,
   ospfArea: null,
+  ospfFamily: 4,
   wan: false,
   eigrp: false,
   eigrpPrefix: null,

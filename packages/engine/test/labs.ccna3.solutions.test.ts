@@ -19,7 +19,7 @@
  *     task passes — full marks;
  *   • grading is read-only (same clock, trace head and PDU count) and repeatable (two evaluations are equal).
  *
- * Static cases: the lab names come from `CCNA3_LAB_ORDER` — every lab of the eleven lab files (the ten W5 area files and
+ * Static cases: the lab names come from `CCNA3_LAB_ORDER` — every lab of the thirteen lab files (the ten W5 area files and
  * W6's automation.ts, §9.2 item 40g) is named there exactly once (a lab the order does not know is refused), sits in the file its area owns (§11.2, rule 18), and `CCNA3_LABS`
  * follows that order; the order itself follows the lesson skeleton; `SCENARIOS` is the templates, then the CCNA 1,
  * CCNA 2 and CCNA 3 labs; the kit writes P3 topologies with the 1.3 schema; no lab file imports the catalogue it is
@@ -40,6 +40,7 @@ import { createCatalog } from '../src/device/catalog/index.js';
 import { PROCESS_FACTORIES } from '../src/protocols/index.js';
 import { evaluateLab } from '../src/sim/lab-checks.js';
 import { createSimulation } from '../src/sim/simulation.js';
+import { applyP3cLabActions } from './p3c-lab-actions.js';
 import {
   ACL_STANDARD_LOGINS,
   CCNA3_ACL_LABS,
@@ -47,6 +48,8 @@ import {
   CCNA3_DISCOVERY_LABS,
   CCNA3_EIGRP_LABS,
   CCNA3_HARDENING_LABS,
+  CCNA3_MGMT_LABS,
+  CCNA3_FILES_LABS,
   CCNA3_LABS,
   CCNA3_LAB_ORDER,
   CCNA3_OSPF_LABS,
@@ -75,7 +78,7 @@ const LOGIN_LINE_NS = 5 * SEC;
 const catalog = createCatalog(PROCESS_FACTORIES);
 
 /**
- * The eleven lab files (§11.2: each owned by the area that knows the feature), with the labs their lessons give them:
+ * The thirteen lab files (§11.2: each owned by the area that knows the feature), with the labs their lessons give them:
  * the ten W5 area files and W6's automation.ts (§9.2 item 40g). Since the [S32] flip step (W6b, §9.2 item 40m) that
  * file's array holds both automation labs, 38 and 40 (`ccna3-script-inventory`).
  */
@@ -83,7 +86,7 @@ const FILES: readonly { file: string; labs: readonly ScenarioInfo[]; names: read
   {
     file: 'ospf',
     labs: CCNA3_OSPF_LABS,
-    names: ['ccna3-ospf-dr-election', 'ccna3-ospf-single-area', 'ccna3-ospf-cost', 'ccna3-ospf-default-route', 'ccna3-troubleshoot-ospf'],
+    names: ['ccna3-ospf-dr-election', 'ccna3-ospf-single-area', 'ccna3-ospf-cost', 'ccna3-ospf-default-route', 'ccna3-troubleshoot-ospf', 'ccna3-ospf-multi-area', 'ccna3-ospf-ipv6'],
   },
   { file: 'eigrp', labs: CCNA3_EIGRP_LABS, names: ['ccna3-eigrp-feasible-successor', 'ccna3-troubleshoot-eigrp'] },
   { file: 'acl', labs: CCNA3_ACL_LABS, names: ['ccna3-acl-standard', 'ccna3-acl-extended', 'ccna3-acl-edit-verify'] },
@@ -93,8 +96,10 @@ const FILES: readonly { file: string; labs: readonly ScenarioInfo[]; names: read
   { file: 'qos', labs: CCNA3_QOS_LABS, names: ['ccna3-qos-voice-first'] },
   { file: 'discovery', labs: CCNA3_DISCOVERY_LABS, names: ['ccna3-discover-neighbours'] },
   { file: 'time', labs: CCNA3_TIME_LABS, names: ['ccna3-time-and-logs'] },
+  { file: 'mgmt', labs: CCNA3_MGMT_LABS, names: ['ccna3-watch-the-network'] },
+  { file: 'files', labs: CCNA3_FILES_LABS, names: ['ccna3-backup-and-upgrade'] },
   { file: 'troubleshooting', labs: CCNA3_TROUBLESHOOTING_LABS, names: ['ccna3-troubleshoot-enterprise'] },
-  { file: 'automation', labs: CCNA3_AUTOMATION_LABS, names: ['ccna3-restconf-change', 'ccna3-script-inventory'] },
+  { file: 'automation', labs: CCNA3_AUTOMATION_LABS, names: ['ccna3-restconf-change', 'ccna3-playbook-vlans', 'ccna3-script-inventory'] },
 ];
 
 /**
@@ -113,7 +118,7 @@ const LEARNER_LOGINS: Readonly<Record<string, readonly { readonly from: string; 
   'ccna3-script-inventory': SCRIPT_LAB_RUNS,
 };
 
-/** Every lab of the eleven files, in file order. */
+/** Every lab of the thirteen files, in file order. */
 const ALL_FILE_LABS: readonly ScenarioInfo[] = FILES.flatMap((f) => f.labs);
 
 /** The lessons of the skeleton in teaching order, with the title of the module that holds each. */
@@ -154,6 +159,7 @@ function applySolution(sim: Simulation, lab: ScenarioInfo): void {
     }
     sim.cli.close(s);
   }
+  applyP3cLabActions(sim, lab.name);
   sim.runToIdle();
 }
 
@@ -170,13 +176,13 @@ function failures(sim: Simulation, lab: ScenarioInfo): string[] {
 }
 
 describe('CCNA3 labs: the catalogue', () => {
-  it('names the 21 labs of the approved plan in course order, each once', () => {
-    expect(CCNA3_LAB_ORDER).toHaveLength(21);
+  it('names the 26 labs of the approved plan in course order, each once', () => {
+    expect(CCNA3_LAB_ORDER).toHaveLength(26);
     expect(new Set(CCNA3_LAB_ORDER).size).toBe(CCNA3_LAB_ORDER.length);
     for (const name of CCNA3_LAB_ORDER) expect(name).toMatch(/^ccna3(-[a-z0-9]+)+$/);
   });
 
-  it('takes the lab names from CCNA3_LAB_ORDER: every lab of the eleven files is named there once, and CCNA3_LABS follows it', () => {
+  it('takes the lab names from CCNA3_LAB_ORDER: every lab of the thirteen files is named there once, and CCNA3_LABS follows it', () => {
     const names = ALL_FILE_LABS.map((l) => l.name);
     // no lab twice, in one file or across two
     expect(new Set(names).size).toBe(names.length);
@@ -295,7 +301,7 @@ for (const lab of CCNA3_LABS) {
     it('builds a P3-profile world whose schema can express it', () => {
       const topo = lab.build();
       expect(topo.profile).toBe('P3');
-      expect(topo.schema).toBe(TOPOLOGY_SCHEMA_ID_1_3);
+      expect(topo.schema).toBe(lab.name === 'ccna3-backup-and-upgrade' ? 'netforge.topology/1.4' : TOPOLOGY_SCHEMA_ID_1_3);
       expect(topo.schema).toBe(schemaIdFor(topo));
       expect(topo.seed).toBeTypeOf('number');
       const sim = createSimulation({ seed: lab.seed ?? 1 });

@@ -28,6 +28,8 @@ import type {
   OspfInterfaceRow,
   OspfIsmState,
   OspfNeighborRow,
+  Ospf6InterfaceRow,
+  Ospf6NeighborRow,
   OspfNetworkType,
   OspfNsmState,
   PortId,
@@ -139,13 +141,17 @@ export function waitDrainFraction(row: Pick<OspfInterfaceRow, 'state' | 'stateSi
 // ── per device ───────────────────────────────────────────────────────────────
 
 /** A device's OSPF rows. */
+type OverlayInterface = Pick<OspfInterfaceRow, 'port' | 'area' | 'state' | 'cost' | 'networkType' | 'passive' | 'stateSince' | 'waitUntil' | 'neighbors' | 'adjacent'> & { rejected?: OspfInterfaceRow['rejected'] | string };
+type OverlayNeighbor = Pick<OspfNeighborRow, 'port' | 'routerId' | 'state'>;
 export interface DeviceOspf {
   /** `ospf-interfaces` rows by port, in row order. */
-  readonly interfaces: ReadonlyMap<PortId, OspfInterfaceRow>;
+  readonly interfaces: ReadonlyMap<PortId, OverlayInterface>;
   /** `ospf-neighbors` rows by port, in row order. */
-  readonly neighbors: ReadonlyMap<PortId, readonly OspfNeighborRow[]>;
+  readonly neighbors: ReadonlyMap<PortId, readonly OverlayNeighbor[]>;
   /** The router id in use (from any interface row), when OSPF runs. */
   readonly routerId?: Ipv4Address;
+  /** Present when the device has active interfaces in area 0 and at least one other area. */
+  readonly abr?: true;
 }
 
 const EMPTY_OSPF: DeviceOspf = Object.freeze({ interfaces: new Map(), neighbors: new Map() });
@@ -163,27 +169,35 @@ function isNeighborRow(r: Record<string, unknown>): boolean {
 }
 
 /** Derive a device's OSPF rows. Pure in the device object. */
-export function deriveDeviceOspf(d: DeviceSnapshot): DeviceOspf {
-  const ifRows = rowsOf(d, 'ospf-interfaces');
+export function deriveDeviceOspf(d: DeviceSnapshot, family: 4 | 6 = 4): DeviceOspf {
+  const ifRows = rowsOf(d, family === 4 ? 'ospf-interfaces' : 'ospf6-interfaces');
   if (ifRows.length === 0) return EMPTY_OSPF;
-  const interfaces = new Map<PortId, OspfInterfaceRow>();
+  const interfaces = new Map<PortId, OverlayInterface>();
+  const neighbors = new Map<PortId, OverlayNeighbor[]>();
+  for (const r of rowsOf(d, family === 4 ? 'ospf-neighbors' : 'ospf6-neighbors')) {
+    if (!isNeighborRow(r)) continue;
+    const row = r as unknown as OspfNeighborRow | Ospf6NeighborRow;
+    const list = neighbors.get(row.port) ?? [];
+    list.push(row); neighbors.set(row.port, list);
+  }
   let routerId: Ipv4Address | undefined;
   for (const r of ifRows) {
     if (!isInterfaceRow(r)) continue;
-    const row = r as unknown as OspfInterfaceRow;
+    const v6 = r as unknown as Ospf6InterfaceRow;
+    const adjacent = neighbors.get(v6.port) ?? [];
+    const row: OverlayInterface = family === 4 ? r as unknown as OspfInterfaceRow : {
+      port: v6.port, area: v6.area, state: v6.state, cost: v6.cost, networkType: v6.type, stateSince: v6.updatedAt,
+      neighbors: adjacent.length, adjacent: adjacent.filter((n) => n.state === 'full').length,
+      passive: v6.passive === true, ...(v6.rejected === undefined ? {} : { rejected: v6.rejected }),
+    };
     interfaces.set(row.port, row);
-    if (routerId === undefined && typeof row.routerId === 'string' && row.routerId !== '') routerId = row.routerId;
+    if (routerId === undefined && typeof r['routerId'] === 'string' && r['routerId'] !== '') routerId = r['routerId'];
   }
-  const neighbors = new Map<PortId, OspfNeighborRow[]>();
-  for (const r of rowsOf(d, 'ospf-neighbors')) {
-    if (!isNeighborRow(r)) continue;
-    const row = r as unknown as OspfNeighborRow;
-    let list = neighbors.get(row.port);
-    if (list === undefined) neighbors.set(row.port, (list = []));
-    list.push(row);
-  }
-  return routerId === undefined ? { interfaces, neighbors } : { interfaces, neighbors, routerId };
+  const areas = new Set([...interfaces.values()].filter((row) => row.state !== 'down').map((row) => row.area));
+  return { interfaces, neighbors, ...(routerId === undefined ? {} : { routerId }), ...(areas.has('0.0.0.0') && areas.size > 1 ? { abr: true as const } : {}) };
 }
+
+export const deriveDeviceOspf6 = (device: DeviceSnapshot): DeviceOspf => deriveDeviceOspf(device, 6);
 
 /** Every area with an OSPF interface on some device, in numeric order. */
 export function ospfAreasOf(snapshot: SimSnapshot, perDevice: (d: DeviceSnapshot) => DeviceOspf = deriveDeviceOspf): OspfAreaId[] {
@@ -203,9 +217,9 @@ export function chooseOspfArea(areas: readonly OspfAreaId[], wanted: OspfAreaId 
 export interface OspfRefusal {
   readonly glyph: string;
   readonly reason: string;
-  readonly from: Ipv4Address;
-  readonly routerId: Ipv4Address;
-  readonly at: SimTime;
+  readonly from?: string;
+  readonly routerId?: Ipv4Address;
+  readonly at?: SimTime;
 }
 
 /** One OSPF interface (drawn at its port anchor when it is cabled). */
@@ -262,6 +276,8 @@ export interface OspfAreaZone {
 
 /** The OSPF overlay's full render model. */
 export interface OspfOverlayModel {
+  readonly family: 4 | 6;
+  readonly abrs: readonly DeviceId[];
   /** The area kept (null: every area). */
   readonly area: OspfAreaId | null;
   /** Areas the selector offers, in numeric order. */
@@ -273,6 +289,7 @@ export interface OspfOverlayModel {
 
 /** Options of `buildOspfOverlay`. */
 export interface OspfOverlayOptions {
+  readonly family?: 4 | 6;
   /** `topoOverlays.ospfArea` (null = every area). */
   readonly area?: OspfAreaId | null;
   /** Current sim time (draining bars). */
@@ -302,7 +319,7 @@ function endState(own: DeviceOspf, port: PortId, far: { ospf: DeviceOspf; isOspf
 export function buildOspfOverlay(
   snapshot: SimSnapshot,
   opts: OspfOverlayOptions,
-  derive: (d: DeviceSnapshot) => DeviceOspf = deriveDeviceOspf,
+  derive: (d: DeviceSnapshot) => DeviceOspf = opts.family === 6 ? deriveDeviceOspf6 : deriveDeviceOspf,
 ): OspfOverlayModel {
   const derived = new Map<DeviceSnapshot, DeviceOspf>();
   const perDevice = (d: DeviceSnapshot): DeviceOspf => {
@@ -312,8 +329,10 @@ export function buildOspfOverlay(
   };
   const areas = ospfAreasOf(snapshot, perDevice);
   const area = chooseOspfArea(areas, opts.area);
-  if (areas.length === 0) return { area: null, areas, zones: [], ports: [], links: [] };
-  const inArea = (row: OspfInterfaceRow): boolean => area === null || row.area === area;
+  const family = opts.family ?? 4;
+  const abrs = snapshot.devices.filter((d) => perDevice(d).abr === true).map((d) => d.id);
+  if (areas.length === 0) return { family, abrs, area: null, areas, zones: [], ports: [], links: [] };
+  const inArea = (row: OverlayInterface): boolean => area === null || row.area === area;
 
   const byId = new Map<DeviceId, DeviceSnapshot>();
   for (const d of snapshot.devices) byId.set(d.id, d);
@@ -346,6 +365,7 @@ export function buildOspfOverlay(
       const refused: OspfRefusal | undefined =
         row.rejected === undefined
           ? undefined
+          : typeof row.rejected === 'string' ? { glyph: OSPF_REFUSED_GLYPH, reason: row.rejected }
           : { glyph: OSPF_REFUSED_GLYPH, reason: row.rejected.reason, from: row.rejected.from, routerId: row.rejected.routerId, at: row.rejected.at };
       ports.push({
         device: d.id,
@@ -401,5 +421,5 @@ export function buildOspfOverlay(
       ends: ospfEnds.map((e) => e.side),
     });
   }
-  return { area, areas, zones, ports, links };
+  return { family, abrs, area, areas, zones, ports, links };
 }

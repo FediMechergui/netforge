@@ -32,7 +32,10 @@
  * '<iface> group <g>'). stateSnapshot: { groups: [{ iface, group, version, state, priority, preempt, virtualIp,
  * virtualMac, active, standby }] }.
  *
- * ponytail: no authentication, no interface tracking, no `standby use-bia`, no msec timers, hello and hold times
+ * `track <id> interface <if> line-protocol` objects can lower a group's effective priority through
+ * `standby [<g>] track <id> decrement <n>`. A down or missing object applies its decrement; recovery restores it.
+ *
+ * ponytail: no authentication, no `standby use-bia`, no msec timers, hello and hold times
  * are not learned from the active router.
  */
 import { IPV4_ANY, ipv4ToU32, isIpv4, type Ipv4Address, type MacAddress } from '../contracts/addr.js';
@@ -70,6 +73,8 @@ export interface HsrpGroupConfig {
   /** Configured virtual address; absent = learn it from the active router. */
   virtualIp?: Ipv4Address;
   priority: number;
+  /** Tracked interface objects and the priority decrement applied while each object is down. */
+  tracks: { objectId: number; decrement: number; iface?: PortId }[];
   preempt: boolean;
   /** `preempt delay minimum <s>`, seconds (0 = none). */
   preemptDelayS: number;
@@ -79,13 +84,21 @@ export interface HsrpGroupConfig {
 
 /** Every configured group of every interface, in config order (interface, then group). */
 export function hsrpConfig(ctx: Pick<ProcessCtx, 'config' | 'ports'>): HsrpGroupConfig[] {
+  const trackTargets = new Map<number, PortId>();
+  for (const l of configTextLinesOf(ctx.config.root)) {
+    const t = l.tokens;
+    if (l.negate || l.context.length !== 0 || t[0] !== 'track' || t[2] !== 'interface' || t[4] !== 'line-protocol') continue;
+    const objectId = Number(t[1]);
+    const iface = t[3];
+    if (Number.isInteger(objectId) && iface !== undefined && ctx.ports.has(iface)) trackTargets.set(objectId, iface);
+  }
   const versions = new Map<PortId, 1 | 2>();
   const groups = new Map<string, HsrpGroupConfig>();
   const get = (iface: PortId, group: number): HsrpGroupConfig => {
     const key = `${iface}|${group}`;
     let g = groups.get(key);
     if (g === undefined) {
-      g = { iface, group, version: HSRP_DEFAULT_VERSION, priority: HSRP_DEFAULT_PRIORITY, preempt: false, preemptDelayS: 0, helloMs: HSRP_DEFAULT_HELLO_MS, holdMs: HSRP_DEFAULT_HOLD_MS };
+      g = { iface, group, version: HSRP_DEFAULT_VERSION, priority: HSRP_DEFAULT_PRIORITY, tracks: [], preempt: false, preemptDelayS: 0, helloMs: HSRP_DEFAULT_HELLO_MS, holdMs: HSRP_DEFAULT_HOLD_MS };
       groups.set(key, g);
     }
     return g;
@@ -94,7 +107,7 @@ export function hsrpConfig(ctx: Pick<ProcessCtx, 'config' | 'ports'>): HsrpGroup
   for (const l of configTextLinesOf(ctx.config.root)) {
     const head = l.context[0];
     const t = l.tokens;
-    if (l.context.length !== 1 || head?.[0] !== 'interface' || head[1] === undefined || t[0] !== 'standby' || !ctx.ports.has(head[1])) continue;
+    if (l.negate || l.context.length !== 1 || head?.[0] !== 'interface' || head[1] === undefined || t[0] !== 'standby' || !ctx.ports.has(head[1])) continue;
     const iface = head[1];
     if (t[1] === 'version') {
       if (t[2] === '2') versions.set(iface, 2);
@@ -116,6 +129,12 @@ export function hsrpConfig(ctx: Pick<ProcessCtx, 'config' | 'ports'>): HsrpGroup
     } else if (what === 'priority') {
       const n = Number(t[at + 1]);
       if (Number.isInteger(n) && n >= 0 && n <= 255) get(iface, group).priority = n;
+    } else if (what === 'track' && t[at + 2] === 'decrement') {
+      const objectId = Number(t[at + 1]);
+      const decrement = Number(t[at + 3]);
+      if (Number.isInteger(objectId) && Number.isInteger(decrement) && decrement >= 1 && decrement <= 255) {
+        get(iface, group).tracks.push({ objectId, decrement, ...(trackTargets.has(objectId) ? { iface: trackTargets.get(objectId) } : {}) });
+      }
     } else if (what === 'preempt') {
       const g = get(iface, group);
       g.preempt = true;
@@ -157,6 +176,8 @@ interface Peer {
 interface Group {
   readonly key: string;
   cfg: HsrpGroupConfig;
+  /** Priority used for elections and advertised in hellos after track decrements. */
+  effectivePriority: number;
   state: HsrpState;
   virtualMac: MacAddress;
   /** The virtual address in use (configured, or learned in 'learn'). */
@@ -219,7 +240,11 @@ export function createHsrp(): Process {
     const p = ctx.ports.get(iface);
     return p !== undefined && p.operUp ? p.l3.ipv4?.address : undefined;
   };
-  const me = (ctx: ProcessCtx, g: Group): Peer => ({ ip: addressOf(ctx, g.cfg.iface) ?? IPV4_ANY, priority: g.cfg.priority });
+  const priorityOf = (ctx: ProcessCtx, cfg: HsrpGroupConfig): number => {
+    const decrement = cfg.tracks.reduce((sum, tracked) => sum + (tracked.iface === undefined || ctx.ports.get(tracked.iface)?.operUp !== true ? tracked.decrement : 0), 0);
+    return Math.max(0, cfg.priority - decrement);
+  };
+  const me = (ctx: ProcessCtx, g: Group): Peer => ({ ip: addressOf(ctx, g.cfg.iface) ?? IPV4_ANY, priority: g.effectivePriority });
   const isRunning = (g: Group): boolean => RUNNING.includes(g.state);
 
   function writeRow(ctx: ProcessCtx, g: Group): void {
@@ -229,7 +254,7 @@ export function createHsrp(): Process {
       group: g.cfg.group,
       version: g.cfg.version,
       state: g.state,
-      priority: g.cfg.priority,
+      priority: g.effectivePriority,
       preempt: g.cfg.preempt,
       virtualMac: g.virtualMac,
       updatedAt: ctx.now,
@@ -255,7 +280,7 @@ export function createHsrp(): Process {
       state: STATE_CODE[g.state],
       helloMs: g.cfg.helloMs,
       holdMs: g.cfg.holdMs,
-      priority: g.cfg.priority,
+      priority: g.effectivePriority,
       group: g.cfg.group,
       virtualIp: g.virtualIp ?? IPV4_ANY,
     };
@@ -487,19 +512,23 @@ export function createHsrp(): Process {
         out.push(...removeGroup(ctx, g, 'no standby ip'));
         continue;
       }
+      const oldEffectivePriority = g.effectivePriority;
+      const oldTrackConfig = JSON.stringify(g.cfg.tracks);
       const restart = c.version !== g.cfg.version || c.virtualIp !== g.cfg.virtualIp;
       const rearm = c.helloMs !== g.cfg.helloMs || c.holdMs !== g.cfg.holdMs;
-      const priorityChanged = c.priority !== g.cfg.priority;
+      const priorityChanged = c.priority !== g.cfg.priority || oldTrackConfig !== JSON.stringify(c.tracks) || oldEffectivePriority !== priorityOf(ctx, c);
       const preemptChanged = c.preempt !== g.cfg.preempt || c.preemptDelayS !== g.cfg.preemptDelayS;
       if (restart) {
         out.push(...stopGroup(ctx, g, 'configuration changed'));
         g.cfg = c;
+        g.effectivePriority = priorityOf(ctx, c);
         g.virtualMac = hsrpVirtualMac(c.version, c.group);
       } else {
         g.cfg = c;
+        g.effectivePriority = priorityOf(ctx, c);
         if (rearm && SPEAKING.includes(g.state)) out.push(timer(tkey('hello', g), c.helloMs * (SEC / 1000), true));
         if (priorityChanged || preemptChanged) {
-          debug(ctx, `${subject(g)}: priority ${c.priority}, preempt ${c.preempt ? 'on' : 'off'}`, { iface: g.cfg.iface, group: g.cfg.group, priority: c.priority, preempt: c.preempt });
+          debug(ctx, `${subject(g)}: priority ${g.effectivePriority} (configured ${c.priority}), preempt ${c.preempt ? 'on' : 'off'}`, { iface: g.cfg.iface, group: g.cfg.group, priority: g.effectivePriority, configuredPriority: c.priority, preempt: c.preempt });
           out.push(...tryPreempt(ctx, g));
         }
         writeRow(ctx, g);
@@ -507,7 +536,7 @@ export function createHsrp(): Process {
     }
     for (const [key, c] of wanted) {
       if (groups.has(key)) continue;
-      const g: Group = { key, cfg: c, state: 'initial', virtualMac: hsrpVirtualMac(c.version, c.group), preemptPending: false, virtualAdded: false };
+      const g: Group = { key, cfg: c, effectivePriority: priorityOf(ctx, c), state: 'initial', virtualMac: hsrpVirtualMac(c.version, c.group), preemptPending: false, virtualAdded: false };
       groups.set(key, g);
       debug(ctx, `${subject(g)}: configured (version ${c.version}, priority ${c.priority}${c.virtualIp !== undefined ? `, virtual address ${c.virtualIp}` : ''})`, { iface: c.iface, group: c.group });
       writeRow(ctx, g);
@@ -533,14 +562,15 @@ export function createHsrp(): Process {
     },
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
-      if (delta.context[0]?.[0] !== 'interface') return [];
       const l = delta.line;
-      if (l[0] !== 'standby' && !(l[0] === 'ip' && l[1] === 'address')) return [];
+      const globalTrack = delta.context.length === 0 && l[0] === 'track';
+      const interfaceSetting = delta.context[0]?.[0] === 'interface' && (l[0] === 'standby' || (l[0] === 'ip' && l[1] === 'address'));
+      if (!globalTrack && !interfaceSetting) return [];
       return sync(ctx, 'configuration');
     },
 
     onLinkChange(ctx: ProcessCtx, port: PortId, up: boolean): Action[] {
-      if (![...groups.values()].some((g) => g.cfg.iface === port)) return [];
+      if (![...groups.values()].some((g) => g.cfg.iface === port || g.cfg.tracks.some((tracked) => tracked.iface === port))) return [];
       return sync(ctx, up ? 'link up' : 'link down');
     },
 
@@ -635,7 +665,7 @@ export function createHsrp(): Process {
             group: g.cfg.group,
             version: g.cfg.version,
             state: g.state,
-            priority: g.cfg.priority,
+            priority: g.effectivePriority,
             preempt: g.cfg.preempt,
             virtualIp: g.virtualIp ?? null,
             virtualMac: g.virtualMac,

@@ -20,6 +20,7 @@
  */
 import type {
   DeviceId,
+  DropReason,
   PortRef,
   ProtoName,
   Selection,
@@ -30,7 +31,7 @@ import type {
   TraceQueryResult,
 } from '@netforge/engine';
 import { SIM_STEP_HORIZON_NS, SIM_STEP_MAX_EVENTS, type RunStopResult, type StopInfo } from '../bridge/protocol';
-import { FRAME_ABORT_TEXT, dropLabel } from '../vocab/drops';
+import { DROP_VOCAB, FRAME_ABORT_TEXT, dropLabel } from '../vocab/drops';
 import { formatSignal, mutationVocab } from '../vocab/fields';
 import { protocolLabel } from '../vocab/protocols';
 import {
@@ -63,10 +64,10 @@ export const SIM_RUN_HORIZON_NS = 60_000_000_000;
  * The chip rows a learner can compose; each maps to one `TraceFilter` key. `vlans` @since P3c [C32] (b)
  * (`TraceFilter.vlans`: frames whose outermost 802.1Q tag carries a listed VID).
  */
-export type ChipGroup = 'kinds' | 'protos' | 'devices' | 'tags' | 'vlans';
+export type ChipGroup = 'kinds' | 'protos' | 'devices' | 'tags' | 'vlans' | 'reasons';
 
 /** Chip rows in display order. */
-export const CHIP_GROUPS: readonly ChipGroup[] = Object.freeze(['kinds', 'protos', 'devices', 'tags', 'vlans'] as const);
+export const CHIP_GROUPS: readonly ChipGroup[] = Object.freeze(['kinds', 'protos', 'reasons', 'devices', 'tags', 'vlans'] as const);
 
 /** Row headings (original wording). */
 export const CHIP_GROUP_LABELS: Readonly<Record<ChipGroup, string>> = Object.freeze({
@@ -75,6 +76,7 @@ export const CHIP_GROUP_LABELS: Readonly<Record<ChipGroup, string>> = Object.fre
   devices: 'Device',
   tags: 'Message',
   vlans: 'VLAN',
+  reasons: 'Drop reason',
 });
 
 /** What the chips of one filter are switched on to. Empty group = that key is left out (it matches everything). */
@@ -85,6 +87,7 @@ export interface ChipSelection {
   readonly tags: readonly string[];
   /** @since P3c [C32] (b) VLAN ids (`TraceFilter.vlans`). */
   readonly vlans: readonly number[];
+  readonly reasons: readonly DropReason[];
   /** Let background traffic through (`TraceFilter.includeBackground`): keepalives and beacons, and (P2) their drops. */
   readonly background: boolean;
 }
@@ -103,7 +106,7 @@ export function listsBackground(sel: Pick<ChipSelection, 'background'>, ev: Trac
 }
 
 /** Nothing switched on: matches every foreground event. */
-export const NO_CHIPS: ChipSelection = Object.freeze({ kinds: [], protos: [], devices: [], tags: [], vlans: [], background: false });
+export const NO_CHIPS: ChipSelection = Object.freeze({ kinds: [], protos: [], devices: [], tags: [], vlans: [], reasons: [], background: false });
 
 /** The list filter simulation mode starts with (§4.11 item 1). */
 export const DEFAULT_LIST_CHIPS: ChipSelection = Object.freeze({ ...NO_CHIPS, kinds: SIM_MODE_LIST_KINDS });
@@ -129,6 +132,8 @@ export function toggleChip(sel: ChipSelection, group: ChipGroup, value: string):
       return isTraceKind(value) ? { ...sel, kinds: toggled(sel.kinds, value) } : sel;
     case 'protos':
       return { ...sel, protos: toggled(sel.protos, value) };
+    case 'reasons':
+      return Object.hasOwn(DROP_VOCAB, value) ? { ...sel, reasons: toggled(sel.reasons, value as DropReason) } : sel;
     case 'devices':
       return { ...sel, devices: toggled(sel.devices, value) };
     case 'vlans': {
@@ -165,6 +170,7 @@ export function buildTraceFilter(sel: ChipSelection): TraceFilter {
   if (sel.protos.length > 0) f.protos = sel.protos;
   if (sel.devices.length > 0) f.devices = sel.devices;
   if (sel.tags.length > 0) f.tags = sel.tags;
+  if (sel.reasons.length > 0) f.reasons = sel.reasons;
   if (sel.vlans.length > 0) f.vlans = sel.vlans;
   return f;
 }
@@ -178,6 +184,7 @@ export function chipsFromFilter(f: TraceFilter | null | undefined): ChipSelectio
     devices: f.devices ?? [],
     tags: f.tags ?? [],
     vlans: f.vlans ?? [],
+    reasons: f.reasons ?? [],
     background: f.includeBackground === true,
   };
 }
@@ -188,7 +195,7 @@ export function filterKey(f: TraceFilter | null): string {
   const part = (name: string, vs: readonly string[] | undefined): string => (vs === undefined ? '' : `${name}:${[...vs].sort().join(',')};`);
   // [C32] (b): written only when present, so every filter without VLANs keeps its key
   const vlans = f.vlans === undefined ? '' : `v:${[...f.vlans].sort((a, b) => a - b).join(',')};`;
-  return `${part('k', f.kinds)}${part('p', f.protos)}${part('d', f.devices)}${part('t', f.tags)}${vlans}bg:${f.includeBackground === true ? '1' : '0'}`;
+  return `${part('k', f.kinds)}${part('p', f.protos)}${part('d', f.devices)}${part('t', f.tags)}${vlans}${part('r', f.reasons)}bg:${f.includeBackground === true ? '1' : '0'}`;
 }
 
 /** One line naming what a filter keeps (chip summary, screen-reader label). */
@@ -200,6 +207,7 @@ export function describeFilter(f: TraceFilter | null, deviceName?: (id: DeviceId
   if (f.devices !== undefined) parts.push(`device ${f.devices.map((d) => (deviceName ? deviceName(d) : d)).join(' or ')}`);
   if (f.tags !== undefined) parts.push(`message ${f.tags.join(' or ')}`);
   if (f.vlans !== undefined) parts.push(`VLAN ${f.vlans.join(' or ')}`);
+  if (f.reasons !== undefined) parts.push(`drop reason ${f.reasons.map(dropLabel).join(' or ')}`);
   if (f.includeBackground === true) parts.push('keepalives included');
   return parts.length === 0 ? 'Every event except keepalives.' : parts.join('; ');
 }

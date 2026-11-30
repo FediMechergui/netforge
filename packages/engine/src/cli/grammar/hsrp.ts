@@ -15,7 +15,7 @@
  */
 import { CLI_MESSAGES, type CommandSpec, type PortRequirement } from '../../contracts/cli.js';
 import type { Capability } from '../../contracts/catalog.js';
-import { capabilitiesRunning, choiceArg, type GrammarDebugCategory, intArg, ipv4Arg, NFOS_ONLY } from './core-exec.js';
+import { capabilitiesRunning, choiceArg, type GrammarDebugCategory, ifaceArg, intArg, ipv4Arg, NFOS_ONLY } from './core-exec.js';
 
 /** Handler ids of the HSRP fragment. Never rename. */
 export const HSRP_HANDLERS = {
@@ -24,7 +24,10 @@ export const HSRP_HANDLERS = {
   ifStandbyPriority: 'if.standby-priority',
   ifStandbyPreempt: 'if.standby-preempt',
   ifStandbyTimers: 'if.standby-timers',
+  configTrackObject: 'config.track-object',
+  ifStandbyTrack: 'if.standby-track',
   showStandby: 'show.standby',
+  showTrack: 'show.track',
 } as const;
 
 /** Capabilities that run the hsrp daemon (added to `routing` by the S2 catalog change). */
@@ -81,9 +84,81 @@ const PRIORITY_ARG = intArg('Priority; the highest wins the active role (default
 const HELLO_ARG = intArg('Seconds between hellos (default 3)', HSRP_HELLO_MIN_S, HSRP_HELLO_MAX_S);
 const HOLD_ARG = intArg('Seconds without hellos before the active router is given up (default 10)', HSRP_HOLD_MIN_S, HSRP_HOLD_MAX_S);
 const DELAY_ARG = intArg('Seconds to wait after coming up before taking over', 0, HSRP_PREEMPT_DELAY_MAX_S);
+const TRACK_OBJECT_ARG = intArg('Track object number (1-500)', 1, 500);
+const TRACK_DECREMENT_ARG = intArg('Priority decrement while the tracked interface is down (1-255)', 1, 255);
 
 /** The HSRP command table. */
 export const HSRP_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
+  {
+    path: ['track', '<object>', 'interface', '<iface>', 'line-protocol'],
+    mode: 'config',
+    privilege: 15,
+    help: 'Track whether an interface line protocol is up',
+    args: {
+      object: TRACK_OBJECT_ARG,
+      iface: ifaceArg('Interface whose line protocol is tracked', { completion: 'interfaces' }),
+    },
+    handler: H.configTrackObject,
+    allowNo: true,
+    noArgsOptional: true,
+    grammars: NFOS_ONLY,
+    requiresAny: HSRP_CAPABILITIES,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
+  },
+  {
+    path: ['track', '<object>'],
+    mode: 'config',
+    privilege: 15,
+    help: 'Remove a configured interface tracking object with no',
+    args: { object: TRACK_OBJECT_ARG },
+    handler: H.configTrackObject,
+    allowNo: true,
+    grammars: NFOS_ONLY,
+    requiresAny: HSRP_CAPABILITIES,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
+  },
+  {
+    ...IF_LINE,
+    path: ['standby', 'track', '<object>'],
+    help: 'Remove the group 0 tracked priority decrement with no',
+    args: { object: TRACK_OBJECT_ARG },
+    handler: H.ifStandbyTrack,
+    allowNo: true,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
+  },
+  {
+    ...IF_LINE,
+    path: ['standby', '<group>', 'track', '<object>'],
+    help: 'Remove this group’s tracked priority decrement with no',
+    args: { group: GROUP_ARG, object: TRACK_OBJECT_ARG },
+    handler: H.ifStandbyTrack,
+    allowNo: true,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
+  },
+  {
+    ...IF_LINE,
+    path: ['standby', 'track', '<object>', 'decrement', '<decrement>'],
+    help: 'Lower group 0 priority while a tracked object is down',
+    args: { object: TRACK_OBJECT_ARG, decrement: TRACK_DECREMENT_ARG },
+    handler: H.ifStandbyTrack,
+    noArgsOptional: false,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
+  },
+  {
+    ...IF_LINE,
+    path: ['standby', '<group>', 'track', '<object>', 'decrement', '<decrement>'],
+    help: 'Lower this group priority while a tracked object is down',
+    args: { group: GROUP_ARG, object: TRACK_OBJECT_ARG, decrement: TRACK_DECREMENT_ARG },
+    handler: H.ifStandbyTrack,
+    noArgsOptional: true,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
+  },
   {
     ...IF_LINE,
     path: ['standby', 'version', '<version>'],
@@ -191,5 +266,30 @@ export const HSRP_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>
     requiresAny: HSRP_CAPABILITIES,
     since: 'P2',
     objectives: ['CCNA2.11.1'],
+  },
+  {
+    path: ['show', 'track'],
+    mode: '@exec',
+    privilege: 1,
+    help: 'Show configured interface tracking objects and line protocol state',
+    handler: H.showTrack,
+    filterable: true,
+    grammars: NFOS_ONLY,
+    requiresAny: HSRP_CAPABILITIES,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
+  },
+  {
+    path: ['show', 'track', '<object>'],
+    mode: '@exec',
+    privilege: 1,
+    help: 'Show one configured interface tracking object',
+    args: { object: TRACK_OBJECT_ARG },
+    handler: H.showTrack,
+    filterable: true,
+    grammars: NFOS_ONLY,
+    requiresAny: HSRP_CAPABILITIES,
+    since: 'P4',
+    objectives: ['P5.ENCOR.first-hop.interface-tracking'],
   },
 ]);

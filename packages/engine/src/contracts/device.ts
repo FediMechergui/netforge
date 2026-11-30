@@ -17,7 +17,7 @@ import type { Pdu, PduFactory } from './pdu.js';
 import type { ErrDisableCause, PortSpec, PortState, PortView } from './port.js';
 import type { Action, ClockAction, ConfigOrigin, Process, ProcessFactory, Severity, StateView, DebugEvent } from './process.js';
 import type { DeviceClockView } from './clock.js';
-import type { FileSystemId, StoredFile, StoredFileMeta } from './storage.js';
+import type { FileSystemId, FileSystemListing, StoredFile, StoredFileMeta } from './storage.js';
 import type { PortSnapshot } from './snapshot.js';
 import type { Rng } from './rng.js';
 import type { DeviceTables, TableFactory, TableName } from './tables.js';
@@ -405,4 +405,60 @@ export interface DeviceRuntime {
    * changes nothing.
    */
   configSession?(session: SessionId, open: boolean, now: SimTime): void;
+
+  // ── P3c (ARCHITECTURE-P3C D10, §2.9, §3.4, §3.5; ruling RC5 (f); W1a device implemented the store, W2b device
+  //    declares it and adds the boot path [S30] and ROMMON [S31]). Every member is optional by meaning: a device (or a
+  //    typed fake) without it has no flash:/nvram:, no register and no ROMMON, which is every P1/P2/P3a model until the
+  //    W4b flip gives routers and switches `DeviceModel.storage`. ──
+  /**
+   * @since P3c (optional by meaning) [S29] Whether the device keeps file system `fs`: `files` on hosts, `flash` and
+   * `nvram` on a model with `DeviceModel.storage`.
+   */
+  hasFileStore?(fs: FileSystemId): boolean;
+  /**
+   * @since P3c (optional by meaning) [S29] [S30] What `dir <fs>:` shows (the virtual image on `flash:`, nvram's
+   * `startup-config`, the stored files, the capacity and the free bytes); undefined without that file system.
+   */
+  dir?(fs: FileSystemId): FileSystemListing | undefined;
+  /**
+   * @since P3c (optional by meaning) [S31] The configuration register: `current` is the one in effect since the last
+   * power-on (or boot), `next` the one written to nvram: for the next; undefined on a device without `nvram:`.
+   */
+  configRegister?(): { readonly current: number; readonly next: number } | undefined;
+  /**
+   * @since P3c (optional by meaning) [S31] Write the persistent register (`config-register 0x…`, ROMMON `confreg 0x…`,
+   * a 1.4 load): it takes effect at the next power-on or boot and survives power-off. False (nothing changes) without
+   * `nvram:` or for a value outside 0x0000–0xFFFF.
+   */
+  setConfigRegister?(value: number): boolean;
+  /**
+   * @since P3c (optional by meaning) (§3.5) The two lists of the shared interface index (device/if-index.ts
+   * `ifIndexOf`): the physical ports in port order, and the virtual interfaces in the order of their first creation
+   * since boot.
+   */
+  ifIndexSource?(): { readonly physical: readonly PortId[]; readonly virtual: readonly PortId[] };
+  /**
+   * @since P3c (optional by meaning) [S30] The image the device booted (the model's virtual image, or the flash file a
+   * `boot system flash:<f>` line chose) and its version; undefined on a device without storage, and while it is off,
+   * booting or in ROMMON.
+   */
+  runningImage?(): { readonly file: string; readonly version: string } | undefined;
+  /**
+   * @since P3c (optional by meaning) [S31] Why the router is halted in ROM monitor (no process runs, no port comes
+   * up): a console break in the boot window, a `boot system` image that is not in flash (`file`), or a register
+   * whose boot field is 0; undefined when it is not in ROMMON.
+   */
+  rommon?(): { readonly reason: 'break' | 'missing-image' | 'boot-field'; readonly file?: string } | undefined;
+  /**
+   * @since P3c (optional by meaning) [S31] A break on a console line (the `cliBreak` journal op, through the
+   * Simulation): inside the boot window (powered, not booted yet) a router with `nvram:` cancels its boot and halts in
+   * ROMMON; true when it did. Anywhere else nothing changes (a vty break is refused by the CLI before this).
+   */
+  consoleBreak?(now: SimTime): boolean;
+  /**
+   * @since P3c (optional by meaning) [S31] ROMMON `boot` / `reset`: leave ROM monitor and boot again (`model.bootNs`
+   * later, with the register then written, so `confreg 0x2142` ignores the startup configuration). False when the
+   * device is not in ROMMON.
+   */
+  rommonBoot?(now: SimTime): boolean;
 }

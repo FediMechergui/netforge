@@ -115,6 +115,7 @@
  * Determinism: no wall clock and no Math.random anywhere; every iteration that affects behaviour is over arrays or
  * insertion-ordered Maps.
  */
+import { aclViews } from './acl-view.js';
 import { deviceMacBase } from '../contracts/addr.js';
 import type {
   CaptureExportOptions,
@@ -164,6 +165,7 @@ import {
   type SnapshotOptions,
 } from '../contracts/simulation.js';
 import { SEC, assertSimTime, type SimTime } from '../contracts/time.js';
+import { DEFAULT_CONFIG_REGISTER, type TopologyFile } from '../contracts/storage.js';
 import {
   DEFAULT_METRES_PER_UNIT,
   TOPOLOGY_SCHEMA_ID,
@@ -200,6 +202,9 @@ import { createCaptureHub, resolveCapturePoints, type CapturePointResolver } fro
 import type { CaptureStoreImpl } from '../capture/store.js';
 import { createIdGen, type IdGen } from './ids.js';
 import { createRunControl, createTrackedScheduler, type TrackedScheduler } from './run-control.js';
+import {SecurityWorld} from '../security/world.js';
+import {parseSecurityCommand} from '../security/commands.js';
+import {expandCapabilities} from '../contracts/catalog.js';
 import { createMediaWiring, type MediaWiring } from './media-wiring.js';
 import {
   configFragmentCommands,
@@ -271,6 +276,7 @@ export function checkedFacadeCounters(c: FacadeCounters): FacadeCounters {
  */
 export const HOST_APP_PROCESS: Readonly<Record<HostAppRequest['app'], ProcessName>> = Object.freeze({
   'http.get': 'http-client',
+  'http.request': 'http-client',
   'wifi.scan': 'wlan-client',
   'dhcp.renew': 'dhcp-client',
   'dhcp.release': 'dhcp-client',
@@ -278,9 +284,11 @@ export const HOST_APP_PROCESS: Readonly<Record<HostAppRequest['app'], ProcessNam
   'traffic.stop': 'traffic',
   // [S32]
   'script.run': 'script-host',
+  'playbook.run': 'script-host',
   'script.stop': 'script-host',
   'file.write': 'script-host',
   'file.delete': 'script-host',
+  'snmp': 'snmp-manager',
 });
 
 /** Default spacing between `port-flap` toggles. */
@@ -295,6 +303,8 @@ interface RetainedSections {
 
 /** Everything that is recreated by `loadTopology`. */
 interface World {
+  readonly security:SecurityWorld;
+  securityWake?:{seq:number;at:SimTime};
   readonly scheduler: TrackedScheduler;
   readonly rng: Rng;
   readonly pdus: PduFactoryImpl;
@@ -513,6 +523,13 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         if (s !== undefined) syncClock(world.devices.get(s.device));
         cliCore.interrupt(id);
       }),
+    // [S31] Console break is an outermost journal operation, including a no-op outside the boot window.
+    sendBreak: (id) =>
+      apply({ op: 'cliBreak', session: id }, () => {
+        const session = cliCore.session(id);
+        if (session !== undefined) syncClock(world.devices.get(session.device));
+        cliCore.sendBreak(id);
+      }),
     session: (id) => cliCore.session(id),
     sessions: () => cliCore.sessions(),
     canOpen: (device, via) => cliCore.canOpen(device, via),
@@ -532,8 +549,10 @@ export function createSimulation(opts: SimulationOptions): Simulation {
 
   // ── world construction ────────────────────────────────────────────────────
 
-  function makeWorld(metresPerUnit: number, profile: DefaultsProfile): World {
+  function makeWorld(metresPerUnit: number, profile: DefaultsProfile,at:SimTime=0): World {
     const scheduler = createTrackedScheduler();
+    // Set the checkpoint clock while the queue is empty, before any device boot or protocol timer exists.
+    scheduler.advanceTo(at);
     const rng = createRng(seed);
     const registry = new Map<PduId, Pdu>();
     // [S40] The registry's insertion order, kept beside it: `registry.keys().next()` walks every deleted slot V8's
@@ -561,6 +580,7 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     const deviceOrder: DeviceId[] = [];
     const media = createMediaWiring({ scheduler, rng, pdus, devices, deviceOrder }, { trace: sink, catalog, metresPerUnit, capture: hub, profile });
     return {
+      security:new SecurityWorld(at),
       scheduler,
       rng,
       pdus,
@@ -682,6 +702,9 @@ export function createSimulation(opts: SimulationOptions): Simulation {
   function addDeviceTo(w: World, spec: AddDeviceSpec): DeviceId {
     const model = catalog.get(spec.type);
     if (model === undefined) throw new Error(`Unknown device type "${spec.type}".`);
+    if(spec.endpoint!==undefined&&!expandCapabilities(model.capabilities).includes('host'))throw new Error('Endpoint fixtures require a model with the host capability.');
+    w.security.syncClock(w.scheduler.now);
+    const endpoint=spec.endpoint===undefined?undefined:w.security.prepare(spec.endpoint,spec.power??true);
     const position = spec.position === undefined ? { x: 0, y: 0 } : roundPosition(spec.position);
     const modules = checkedInstalls(model, spec.modules);
     const preferredSalt = spec.macSalt ?? 0;
@@ -717,6 +740,7 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     w.macBases.set(deviceMacBase(id, macSalt), id);
     w.devices.set(id, dev);
     w.deviceOrder.push(id);
+    if(endpoint){w.security.attach(id,endpoint);scheduleSecurityWake(w);}
     bumpTopology(w, 'device', id, 'add');
     return id;
   }
@@ -732,6 +756,10 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     const dev = requireDevice(id);
     const w = world;
     const now = w.scheduler.now;
+    w.security.assertRemovable(id);
+    if(w.security.active)w.security.syncClock(now);
+    w.security.remove(id);
+    scheduleSecurityWake(w);
     for (const l of w.media.links.linksOfDevice(id)) removeLinkIn(w, l);
     dev.setPower(false, now);
     closeSessionsOf(id);
@@ -808,13 +836,34 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       if (d.modules !== undefined) spec.modules = d.modules;
       if (d.hardware?.macSalt !== undefined) spec.macSalt = d.hardware.macSalt;
       if (d.ui !== undefined) spec.ui = d.ui;
+      if (d.endpoint !== undefined) spec.endpoint = d.endpoint;
       addDeviceTo(w, spec);
       // [S32] (1.3) the host's `files:` store, written before boot (the store survives power-off; W5 integration,
       // the auto report's gap: scripts reach a reload and a grader clone). A P1/P2 document never carries `files`.
+      // P3c [S29] [S30] (1.4; ruling RC5 (f), W2b device): a file with `fs: 'flash'` goes to the router's or switch's
+      // `flash:` store, with its image's `nominalBytes` when the document carries one (the load gate checked it against
+      // the image header). A 1.3 document carries neither member, so its files reach `files:` exactly as before.
       if (d.files !== undefined && d.files.length > 0) {
         const dev = w.devices.get(d.id);
-        dev?.applyActions(SIM_PROCESS_NAME, d.files.map((f) => ({ type: 'storage', op: 'write', fs: 'files', path: f.path, file: { content: f.content } }) as const), w.scheduler.now);
+        dev?.applyActions(
+          SIM_PROCESS_NAME,
+          d.files.map(
+            (f) =>
+              ({
+                type: 'storage',
+                op: 'write',
+                fs: f.fs ?? 'files',
+                path: f.path,
+                file: f.nominalBytes === undefined ? { content: f.content } : { content: f.content, nominalBytes: f.nominalBytes },
+              }) as const,
+          ),
+          w.scheduler.now,
+        );
       }
+      // P3c [S31] (1.4): the persistent configuration register, written to nvram: before the first boot reads it
+      // (`onBoot` latches the register on a model with storage; a 1.3 document carries none, so DEFAULT_CONFIG_REGISTER
+      // stays). The load gate refused a register on a model without nvram:, so the write is never a silent no-op.
+      if (d.nvram?.configRegister !== undefined) w.devices.get(d.id)?.setConfigRegister?.(d.nvram.configRegister);
     }
     for (const l of topo.links) {
       const spec: AddLinkSpec = { id: l.id, a: l.a, b: l.b, media: l.media, lengthM: l.length_m ?? DEFAULT_LINK_LENGTH_M };
@@ -829,6 +878,8 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     if (topo.notes !== undefined) retained.notes = topo.notes;
     if (topo.lab !== undefined) retained.lab = { name: topo.lab.name, version: topo.lab.version };
     w.retained = retained;
+    w.security.loadRange(topo.security?.range,[...w.devices.keys()]);
+    scheduleSecurityWake(w);
   }
 
   function loadTopology(t: Topology): void {
@@ -838,7 +889,7 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     const origin = journalOrigin(topo.profile ?? 'P1', structuredClone(t));
     recorder.nested(() => {
       // D2: the world takes the document's profile; a 1.1 document never carries one (io/schema.ts strips it).
-      const next = makeWorld(topo.canvas?.metresPerUnit ?? DEFAULT_METRES_PER_UNIT, topo.profile ?? 'P1');
+      const next = makeWorld(topo.canvas?.metresPerUnit ?? DEFAULT_METRES_PER_UNIT, topo.profile ?? 'P1',topo.security?.at??0);
       try {
         populate(next, topo);
       } catch (e) {
@@ -846,6 +897,7 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         throw topologyLoadError([{ message: e instanceof Error ? e.message : String(e) }]);
       }
       for (const s of cli.sessions()) cli.close(s.id);
+      world.security.dispose();
       world = next;
       hub.clear();
       renderCache.clear();
@@ -857,6 +909,7 @@ export function createSimulation(opts: SimulationOptions): Simulation {
 
   function exportTopology(): Topology {
     const w = world;
+    if(w.security.active)w.security.syncClock(w.scheduler.now);
     const devices: TopologyDevice[] = [];
     for (const dev of w.devices.values()) {
       const d: TopologyDevice = {
@@ -881,12 +934,27 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       if (dev.spec.ui !== undefined) d.ui = JSON.parse(JSON.stringify(dev.spec.ui)) as TopologyDeviceUi;
       // [S32] (1.3) a non-empty `files:` store, in path order (an empty store writes nothing, so no P1/P2 byte moves)
       const stored = dev.files?.('files') ?? [];
-      if (stored.length > 0) {
-        d.files = stored.flatMap((m) => {
-          const f = dev.readFile?.('files', m.path);
-          return f === undefined ? [] : [{ path: m.path, content: f.content }];
-        });
+      // (P3c [S30]: a host's image file carries its `nominalBytes`, read from its image header; any other file has
+      // none, so a 1.3 world's files keep their two members)
+      const files: TopologyFile[] = stored.flatMap((m) => {
+        const f = dev.readFile?.('files', m.path);
+        if (f === undefined) return [];
+        return [m.nominalBytes === undefined ? { path: m.path, content: f.content } : { path: m.path, content: f.content, nominalBytes: m.nominalBytes }];
+      });
+      // P3c [S29] [S30] (1.4; ruling RC5 (f), W2b device): the user's `flash:` files after them, in path order, each
+      // with `fs: 'flash'` and its `nominalBytes` when it is an image (the virtual running image is never listed by
+      // `files`, so it is never exported). A device without `flash:` (every real model before the W4b flip) adds none.
+      for (const m of dev.files?.('flash') ?? []) {
+        const f = dev.readFile?.('flash', m.path);
+        if (f === undefined) continue;
+        files.push(m.nominalBytes === undefined ? { path: m.path, content: f.content, fs: 'flash' } : { path: m.path, content: f.content, fs: 'flash', nominalBytes: m.nominalBytes });
       }
+      if (files.length > 0) d.files = files;
+      // P3c [S31] (1.4): the persistent register (the one the next boot reads), only when it is not the default, so a
+      // device at DEFAULT_CONFIG_REGISTER (every device without nvram:, and every 1.3 world) keeps its bytes.
+      const register = dev.configRegister?.();
+      if (register !== undefined && register.next !== DEFAULT_CONFIG_REGISTER) d.nvram = { configRegister: register.next };
+      const endpoint=w.security.endpoints.get(dev.id);if(endpoint)d.endpoint=endpoint.checkpoint();
       devices.push(d);
     }
     const links: TopologyLink[] = [];
@@ -906,18 +974,21 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       links.push(out);
     }
     const topo: Topology = { schema: TOPOLOGY_SCHEMA_ID, seed, devices, links };
+    const security=w.security.checkpoint();if(security!==undefined)topo.security=security;
     if (w.retained.objectives !== undefined) topo.objectives = [...w.retained.objectives];
     if (w.retained.notes !== undefined) topo.notes = w.retained.notes;
     if (w.metresPerUnit !== DEFAULT_METRES_PER_UNIT) topo.canvas = { metresPerUnit: w.metresPerUnit };
     // P3 (ruling R58 (b)): a P3 lab world also records its pending faults and err-disabled ports (labRuntimeState)
     if (w.retained.lab !== undefined) topo.lab = { ...w.retained.lab, ...labRuntimeState(w) };
     // P2 (D2, §2.9): `profile` only for a world of profile P2 or later, and then the schema that can express it
-    // (`schemaIdFor`: 1.2 for P2, 1.3 for P3), in the same step; a P1 world writes neither (P3 §9.2 item 16).
+    // (`schemaIdFor`: 1.2 for P2, 1.3 for P3, @since P3c 1.4 for a 1.4 member), in the same step; a P1 world writes
+    // neither (P3 §9.2 item 16).
     if (w.profile !== 'P1') {
       topo.profile = w.profile;
       topo.schema = schemaIdFor(topo);
-    } else if (devices.some((d) => d.files !== undefined)) {
-      // [S32] a P1 world loaded from a 1.3 document with files keeps them, in the schema that can express them
+    } else if (topo.security!==undefined || devices.some((d) => d.files !== undefined || d.nvram !== undefined || d.endpoint!==undefined)) {
+      // [S32] a P1 world loaded from a 1.3 document with files keeps them, in the schema that can express them;
+      // P3c (ruling RC5 (f)): likewise a P1 world with a flash file or a register (1.4)
       topo.schema = schemaIdFor(topo);
     }
     return topo;
@@ -1032,6 +1103,8 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         const dev = device === undefined ? undefined : w.devices.get(device);
         if (dev === undefined) return;
         dev.setPower(restore, now);
+        w.security.power(dev.id,restore);
+        scheduleSecurityWake(w);
         if (!restore && duration !== undefined && duration >= 0) followUp(fault, now + Math.round(duration), { restore: true });
         return;
       }
@@ -1141,7 +1214,9 @@ export function createSimulation(opts: SimulationOptions): Simulation {
   function hostRequest(device: DeviceId, req: HostAppRequest): HostAppTicket {
     const dev = requireDevice(device);
     const app = req.app;
-    const process: ProcessName | undefined = Object.prototype.hasOwnProperty.call(HOST_APP_PROCESS, app) ? HOST_APP_PROCESS[app] : undefined;
+    let process: ProcessName | undefined = Object.prototype.hasOwnProperty.call(HOST_APP_PROCESS, app) ? HOST_APP_PROCESS[app] : undefined;
+    // P3c S29: the Services editor writes the TFTP root of a server without installing a script interpreter.
+    if ((app === 'file.write' || app === 'file.delete') && !dev.processes.has('script-host') && dev.processes.has('tftp') && dev.hasFileStore?.('files')) process = 'tftp';
     if (process === undefined) throw new Error(`"${String(app)}" is not an application request this simulation can run.`);
     if (!dev.processes.has(process)) {
       throw new Error(`${dev.spec.name} is not running its ${process} service, so it cannot handle a ${app} request.`);
@@ -1153,6 +1228,28 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         if (typeof req.url !== 'string' || req.url.trim() === '') throw new Error('A page request needs a web address.');
         body = { kind: 'http.fetch', owner: 'gui', token, url: req.url };
         break;
+      case 'http.request': {
+        if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) throw new Error('Choose GET, HEAD, POST, PUT, PATCH or DELETE.');
+        const url = checkedName(req.url, 'An API request needs a web address.');
+        if (url.length > 4096) throw new Error('An API address holds at most 4096 characters.');
+        const call: Extract<ProcessRequest, { kind: 'http.request' }> = { kind: 'http.request', owner: 'gui', token, method: req.method, url };
+        if (req.headers !== undefined) {
+          if (!Array.isArray(req.headers) || req.headers.length > 64 || req.headers.some((h) =>
+            !Array.isArray(h) || h.length !== 2 || typeof h[0] !== 'string' || typeof h[1] !== 'string' ||
+            !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(h[0]) || h[0].length > 256 || h[1].length > 8192 || /[\r\n\0]/.test(h[1]))) {
+            throw new Error('Supply at most 64 headers as name/value pairs on single lines.');
+          }
+          if (req.headers.reduce((n, h) => n + h[0].length + h[1].length + 4, 0) > 65_536) throw new Error('The request headers exceed 64 KiB.');
+          call.headers = req.headers.map(([name, value]) => [name, value]);
+        }
+        if (req.body !== undefined) {
+          if (typeof req.body !== 'string' || req.body.length > 1_048_576) throw new Error('An API body must be text of at most 1 MiB.');
+          call.body = new TextEncoder().encode(req.body);
+          if (call.body.length > 1_048_576) throw new Error('An API body holds at most 1 MiB of UTF-8 text.');
+        }
+        body = call;
+        break;
+      }
       case 'wifi.scan':
         body = { kind: 'wlan.scan', port: scanPort(dev, req.port) };
         break;
@@ -1177,12 +1274,20 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       case 'script.stop':
         body = { kind: 'script.stop', token: checkedName(req.run, 'Stopping a script needs the id of its run.') };
         break;
+      case 'playbook.run':
+        body = { kind: 'playbook.run', token, file: checkedName(req.file, 'Running a playbook needs its file name.'), inventory: checkedName(req.inventory, 'Running a playbook needs its inventory file name.') };
+        break;
       case 'file.write':
         body = { kind: 'file.write', ...checkedFileWrite(dev, req.path, req.content) };
         break;
       case 'file.delete':
         body = { kind: 'file.delete', path: checkedName(req.path, 'Deleting a file needs its name.') };
         break;
+      case 'snmp': {
+        const { app: _app, ...operation } = req;
+        body = { ...operation, kind: 'snmp.op', owner: 'gui', token };
+        break;
+      }
     }
     requestCounter++;
     syncClock(dev);
@@ -1238,9 +1343,16 @@ export function createSimulation(opts: SimulationOptions): Simulation {
 
   function dispatch(ev: SimEvent): void {
     const w = world;
+    if(w.security.active)w.security.syncClock(ev.at);
+    try {
     if (w.media.dispatch(ev)) return;
     const at = ev.at;
     switch (ev.kind) {
+      case 'securityWake':
+        delete w.securityWake;
+        w.security.dispatch(at);
+        securityPowerToDevices(w);
+        return;
       case 'timer':
         w.devices.get(ev.device)?.onTimer(ev.process, ev.key, at);
         return;
@@ -1272,7 +1384,28 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       default:
         return;
     }
+    } finally { syncSecurityDevices(w); }
   }
+
+  function scheduleSecurityWake(w:World):void{
+    const at=w.security.nextWakeAt();if(w.securityWake?.at===at)return;
+    if(w.securityWake){w.scheduler.cancel(w.securityWake.seq);delete w.securityWake;}
+    if(at!==undefined)w.securityWake={at,seq:w.scheduler.schedule(at,{kind:'securityWake'})};
+  }
+  function securityPowerToDevices(w:World):void{
+    for(const [id,endpoint] of w.security.endpoints){
+      const dev=w.devices.get(id),on=endpoint.isPowered;
+      if(dev&&dev.power!==on){dev.setPower(on,w.scheduler.now);if(!on)w.security.range?.cancelDevice(id);}
+    }
+  }
+  function syncSecurityDevices(w:World):void{
+    if(!w.security.active)return;
+    w.security.syncClock(w.scheduler.now);
+    for(const [id] of w.security.endpoints)w.security.power(id,w.devices.get(id)?.power??false);
+    if(w.security.range)for(const actor of w.security.range.definition.actors)for(const id of actor.devices)if(!w.devices.get(id)?.power)w.security.range.cancelDevice(id);
+    scheduleSecurityWake(w);
+  }
+  function runWithSecurity<T>(fn:()=>T):T{return recorder.nested(()=>{try{return fn();}finally{syncSecurityDevices(world);}});}
 
   /** Add a synchronous trace listener (called after the ring stored the event); returns the unsubscribe function. */
   function addListener(cb: (ev: TraceEvent) => void): () => void {
@@ -1288,6 +1421,15 @@ export function createSimulation(opts: SimulationOptions): Simulation {
   // ── the facade ────────────────────────────────────────────────────────────
 
   const sim: Simulation = {
+    endpointState(id){if(world.security.active)world.security.syncClock(world.scheduler.now);return world.security.endpoints.get(id)?.snapshot();},
+    rangeState(actor){if(world.security.active)world.security.syncClock(world.scheduler.now);return world.security.range?.view(actor);},
+    securityScope(){return world.security.range?structuredClone(world.security.range.definition):undefined;},
+    securityCommand(input){const request=parseSecurityCommand(input);return apply({op:'securityCommand',request},()=>{
+      syncSecurityDevices(world);
+      if(request.kind==='range.start'&&(!world.devices.get(request.source)?.power||!world.devices.get(request.target)?.power))return {ok:false,reason:'The simulated source and target must be powered on.'};
+      const result=world.security.command(request);
+      securityPowerToDevices(world);syncSecurityDevices(world);return result;
+    });},
     get seed(): number {
       return seed;
     },
@@ -1339,6 +1481,8 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     setPower: (id: DeviceId, on: boolean): void =>
       apply({ op: 'setPower', id, on }, () => {
         requireDevice(id).setPower(on, world.scheduler.now);
+        if(world.security.active)world.security.syncClock(world.scheduler.now);
+        world.security.power(id,on);scheduleSecurityWake(world);
       }),
     validateLink(spec: AddLinkSpec): CableValidation {
       const w = world;
@@ -1359,14 +1503,14 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       }),
 
     // time: never journaled (a replay reaches positions by event count), but nested so no dispatch records
-    runUntil: (t: SimTime, options?: RunOptions) => recorder.nested(() => run.runUntil(t, options)),
-    runFor: (dt: SimTime, options?: RunOptions) => recorder.nested(() => run.runFor(dt, options)),
-    step: () => recorder.nested(() => run.step()),
+    runUntil: (t: SimTime, options?: RunOptions) => runWithSecurity(() => run.runUntil(t, options)),
+    runFor: (dt: SimTime, options?: RunOptions) => runWithSecurity(() => run.runFor(dt, options)),
+    step: () => runWithSecurity(() => run.step()),
     // P3c [S39]: the contract options pass through (absent = today exactly); `idleFirstEvents` is never set here
     runToIdle: (maxEvents: number = DEFAULT_MAX_IDLE_EVENTS, opts?: RunToIdleOptions): RunStats =>
-      recorder.nested(() => run.runToIdle(maxEvents, opts?.quiet === undefined ? undefined : { quiet: opts.quiet })),
+      runWithSecurity(() => run.runToIdle(maxEvents, opts?.quiet === undefined ? undefined : { quiet: opts.quiet })),
     nextEventTime: () => run.nextEventTime(),
-    stepToNext: (filter, options) => recorder.nested(() => run.stepToNext(filter, options)),
+    stepToNext: (filter, options) => runWithSecurity(() => run.stepToNext(filter, options)),
 
     snapshot(options?: SnapshotOptions): SimSnapshot {
       const w = world;
@@ -1382,7 +1526,9 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         pendingEvents: w.scheduler.size,
         profile: w.profile,
       };
-      return buildSimSnapshot(options?.devices === undefined ? input : { ...input, subset: options.devices });
+      const snapshot=buildSimSnapshot(options?.devices === undefined ? input : { ...input, subset: options.devices });
+      if(!w.security.endpoints.size)return snapshot;
+      return {...snapshot,devices:snapshot.devices.map(device=>w.security.endpoints.has(device.id)?{...device,gui:[...(device.gui??[]),'desktop.endpoint' as const]}:device)};
     },
     pdu: (id: PduId): PduView | undefined => world.registry.get(id),
     trace: (cursor: number) => ring.since(cursor),
@@ -1411,6 +1557,8 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         w.media.setScale(metresPerUnit, w.scheduler.now);
       }),
     hostRequest: (device, req) => apply({ op: 'hostRequest', device, req }, () => hostRequest(device, req)),
+
+    aclLists: (device) => aclViews(requireDevice(device)),
 
     startCapture: (spec: CaptureSpec): CaptureId => hub.start(spec, resolveCapturePoints(spec, captureResolver)).id,
     stopCapture(id: CaptureId): void {

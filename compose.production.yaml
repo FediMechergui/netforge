@@ -1,0 +1,41 @@
+services:
+  db:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${NETFORGE_MIGRATOR_DB_PASSWORD:?Set a unique migration database password}
+  migrate:
+    environment:
+      NODE_ENV: production
+      NETFORGE_DISPATCHER_DB_PASSWORD: ${NETFORGE_DISPATCHER_DB_PASSWORD:?Set a separate grading dispatcher database password}
+      NETFORGE_COLLABORATION_DB_PASSWORD: ${NETFORGE_COLLABORATION_DB_PASSWORD:?Set a separate classroom queue database password}
+  seed:
+    environment:
+      NODE_ENV: production
+      NETFORGE_AUTH_MODE: oidc
+  api:
+    environment:
+      NODE_ENV: production
+      NETFORGE_AUTH_MODE: oidc
+      NETFORGE_PUBLIC_ORIGIN: ${NETFORGE_PUBLIC_ORIGIN:?Set the HTTPS school origin}
+      NETFORGE_OIDC_ISSUER: ${NETFORGE_OIDC_ISSUER:?Set the registered identity issuer}
+      NETFORGE_OIDC_CLIENT_ID: ${NETFORGE_OIDC_CLIENT_ID:?Set the registered OIDC client}
+      NETFORGE_OIDC_CLIENT_SECRET: ${NETFORGE_OIDC_CLIENT_SECRET:?Set the OIDC client secret}
+  collaboration:
+    environment:
+      NODE_ENV: production
+      NETFORGE_AUTH_MODE: oidc
+      NETFORGE_PUBLIC_ORIGIN: ${NETFORGE_PUBLIC_ORIGIN:?Set the HTTPS school origin}
+      NETFORGE_COLLABORATION_QUEUE_DATABASE_URL: postgres://netforge_collaboration:${NETFORGE_COLLABORATION_DB_PASSWORD:?Set a separate classroom queue database password}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+  dispatcher:
+    environment:
+      NODE_ENV: production
+      NETFORGE_DISPATCHER_DATABASE_URL: postgres://netforge_dispatcher:${NETFORGE_DISPATCHER_DB_PASSWORD:?Set a separate grading dispatcher database password}@db:5432/${NETFORGE_DATABASE_NAME:-netforge}
+  web:
+    environment:
+      NETFORGE_SITE_ADDRESS: ${NETFORGE_SITE_ADDRESS:?Set the school DNS name for TLS}
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:2019/config/]

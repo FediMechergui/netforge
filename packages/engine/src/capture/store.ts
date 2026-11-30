@@ -266,7 +266,7 @@ export function createCaptureStoreImpl(init: CaptureStoreInit): CaptureStoreImpl
       return followStream(key, frames);
     },
     stats(filter): CaptureStatistics {
-      const frames: StatsFrame[] = matching(filter).map(({ rec, d }) => ({ t: rec.t, len: Math.max(rec.origLen, rec.bytes.length), layers: d.layers }));
+      const frames: StatsFrame[] = matching(filter).map(({ rec, d }) => ({ t: rec.t, interface: rec.iface, len: Math.max(rec.origLen, rec.bytes.length), layers: d.layers }));
       return computeCaptureStatistics(frames);
     },
     export(opts: CaptureExportOptions): Uint8Array {

@@ -9,7 +9,10 @@
  *   runSpf(graph, rootRid[, rootIfaces])  Dijkstra from the root router → {tree, nextHops};
  *   spfSteps(graph, rootRid[, rootIfaces]) the same run as frames: the vertex settled, the tentative list after its
  *                                         links were relaxed, and each relaxed link with its outcome;
- *   ospfRoutes(graph, result[, opts])     the intra-area routes, then the type-2 external routes, in key order.
+ *   ospfRoutes(graph, result[, opts])     the intra-area routes, the inter-area routes (@since P3c [S4]) and the type-2
+ *                                         external routes, in key order;
+ *   ospfAreaRoutes(graph, result[, opts]) the same routes with the area's border routers and summary candidates
+ *                                         (@since P3c [S4]: what an ABR summarises and `show ip ospf border-routers`).
  *
  * Vertices are keyed `R:<router id>` and `N:<DR interface address>` (`SpfVertex`, contracts/tables.ts). An edge
  * V → W is used only when W's LSA exists, is not at MaxAge and links back to V (the bidirectional check of §16.1
@@ -32,6 +35,7 @@ import type { PortId } from '../contracts/ids.js';
 import type { OspfAreaId, OspfLsaRow, SpfTree, SpfVertex } from '../contracts/tables.js';
 import type { SimTime } from '../contracts/time.js';
 import { lsaAgeAt, LSA_MAX_AGE_S } from './ospf-lsa.js';
+import { runSpfTopology, type SpfNode, type SpfEdge, type SpfTopology } from './spf.js';
 
 /** @since P3 The LSAs one SPF run reads. */
 export interface SpfGraph {
@@ -42,6 +46,8 @@ export interface SpfGraph {
   readonly networks: ReadonlyMap<Ipv4Address, OspfLsaRow>;
   /** AS-external LSAs, by (link-state id, advertising router) as u32. */
   readonly externals: readonly OspfLsaRow[];
+  /** @since P3c [S4] The area's summary (type 3) and ASBR-summary (type 4) LSAs, by (type, link-state id, advertising router) as u32. */
+  readonly summaries: readonly OspfLsaRow[];
 }
 
 /** @since P3 One interface of the root router: its port and its address (the data of the root's router-LSA links). */
@@ -88,14 +94,56 @@ export interface SpfStep {
 export interface OspfRouteEntry {
   readonly network: Ipv4Address;
   readonly prefixLen: number;
-  /** Intra-area: the path cost; E2: the external metric. */
+  /** Intra-area and inter-area: the path cost; E2: the external metric. */
   readonly cost: number;
-  /** Absent = intra-area. ([C6] 'E1' is not approved: type-1 external LSAs are not used.) */
-  readonly routeType?: 'E2';
+  /**
+   * Absent = intra-area; 'IA' @since P3c [S4] an inter-area route from a summary LSA (`interAreaRoutes`). ([C6] 'E1' is
+   * not approved: type-1 external LSAs are not used.)
+   */
+  readonly routeType?: 'E2' | 'IA';
   /** E2: the cost to the ASBR or forwarding address (the tie-break between equal external metrics). */
   readonly forwardCost?: number;
   /** Ordered as the SPF orders next hops, at most `maximumPaths`. */
   readonly nextHops: readonly SpfNextHop[];
+}
+
+/** @since P3c [S4] LSInfinity (RFC 2328 §12.4.3, the 24-bit metric): a summary with this metric names an unreachable destination. */
+export const OSPF_LS_INFINITY = 0xffffff;
+
+/** @since P3c [S4] The backbone area id. */
+export const OSPF_BACKBONE_AREA: OspfAreaId = '0.0.0.0';
+
+/**
+ * @since P3c [S4] A border router of one area's SPF (RFC 2328 §16.1 step (5), §16.2 type 4): an ABR (B) or ASBR (E) in
+ * the tree at its cost (`inter` false), or an ASBR found through an ASBR-summary LSA at the advertising ABR's cost + the
+ * summary metric (`inter` true, `asbr` true).
+ */
+export interface OspfBorderRouter {
+  readonly routerId: Ipv4Address;
+  readonly cost: number;
+  readonly abr: boolean;
+  readonly asbr: boolean;
+  readonly inter: boolean;
+  readonly nextHops: readonly SpfNextHop[];
+}
+
+/** @since P3c [S4] One prefix of an area an ABR may summarise: an intra-area prefix (the root's own included) or an inter-area one. */
+export interface OspfSummaryCandidate {
+  readonly network: Ipv4Address;
+  readonly prefixLen: number;
+  readonly cost: number;
+  readonly inter: boolean;
+  /** Empty on a prefix the root is on. */
+  readonly nextHops: readonly SpfNextHop[];
+}
+
+/** @since P3c [S4] The outcome of `ospfAreaRoutes`. */
+export interface OspfAreaRoutes {
+  readonly routes: OspfRouteEntry[];
+  /** Border routers reachable in the area, in (router id u32) order. */
+  readonly borderRouters: OspfBorderRouter[];
+  /** Every prefix of the area at its best cost (RFC 2328 §12.4.3 reads the routing table), in key order. */
+  readonly summaryCandidates: OspfSummaryCandidate[];
 }
 
 /** @since P3 The vertex key of a router. */
@@ -113,13 +161,14 @@ function u32(a: Ipv4Address): number {
 
 /**
  * @since P3 The LSAs of `area` an SPF run reads: router (type 1) and network (type 2) LSAs whose scope is the area,
- * and every AS-external (type 5) LSA. Copies being flushed (`maxAge`), and with `now` those whose live age reached
- * MaxAge, are left out.
+ * the area's summary (types 3 and 4, @since P3c [S4]) LSAs, and every AS-external (type 5) LSA. Copies being flushed
+ * (`maxAge`), and with `now` those whose live age reached MaxAge, are left out.
  */
 export function buildSpfGraph(rows: Iterable<OspfLsaRow>, area: OspfAreaId, now?: SimTime): SpfGraph {
   const routers = new Map<Ipv4Address, OspfLsaRow>();
   const networks = new Map<Ipv4Address, OspfLsaRow>();
   const externals: OspfLsaRow[] = [];
+  const summaries: OspfLsaRow[] = [];
   for (const row of rows) {
     if (row.maxAge === true) continue;
     if (now !== undefined && lsaAgeAt(row, now) >= LSA_MAX_AGE_S) continue;
@@ -130,30 +179,23 @@ export function buildSpfGraph(rows: Iterable<OspfLsaRow>, area: OspfAreaId, now?
     if (row.scope !== area) continue;
     if (row.type === 1) {
       if (row.lsid === row.advRouter) routers.set(row.advRouter, row);
-    } else {
+    } else if (row.type === 2) {
       const prev = networks.get(row.lsid);
       if (prev === undefined || u32(row.advRouter) > u32(prev.advRouter)) networks.set(row.lsid, row);
+    } else if (row.type === 3 || row.type === 4) {
+      summaries.push(row);
     }
   }
   externals.sort((a, b) => u32(a.lsid) - u32(b.lsid) || u32(a.advRouter) - u32(b.advRouter));
-  return { area, routers, networks, externals };
+  summaries.sort((a, b) => a.type - b.type || u32(a.lsid) - u32(b.lsid) || u32(a.advRouter) - u32(b.advRouter));
+  return { area, routers, networks, externals, summaries };
 }
 
-interface Work {
-  readonly key: string;
-  readonly kind: 'router' | 'network';
-  readonly id: Ipv4Address;
+interface V4Node extends SpfNode {
   readonly lsa: OspfLsaRow;
-  cost: number;
-  parents: string[];
-  hops: SpfNextHop[];
 }
-
-/** 0 when the candidate order puts `a` first … as a comparator: (cost, network before router, id u32). */
-function candidateOrder(a: { cost: number; kind: 'router' | 'network'; id: Ipv4Address }, b: { cost: number; kind: 'router' | 'network'; id: Ipv4Address }): number {
-  if (a.cost !== b.cost) return a.cost - b.cost;
-  if (a.kind !== b.kind) return a.kind === 'network' ? -1 : 1;
-  return u32(a.id) - u32(b.id);
+interface V4Edge extends SpfEdge {
+  readonly data?: Ipv4Address;
 }
 
 function makeHopOrder(rootIfaces: readonly SpfRootIface[]): (a: SpfNextHop, b: SpfNextHop) => number {
@@ -183,7 +225,7 @@ function mergeHops(into: SpfNextHop[], add: readonly SpfNextHop[], order: (a: Sp
   return out.sort(order);
 }
 
-function linksBack(w: Work, v: Work): boolean {
+function linksBack(w: V4Node, v: V4Node): boolean {
   if (w.kind === 'network') return (w.lsa.attached ?? []).includes(v.id);
   const want = v.kind === 'router' ? 'p2p' : 'transit';
   return (w.lsa.links ?? []).some((l) => l.kind === want && l.id === v.id);
@@ -206,107 +248,46 @@ function p2pNeighbourAddress(root: OspfLsaRow, rootData: Ipv4Address, w: OspfLsa
   return back[0]!.data;
 }
 
-function snapshot(w: Work): SpfVertex {
-  const v: { -readonly [K in keyof SpfVertex]: SpfVertex[K] } = { key: w.key, kind: w.kind, id: w.id, cost: w.cost, nextHops: w.hops.map((h) => ({ ...h })) };
-  if (w.parents[0] !== undefined) v.parent = w.parents[0];
-  return v;
-}
-
 function run(graph: SpfGraph, rootRid: Ipv4Address, rootIfaces: readonly SpfRootIface[], steps: SpfStep[] | undefined): SpfResult {
-  const hopOrder = makeHopOrder(rootIfaces);
   const ifaceOf = (address: Ipv4Address): PortId => rootIfaces.find((r) => r.address === address)?.port ?? address;
-  const ifaceOrder = rootIfaces.map((r) => r.port).filter((p, i, a) => a.indexOf(p) === i);
-  const rootLsa = graph.routers.get(rootRid);
   const rootKey = spfRouterKey(rootRid);
-  if (rootLsa === undefined) {
-    const root: SpfVertex = { key: rootKey, kind: 'router', id: rootRid, cost: 0, nextHops: [] };
-    steps?.push({ settled: root, candidates: [], relaxed: [] });
-    return { tree: { root: rootRid, vertices: [root] }, nextHops: new Map([[rootKey, []]]), ifaceOrder, rootIfaces };
-  }
-  const settled = new Map<string, SpfVertex>();
-  const candidates = new Map<string, Work>();
-  let v: Work = { key: rootKey, kind: 'router', id: rootRid, lsa: rootLsa, cost: 0, parents: [], hops: [] };
-  for (;;) {
-    const vertex = snapshot(v);
-    settled.set(v.key, vertex);
-    const relaxed: { from: string; to: string; cost: number; outcome: SpfRelaxOutcome }[] = [];
-    // the links of V, in LSA order: point-to-point and transit links of a router, attached routers of a network
-    const edges: { kind: 'router' | 'network'; id: Ipv4Address; metric: number; data?: Ipv4Address }[] = [];
-    if (v.kind === 'router') {
-      for (const l of v.lsa.links ?? []) {
-        if (l.kind === 'p2p') edges.push({ kind: 'router', id: l.id, metric: l.metric, data: l.data });
-        else if (l.kind === 'transit') edges.push({ kind: 'network', id: l.id, metric: l.metric, data: l.data });
-      }
-    } else {
-      for (const r of v.lsa.attached ?? []) edges.push({ kind: 'router', id: r, metric: 0 });
-    }
-    for (const e of edges) {
-      const key = e.kind === 'router' ? spfRouterKey(e.id) : spfNetworkKey(e.id);
-      const cost = v.cost + e.metric;
-      if (key === rootKey || settled.has(key)) {
-        relaxed.push({ from: v.key, to: key, cost, outcome: 'settled' });
-        continue;
-      }
-      const lsa = e.kind === 'router' ? graph.routers.get(e.id) : graph.networks.get(e.id);
-      if (lsa === undefined) {
-        relaxed.push({ from: v.key, to: key, cost, outcome: 'missing' });
-        continue;
-      }
-      const existing = candidates.get(key);
-      const w: Work = existing ?? { key, kind: e.kind, id: e.id, lsa, cost, parents: [], hops: [] };
-      if (!linksBack(w, v)) {
-        relaxed.push({ from: v.key, to: key, cost, outcome: 'one-way' });
-        continue;
-      }
-      // next hops W gains through V
-      let via: SpfNextHop[];
+  const topology: SpfTopology<V4Node, V4Edge> = {
+    node(key) {
+      const kind = key.startsWith('R:') ? 'router' : 'network';
+      const id = key.slice(2);
+      const lsa = kind === 'router' ? graph.routers.get(id) : graph.networks.get(id);
+      return lsa === undefined ? undefined : { key, kind, id, lsa };
+    },
+    edges(v) {
+      const edges: V4Edge[] = [];
+      if (v.kind === 'router') {
+        for (const l of v.lsa.links ?? []) {
+          if (l.kind === 'p2p') edges.push({ to: spfRouterKey(l.id), metric: l.metric, data: l.data });
+          else if (l.kind === 'transit') edges.push({ to: spfNetworkKey(l.id), metric: l.metric, data: l.data });
+        }
+      } else for (const r of v.lsa.attached ?? []) edges.push({ to: spfRouterKey(r), metric: 0 });
+      return edges;
+    },
+    reciprocal: (from, to) => linksBack(to, from),
+    nextHops(v, w, e, inherited) {
       if (v.key === rootKey) {
         const iface = ifaceOf(e.data!);
-        if (e.kind === 'network') via = [{ iface }];
-        else {
-          const nh = p2pNeighbourAddress(rootLsa, e.data!, lsa);
-          via = [nh === undefined ? { iface } : { iface, nextHop: nh }];
-        }
-      } else if (v.kind === 'network' && e.kind === 'router') {
-        const own = (lsa.links ?? []).find((l) => l.kind === 'transit' && l.id === v.id)?.data;
-        via = v.hops.map((h) => (h.nextHop === undefined && own !== undefined ? { iface: h.iface, nextHop: own } : h));
-      } else {
-        via = v.hops;
+        if (w.kind === 'network') return [{ iface }];
+        const nh = p2pNeighbourAddress(v.lsa, e.data!, w.lsa);
+        return [nh === undefined ? { iface } : { iface, nextHop: nh }];
       }
-      if (existing === undefined) {
-        w.hops = mergeHops([], via, hopOrder);
-        w.parents = [v.key];
-        candidates.set(key, w);
-        relaxed.push({ from: v.key, to: key, cost, outcome: 'new' });
-      } else if (cost < existing.cost) {
-        existing.cost = cost;
-        existing.hops = mergeHops([], via, hopOrder);
-        existing.parents = [v.key];
-        relaxed.push({ from: v.key, to: key, cost, outcome: 'better' });
-      } else if (cost === existing.cost) {
-        existing.hops = mergeHops(existing.hops, via, hopOrder);
-        if (!existing.parents.includes(v.key)) existing.parents.push(v.key);
-        relaxed.push({ from: v.key, to: key, cost, outcome: 'equal' });
-      } else {
-        relaxed.push({ from: v.key, to: key, cost, outcome: 'worse' });
+      if (v.kind === 'network' && w.kind === 'router') {
+        const own = (w.lsa.links ?? []).find((l) => l.kind === 'transit' && l.id === v.id)?.data;
+        return inherited.map((h) => h.nextHop === undefined && own !== undefined ? { iface: h.iface, nextHop: own } : h);
       }
-    }
-    let next: Work | undefined;
-    for (const c of candidates.values()) if (next === undefined || candidateOrder(c, next) < 0) next = c;
-    if (steps !== undefined) {
-      const list = [...candidates.values()].sort(candidateOrder).map((c) => {
-        const out: { -readonly [K in keyof SpfCandidate]: SpfCandidate[K] } = { key: c.key, kind: c.kind, id: c.id, cost: c.cost };
-        if (c.parents[0] !== undefined) out.parent = c.parents[0];
-        return out;
-      });
-      steps.push({ settled: vertex, candidates: list, relaxed });
-    }
-    if (next === undefined) break;
-    candidates.delete(next.key);
-    v = next;
-  }
-  const vertices = [...settled.values()];
-  return { tree: { root: rootRid, vertices }, nextHops: new Map(vertices.map((x) => [x.key, x.nextHops])), ifaceOrder, rootIfaces };
+      return inherited;
+    },
+    compareNodes: (a, b) => u32(a.id) - u32(b.id),
+    compareHops: makeHopOrder(rootIfaces),
+  };
+  const tree = runSpfTopology(topology, rootRid, steps);
+  const ifaceOrder = rootIfaces.map((r) => r.port).filter((p, i, a) => a.indexOf(p) === i);
+  return { tree, nextHops: new Map(tree.vertices.map((v) => [v.key, v.nextHops])), ifaceOrder, rootIfaces };
 }
 
 /**
@@ -340,27 +321,16 @@ interface RouteDraft {
   prefixLen: number;
   cost: number;
   hops: SpfNextHop[];
-  routeType?: 'E2';
+  routeType?: 'E2' | 'IA';
   forwardCost?: number;
 }
 
 /**
- * @since P3 The routes of one SPF result (RFC 2328 §16.1 stage 2, §16.4), sorted by (network as u32, prefix length):
- *   • intra-area: every transit network in the tree (its LSA's id and mask) at the network's cost, and every stub link
- *     of a router in the tree at the router's cost + the link's metric; per prefix the lowest cost, equal costs merged.
- *     A prefix the root itself is on (one of its stub links, or a transit network its router-LSA links to) is left to
- *     the connected routes, as real routers never show it as an OSPF route;
- *   • type-2 external: each AS-external LSA with the E bit from another router whose ASBR is in the tree (forwarding
- *     address 0.0.0.0: the ASBR's next hops; otherwise the longest OSPF prefix that holds the forwarding address, as
- *     RFC 2328 §16.4 step (3) looks it up in the routing table: an intra-area route (its next hops and cost) or a
- *     network the root is on (directly through the root's interface on it, the forwarding address as next hop, at
- *     that link's cost; a forwarding address that is one of the root's own addresses is not used), for a prefix with
- *     no intra-area route; per prefix the lowest metric, then the lowest forwarding cost, equal ones merged.
- * Next hops keep the SPF order and are cut at `maximumPaths` (default 4).
+ * Every intra-area prefix of one SPF result, the root's own included (RFC 2328 §16.1 stage 2): every transit network
+ * in the tree (its LSA's id and mask) at the network's cost, and every stub link of a router in the tree at the
+ * router's cost + the link's metric; per prefix the lowest cost, equal costs merged, in first-offered order.
  */
-export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly maximumPaths?: number } = {}): OspfRouteEntry[] {
-  const maxPaths = Math.max(1, opts.maximumPaths ?? 4);
-  const hopOrder = makeHopOrder(result.ifaceOrder.map((port) => ({ port, address: '0.0.0.0' })));
+function intraDrafts(graph: SpfGraph, result: SpfResult, hopOrder: (a: SpfNextHop, b: SpfNextHop) => number): Map<string, RouteDraft> {
   const intra = new Map<string, RouteDraft>();
   const offer = (network: Ipv4Address, prefixLen: number, cost: number, hops: readonly SpfNextHop[]): void => {
     const key = routeKeyOf(network, prefixLen);
@@ -371,6 +341,99 @@ export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly 
       prev.hops = mergeHops(prev.hops, hops, hopOrder);
     }
   };
+  for (const v of result.tree.vertices) {
+    if (v.kind === 'network') {
+      const lsa = graph.networks.get(v.id);
+      const p = lsa?.mask === undefined ? undefined : prefixOf(v.id, lsa.mask);
+      if (p !== undefined) offer(p.network, p.prefixLen, v.cost, v.nextHops);
+    } else {
+      const lsa = graph.routers.get(v.id);
+      for (const l of lsa?.links ?? []) {
+        if (l.kind !== 'stub') continue;
+        const p = prefixOf(l.id, l.data);
+        if (p !== undefined) offer(p.network, p.prefixLen, v.cost + l.metric, v.nextHops);
+      }
+    }
+  }
+  return intra;
+}
+
+/**
+ * @since P3c [S4] The inter-area routes of one area (RFC 2328 §16.2) and the ASBRs reached through its ASBR-summary
+ * LSAs: each summary from another router whose router-LSA in this area carries bit B (§16.1 step (5): the LSA's
+ * originator entered the routing table as an area border router; without B the summary is ignored, §16.2 step (4)) and
+ * that is in the tree with a next hop, with a metric below LSInfinity; the route cost is the ABR's cost + the metric.
+ * A type 3 for a prefix the area holds intra-area (or the root is on) is skipped; a type 4 for an ASBR in the tree is
+ * skipped (the intra-area path wins). Per destination the lowest cost, equal costs merged.
+ */
+function interAreaRoutes(
+  graph: SpfGraph,
+  result: SpfResult,
+  skip: (key: string) => boolean,
+  hopOrder: (a: SpfNextHop, b: SpfNextHop) => number,
+): { routes: Map<string, RouteDraft>; asbrs: Map<Ipv4Address, { cost: number; hops: SpfNextHop[] }> } {
+  const routes = new Map<string, RouteDraft>();
+  const asbrs = new Map<Ipv4Address, { cost: number; hops: SpfNextHop[] }>();
+  const vertexOf = new Map(result.tree.vertices.map((x) => [x.key, x]));
+  for (const s of graph.summaries) {
+    if (s.advRouter === result.tree.root) continue;
+    const metric = s.metric ?? 0;
+    if (metric >= OSPF_LS_INFINITY) continue;
+    if (graph.routers.get(s.advRouter)?.flags?.b !== true) continue;
+    const br = vertexOf.get(spfRouterKey(s.advRouter));
+    if (br === undefined || br.nextHops.length === 0) continue;
+    const cost = br.cost + metric;
+    if (s.type === 3) {
+      const p = s.mask === undefined ? undefined : prefixOf(s.lsid, s.mask);
+      if (p === undefined) continue;
+      const key = routeKeyOf(p.network, p.prefixLen);
+      if (skip(key)) continue;
+      const prev = routes.get(key);
+      if (prev === undefined || cost < prev.cost) {
+        routes.set(key, { network: p.network, prefixLen: p.prefixLen, cost, hops: mergeHops([], br.nextHops, hopOrder), routeType: 'IA' });
+      } else if (cost === prev.cost) prev.hops = mergeHops(prev.hops, br.nextHops, hopOrder);
+    } else {
+      if (vertexOf.has(spfRouterKey(s.lsid))) continue;
+      const prev = asbrs.get(s.lsid);
+      if (prev === undefined || cost < prev.cost) asbrs.set(s.lsid, { cost, hops: mergeHops([], br.nextHops, hopOrder) });
+      else if (cost === prev.cost) prev.hops = mergeHops(prev.hops, br.nextHops, hopOrder);
+    }
+  }
+  return { routes, asbrs };
+}
+
+/**
+ * @since P3 The routes of one SPF result (RFC 2328 §16.1 stage 2, §16.2, §16.4), sorted by (network as u32, prefix
+ * length):
+ *   • intra-area: every transit network in the tree (its LSA's id and mask) at the network's cost, and every stub link
+ *     of a router in the tree at the router's cost + the link's metric; per prefix the lowest cost, equal costs merged.
+ *     A prefix the root itself is on (one of its stub links, or a transit network its router-LSA links to) is left to
+ *     the connected routes, as real routers never show it as an OSPF route;
+ *   • inter-area (@since P3c [S4], `interAreaRoutes`; left out with `summaries: false`, the non-backbone areas of an
+ *     ABR, RFC 2328 §16.2 first paragraph): each summary LSA (type 3) from an area border router in the tree (its
+ *     router-LSA carries B) at the ABR's cost + the summary metric, for a prefix without an intra-area route;
+ *   • type-2 external: each AS-external LSA with the E bit from another router whose ASBR is in the tree or (@since
+ *     P3c [S4]) reached through an ASBR-summary LSA (type 4) of such an ABR (forwarding address 0.0.0.0: the ASBR's
+ *     next hops; otherwise the longest OSPF prefix that holds the forwarding address, as RFC 2328 §16.4 step (3) looks
+ *     it up in the routing table: an intra-area or inter-area route (its next hops and cost) or a network the root is
+ *     on (directly through the root's interface on it, the forwarding address as next hop, at that link's cost; a
+ *     forwarding address that is one of the root's own addresses is not used), for a prefix with no intra- or
+ *     inter-area route; per prefix the lowest metric, then the lowest forwarding cost, equal ones merged.
+ * Next hops keep the SPF order and are cut at `maximumPaths` (default 4).
+ */
+export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly maximumPaths?: number; readonly summaries?: boolean } = {}): OspfRouteEntry[] {
+  return ospfAreaRoutes(graph, result, opts).routes;
+}
+
+/**
+ * @since P3c [S4] `ospfRoutes` with what else an area's SPF tells an ABR and `show ip ospf border-routers`: the border
+ * routers (`OspfBorderRouter`: ABRs and ASBRs in the tree by their B and E bits, RFC 2328 §16.1 step (5), and the ASBRs
+ * of the type 4s examined) and the summary candidates (every intra-area prefix at its cost, the root's own at the
+ * link's cost with no next hop, and every inter-area route; RFC 2328 §12.4.3).
+ */
+export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly maximumPaths?: number; readonly summaries?: boolean } = {}): OspfAreaRoutes {
+  const maxPaths = Math.max(1, opts.maximumPaths ?? 4);
+  const hopOrder = makeHopOrder(result.ifaceOrder.map((port) => ({ port, address: '0.0.0.0' })));
   // the prefixes the root is on: its stub links and the transit networks its router-LSA links to; each with the root's
   // egress port on it when known (its own address on a transit network, else a root interface inside the prefix, else
   // its point-to-point link inside it), for a forwarding address on a connected network (§16.4 step (3))
@@ -392,34 +455,25 @@ export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly 
   }
   const ownAddress = (a: Ipv4Address): boolean =>
     result.rootIfaces.some((r) => r.address === a) || (rootLsa?.links ?? []).some((l) => l.kind !== 'stub' && l.data === a);
-  for (const v of result.tree.vertices) {
-    if (v.kind === 'network') {
-      const lsa = graph.networks.get(v.id);
-      const p = lsa?.mask === undefined ? undefined : prefixOf(v.id, lsa.mask);
-      if (p !== undefined) offer(p.network, p.prefixLen, v.cost, v.nextHops);
-    } else {
-      const lsa = graph.routers.get(v.id);
-      for (const l of lsa?.links ?? []) {
-        if (l.kind !== 'stub') continue;
-        const p = prefixOf(l.id, l.data);
-        if (p !== undefined) offer(p.network, p.prefixLen, v.cost + l.metric, v.nextHops);
-      }
-    }
-  }
+  const intra = intraDrafts(graph, result, hopOrder);
   const routes = [...intra.entries()].filter(([key, r]) => !connected.has(key) && r.hops.length > 0).map(([, r]) => r);
+  const inter = opts.summaries === false ? undefined : interAreaRoutes(graph, result, (key) => intra.has(key) || connected.has(key), hopOrder);
+  const interRoutes = [...(inter?.routes.values() ?? [])];
+  const reachable = [...routes, ...interRoutes];
   const external = new Map<string, RouteDraft>();
   const vertexOf = new Map(result.tree.vertices.map((x) => [x.key, x]));
   for (const lsa of graph.externals) {
     if (lsa.advRouter === result.tree.root || lsa.mask === undefined || lsa.external?.e2 !== true) continue;
-    const asbr = vertexOf.get(spfRouterKey(lsa.advRouter));
-    if (asbr === undefined) continue;
-    let hops: readonly SpfNextHop[] = asbr.nextHops;
-    let forwardCost = asbr.cost;
+    const inTree = vertexOf.get(spfRouterKey(lsa.advRouter));
+    const viaSummary = inTree === undefined ? inter?.asbrs.get(lsa.advRouter) : undefined;
+    let hops: readonly SpfNextHop[] | undefined = inTree?.nextHops ?? viaSummary?.hops;
+    let forwardCost = inTree?.cost ?? viaSummary?.cost;
+    if (hops === undefined || forwardCost === undefined) continue;
     const forward = lsa.external.forward;
     if (forward !== '0.0.0.0') {
       if (ownAddress(forward)) continue;
       let best: RouteDraft | undefined;
-      for (const r of routes) {
+      for (const r of reachable) {
         if (!inSubnet(forward, r.network, r.prefixLen)) continue;
         if (best === undefined || r.prefixLen > best.prefixLen) best = r;
       }
@@ -440,7 +494,7 @@ export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly 
     const p = prefixOf(lsa.lsid, lsa.mask);
     if (p === undefined) continue;
     const key = routeKeyOf(p.network, p.prefixLen);
-    if (intra.has(key) || connected.has(key)) continue;
+    if (intra.has(key) || connected.has(key) || inter?.routes.has(key) === true) continue;
     const metric = lsa.metric ?? 0;
     const prev = external.get(key);
     if (prev === undefined || metric < prev.cost || (metric === prev.cost && forwardCost < prev.forwardCost!)) {
@@ -449,19 +503,36 @@ export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly 
       prev.hops = mergeHops(prev.hops, hops, hopOrder);
     }
   }
-  return [...routes, ...external.values()]
-    .sort((a, b) => u32(a.network) - u32(b.network) || a.prefixLen - b.prefixLen)
-    .map((r) => {
-      const out: { -readonly [K in keyof OspfRouteEntry]: OspfRouteEntry[K] } = {
-        network: r.network,
-        prefixLen: r.prefixLen,
-        cost: r.cost,
-        nextHops: r.hops.slice(0, maxPaths),
-      };
-      if (r.routeType !== undefined) {
-        out.routeType = r.routeType;
-        out.forwardCost = r.forwardCost!;
-      }
-      return out;
-    });
+  const byKey = (a: { network: Ipv4Address; prefixLen: number }, b: { network: Ipv4Address; prefixLen: number }): number =>
+    u32(a.network) - u32(b.network) || a.prefixLen - b.prefixLen;
+  const out = [...routes, ...interRoutes, ...external.values()].sort(byKey).map((r) => {
+    const e: { -readonly [K in keyof OspfRouteEntry]: OspfRouteEntry[K] } = {
+      network: r.network,
+      prefixLen: r.prefixLen,
+      cost: r.cost,
+      nextHops: r.hops.slice(0, maxPaths),
+    };
+    if (r.routeType !== undefined) e.routeType = r.routeType;
+    if (r.routeType === 'E2') e.forwardCost = r.forwardCost!;
+    return e;
+  });
+  // border routers: ABRs and ASBRs in the tree (not the root), then the ASBRs of the type 4s examined
+  const borderRouters: OspfBorderRouter[] = [];
+  for (const v of result.tree.vertices) {
+    if (v.kind !== 'router' || v.id === result.tree.root) continue;
+    const f = graph.routers.get(v.id)?.flags;
+    if (f === undefined || (!f.b && !f.e)) continue;
+    borderRouters.push({ routerId: v.id, cost: v.cost, abr: f.b, asbr: f.e, inter: false, nextHops: v.nextHops.slice(0, maxPaths) });
+  }
+  for (const [rid, a] of inter?.asbrs ?? []) borderRouters.push({ routerId: rid, cost: a.cost, abr: false, asbr: true, inter: true, nextHops: a.hops.slice(0, maxPaths) });
+  borderRouters.sort((a, b) => u32(a.routerId) - u32(b.routerId));
+  const summaryCandidates: OspfSummaryCandidate[] = [];
+  for (const [key, r] of intra) {
+    const own = connected.has(key);
+    if (!own && r.hops.length === 0) continue;
+    summaryCandidates.push({ network: r.network, prefixLen: r.prefixLen, cost: r.cost, inter: false, nextHops: own ? [] : r.hops.slice(0, maxPaths) });
+  }
+  for (const r of interRoutes) summaryCandidates.push({ network: r.network, prefixLen: r.prefixLen, cost: r.cost, inter: true, nextHops: r.hops.slice(0, maxPaths) });
+  summaryCandidates.sort(byKey);
+  return { routes: out, borderRouters, summaryCandidates };
 }

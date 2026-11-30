@@ -107,6 +107,7 @@ export const PANEL_TAB: Readonly<Record<GuiPanelId, InspectorTab>> = Object.free
   // [S27] API client are Desktop apps of hosts (stage P3c: derived only after the W4b flip).
   'desktop.snmp-manager': 'desktop',
   'desktop.api-client': 'desktop',
+  'desktop.endpoint': 'desktop',
 });
 
 /** The P0 tab set, used for snapshots without catalog v2 fields (hand-built fixtures). */

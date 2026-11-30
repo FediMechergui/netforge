@@ -250,7 +250,7 @@ export const THEORY_A: LessonTheoryMap = {
     '',
     'The phone holds a tiny switch with two ports, one to the wall and one for the computer. On the switch port, `switchport mode access` and `switchport access vlan 10` set the data VLAN as usual, and `switchport voice vlan 150` adds the voice VLAN. The port stays an access port, but it now accepts and sends frames tagged with VLAN 150 beside the untagged frames of VLAN 10. The phone tags its own frames with 150, and the priority bits of that tag let switches favour voice on a busy link. The computer\'s frames pass through the phone untouched and arrive untagged, in VLAN 10.',
     '',
-    'Real phones usually learn their voice VLAN from the switch through a neighbour-discovery protocol that belongs to a later course. In NetForge you set it on the phone by hand: `voice vlan 150` at the phone\'s prompt, or the Voice VLAN field of its **IP configuration** app.',
+    'In a P3 project the phone learns its voice VLAN through CDP or LLDP-MED; the IP configuration app shows the learned source. Earlier P2 projects still set it by hand with `voice vlan 150` or the Voice VLAN field. A manual setting takes precedence over discovery.',
     '',
     '## What trips people up',
     '',

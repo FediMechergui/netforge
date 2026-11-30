@@ -1,0 +1,69 @@
+# Opt-in school identity service. Generate its private environment with school-identity.mjs init.
+services:
+  identity-db:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: ${NETFORGE_IDENTITY_DB_PASSWORD:?Initialize school identity first}
+    volumes:
+      - identity_database:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U identity -d identity]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: [start, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/${NETFORGE_IDENTITY_DATABASE_NAME:-identity}
+      KC_DB_USERNAME: identity
+      KC_DB_PASSWORD: ${NETFORGE_IDENTITY_DB_PASSWORD:?Initialize school identity first}
+      KC_HOSTNAME: ${NETFORGE_IDENTITY_URL:?Initialize school identity first}
+      KC_HOSTNAME_STRICT: 'true'
+      KC_HTTP_ENABLED: 'true'
+      KC_HTTP_RELATIVE_PATH: /identity
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: 'true'
+      KC_BOOTSTRAP_ADMIN_USERNAME: netforge-operator
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${NETFORGE_IDENTITY_ADMIN_PASSWORD:?Initialize school identity first}
+      JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
+    volumes:
+      - ./.netforge/identity/import:/opt/keycloak/data/import:ro
+    # Operator access is local only. Public realm endpoints go through the web proxy.
+    ports:
+      - '127.0.0.1:18081:8080'
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, bash, -ec, "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /identity/health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    restart: unless-stopped
+  api:
+    environment:
+      NETFORGE_AUTH_MODE: oidc
+      NETFORGE_OIDC_ISSUER: ${NETFORGE_OIDC_ISSUER:?Initialize school identity first}
+      NETFORGE_OIDC_CLIENT_ID: netforge-school
+      NETFORGE_OIDC_CLIENT_SECRET: ${NETFORGE_OIDC_CLIENT_SECRET:?Initialize school identity first}
+      NETFORGE_OIDC_BACKCHANNEL_ORIGIN: http://identity:8080
+    depends_on:
+      identity:
+        condition: service_healthy
+  collaboration:
+    environment:
+      NETFORGE_AUTH_MODE: oidc
+  web:
+    volumes:
+      - ./deploy/Caddyfile.identity:/etc/caddy/Caddyfile:ro
+volumes:
+  identity_database:

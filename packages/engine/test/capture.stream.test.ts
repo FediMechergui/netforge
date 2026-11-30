@@ -23,7 +23,7 @@ import {
   transportLayerIndex,
 } from '../src/capture/stream.js';
 import { createDecodeCache, decodeCaptureRecord, frameAddresses } from '../src/capture/decode-row.js';
-import { CAPTURE_LENGTH_BUCKETS, computeCaptureStatistics, lengthBucketIndex } from '../src/capture/stats.js';
+import { CAPTURE_FLOW_STATS_MAX, CAPTURE_LENGTH_BUCKETS, computeCaptureStatistics, lengthBucketIndex, type StatsFrame } from '../src/capture/stats.js';
 
 const f = createPduFactory();
 const meta = (): PduMeta => ({ born: 0, origin: 'd_test' });
@@ -162,6 +162,7 @@ describe('follow stream: TCP reassembly (RFC 9293)', () => {
       { from: 0, index: 3, text: REQ, bytes: REQ.length },
       { from: 1, index: 7, text: RESP, bytes: RESP.length },
     ]);
+    expect(r.gaps).toEqual([]);
     expect(r.http).toEqual([
       { kind: 'request', startLine: 'GET / HTTP/1.1', headers: 'Host: www.lab.nf', body: '', index: 3 },
       { kind: 'response', startLine: 'HTTP/1.1 200 OK', headers: `Content-Type: text/html\nContent-Length: ${BODY.length}`, body: BODY, index: 7 },
@@ -206,9 +207,41 @@ describe('follow stream: TCP reassembly (RFC 9293)', () => {
     expect(r.http).toBeUndefined();
   });
 
+  it('reports internal missing byte ranges and does not decode an HTTP message across a gap', () => {
+    const prefix = 'GET / HTTP/1.1\\r\\n';
+    const suffix = 'Host: x\\r\\n\\r\\n';
+    const missing = 7;
+    const recs = [
+      tcp('c', 99, 0, 'S'),
+      tcp('c', 100, 1, 'PA', prefix),
+      tcp('c', 100 + prefix.length + missing, 1, 'PA', suffix),
+    ].map((p, i) => rec(i, p));
+    const frames = recs.map((r) => ({ index: r.index, iface: 0, dir: r.dir, bytes: r.bytes, layers: decodeCaptureRecord(r, ETH0).layers }));
+    const result = followStream(KEY, frames);
+    expect(result.gaps).toEqual([{ from: 0, start: prefix.length, end: prefix.length + missing, bytes: missing }]);
+    expect(result.chunks.map((chunk) => chunk.text)).toEqual([prefix, suffix]);
+    expect(result.http).toBeUndefined();
+  });
+
+  it('bounds distinct directional flow summaries and marks the result as truncated', () => {
+    const layer = (proto: string, fields: Record<string, string | number>): LayerView => ({
+      proto, offset: 0, length: 0, headerLength: 0, fields, fieldRanges: {},
+    }) as LayerView;
+    const source: StatsFrame[] = Array.from({ length: CAPTURE_FLOW_STATS_MAX + 1 }, (_, i) => ({
+      t: i, interface: 0, len: 60,
+      layers: [
+        layer('ipv4', { src: '192.0.2.1', dst: '192.0.2.2', protocol: IPPROTO_UDP }),
+        layer('udp', { srcPort: 1000 + i, dstPort: 9000 }),
+      ],
+    }));
+    const result = computeCaptureStatistics(source);
+    expect(result.flows).toHaveLength(CAPTURE_FLOW_STATS_MAX);
+    expect(result.flowsTruncated).toBe(true);
+  });
+
   it('an unknown or malformed key gives an empty result', () => {
     const s = browsingStore();
-    expect(s.follow('tcp:1.1.1.1:1-2.2.2.2:2')).toEqual({ key: 'tcp:1.1.1.1:1-2.2.2.2:2', proto: 'tcp', endpoints: ['1.1.1.1:1', '2.2.2.2:2'], chunks: [], retransmissions: 0 });
+    expect(s.follow('tcp:1.1.1.1:1-2.2.2.2:2')).toEqual({ key: 'tcp:1.1.1.1:1-2.2.2.2:2', proto: 'tcp', endpoints: ['1.1.1.1:1', '2.2.2.2:2'], chunks: [], retransmissions: 0, gaps: [] });
     expect(s.follow('nonsense').chunks).toEqual([]);
   });
 
@@ -357,6 +390,12 @@ describe('statistics', () => {
       ['tcp', '192.168.1.2:49152', '192.168.1.80:80', 12],
     ]);
     expect(st.conversations[0]).toMatchObject({ firstNs: 0, lastNs: 11_000 });
+    expect(st.flows).toHaveLength(3);
+    expect(st.flows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ interface: 0, proto: 'tcp', ipProtocol: 6, src: PC, dst: SRV, srcPort: 49152, dstPort: 80, packets: 5 }),
+      expect.objectContaining({ interface: 0, proto: 'tcp', ipProtocol: 6, src: SRV, dst: PC, srcPort: 80, dstPort: 49152, packets: 6 }),
+      expect.objectContaining({ interface: 1, proto: 'tcp', ipProtocol: 6, src: PC, dst: SRV, srcPort: 49152, dstPort: 80, packets: 1 }),
+    ]));
     expect(st.endpoints.map((e) => [e.proto, e.address, e.frames])).toEqual([
       ['ethernet', MAC_C, 12],
       ['ethernet', MAC_S, 12],
@@ -372,6 +411,6 @@ describe('statistics', () => {
     const filtered = s.stats('tcp.flags.syn == 1');
     expect(filtered.total).toBe(2);
     expect(filtered.hierarchy.map((h) => h.path)).toEqual(['ethernet', 'ethernet/ipv4', 'ethernet/ipv4/tcp']);
-    expect(computeCaptureStatistics([])).toMatchObject({ total: 0, bytes: 0, durationNs: 0, hierarchy: [], conversations: [], endpoints: [] });
+    expect(computeCaptureStatistics([])).toMatchObject({ total: 0, bytes: 0, durationNs: 0, hierarchy: [], conversations: [], flows: [], flowsTruncated: false, endpoints: [] });
   });
 });

@@ -66,8 +66,10 @@ import type { Action, DebugEvent, HttpMethod, Process, ProcessCtx, ProcessReques
 import type { ScriptRunRow } from '../contracts/tables.js';
 import type { SimTime } from '../contracts/time.js';
 import type { HttpResultEvent, ProcessEvent } from '../contracts/transport.js';
-import { pyIoHttpRequest, pyIoResultOfHttp, startPyScript } from '../automation/py/lib.js';
-import { PY_QUANTUM, type PyFailure, type PyIoRequest, type PyVm } from '../automation/py/vm.js';
+import { encodeBase64, pyIoHttpRequest, pyIoResultOfHttp, startPyScript } from '../automation/py/lib.js';
+import { PY_MAX_OUTPUT_CHARS, PY_QUANTUM, type PyFailure, type PyIoRequest, type PyVm } from '../automation/py/vm.js';
+import { parseJson } from '../automation/data/json.js';
+import { parseInventory, parsePlaybook, runPlaybook, type PlaybookRecapEntry, type PlaybookResponse } from '../automation/playbook/model.js';
 
 const NAME: ProcessName = 'script-host';
 const DEBUG_RING = 256;
@@ -88,6 +90,10 @@ export const SCRIPT_HOST_RETAINED_REFUSALS = 8;
 export const SCRIPT_SLICE_DELAY_NS: SimTime = 1_000_000;
 /** @since P3 [S32] The process that carries a script's HTTP requests. */
 export const SCRIPT_HTTP_CLIENT: ProcessName = 'http-client';
+/** @since P3c [C22] Bounds shared by all playbook invocations, independent of topology size. */
+export const PLAYBOOK_EFFECTS_PER_SLICE = 128;
+export const PLAYBOOK_MAX_EFFECTS = 100_000;
+export const PLAYBOOK_MAX_REQUESTS = 4096;
 
 // Original wording, never a vendor phrase.
 /** @since P3 [S32] The session's last line when a run is stopped (Ctrl+C or the workspace's Stop). */
@@ -137,6 +143,10 @@ export interface ScriptFailureView {
 
 /** @since P3 [S32] One run, as the StateView lists it. */
 export interface ScriptRunView {
+  /** @since P3c Absent for the original Python view; present only for playbooks (RC16). */
+  readonly kind?: 'playbook';
+  /** @since P3c The completed playbook's totals, including failed and unreachable hosts. */
+  readonly recap?: readonly PlaybookRecapEntry[];
   readonly run: string;
   /** The requester's token (`py:<session>@<now>` from the shell, the `hostRequest` ticket from the workspace). */
   readonly token: string;
@@ -206,14 +216,13 @@ interface RequestEntry {
   error?: string;
 }
 
-interface Run {
+interface RunBase {
   readonly id: string;
   readonly token: string;
   readonly file: string;
   readonly argv: readonly string[];
   readonly session?: SessionId;
   readonly startedAt: SimTime;
-  readonly vm: PyVm;
   state: ScriptRunRow['state'];
   endedAt?: SimTime;
   output: string;
@@ -222,6 +231,17 @@ interface Run {
   wait?: { readonly kind: 'sleep' } | { readonly kind: 'http'; readonly token: string };
   readonly requests: RequestEntry[];
 }
+
+type PythonRun = RunBase & { readonly kind: 'python'; readonly vm: PyVm };
+type PlaybookRun = RunBase & {
+  readonly kind: 'playbook';
+  readonly generator: ReturnType<typeof runPlaybook>;
+  response?: PlaybookResponse;
+  steps: number;
+  recap?: PlaybookRecapEntry[];
+};
+type Run = PythonRun | PlaybookRun;
+type RunRequest = Extract<ProcessRequest, { kind: 'script.run' | 'playbook.run' }>;
 
 const isActive = (r: Run): boolean => r.state === 'running';
 
@@ -281,6 +301,10 @@ export function createScriptHost(): Process {
     };
     if (run.endedAt !== undefined) row.endedAt = run.endedAt;
     if (run.state === 'failed' && run.failure !== undefined) row.error = run.failure.last;
+    if (run.kind === 'playbook') {
+      row.kind = 'playbook';
+      if (run.recap !== undefined) row.recap = run.recap.map((entry) => ({ ...entry }));
+    }
     table.set(row);
   }
 
@@ -289,10 +313,10 @@ export function createScriptHost(): Process {
     return session === undefined ? [] : [{ type: 'cliOutput', session, text: `${text}\n` }, { type: 'cliDone', session }];
   }
 
-  function refuse(ctx: ProcessCtx, req: Extract<ProcessRequest, { kind: 'script.run' }>, reason: string): Action[] {
+  function refuse(ctx: ProcessCtx, req: RunRequest, reason: string): Action[] {
     refused.push({ token: req.token, file: req.file, reason, at: ctx.now });
     if (refused.length > SCRIPT_HOST_RETAINED_REFUSALS) refused.splice(0, refused.length - SCRIPT_HOST_RETAINED_REFUSALS);
-    debug(ctx, `run of ${req.file.trim() === '' ? '(no file)' : req.file} refused: ${reason}`, { token: req.token, file: req.file });
+    debug(ctx, `run of ${typeof req.file !== 'string' || req.file.trim() === '' ? '(no file)' : req.file} refused: ${reason}`, { token: req.token, file: req.file });
     return reply(req.session, reason);
   }
 
@@ -346,8 +370,49 @@ export function createScriptHost(): Process {
     return [{ type: 'request', to: SCRIPT_HTTP_CLIENT, req: pyIoHttpRequest(io, NAME, token) }];
   }
 
+  function failPlaybook(ctx: ProcessCtx, run: PlaybookRun, message: string, type = 'PlaybookError'): Action[] {
+    run.failure = { type, message, traceback: `${type}: ${message}`, last: `${type}: ${message}` };
+    return finish(ctx, run, 'failed');
+  }
+
+  /** The pure generator can only print or request HTTP; it never receives a device configuration handle. */
+  function advancePlaybook(ctx: ProcessCtx, run: PlaybookRun): Action[] {
+    run.slices++;
+    const out: Action[] = [];
+    for (let effect = 0; effect < PLAYBOOK_EFFECTS_PER_SLICE; effect++) {
+      if (++run.steps > PLAYBOOK_MAX_EFFECTS) return [...out, ...failPlaybook(ctx, run, 'The playbook exceeded its effect limit.', 'LimitExceeded')];
+      const step = run.generator.next(run.response);
+      run.response = undefined;
+      if (step.done) {
+        run.recap = step.value.map((entry) => ({ ...entry }));
+        const bad = run.recap.filter((entry) => entry.failed > 0 || entry.unreachable > 0);
+        return [...out, ...(bad.length > 0
+          ? failPlaybook(ctx, run, `${bad.length} host${bad.length === 1 ? '' : 's'} had failed or unreachable tasks; see the recap.`)
+          : finish(ctx, run, 'completed'))];
+      }
+      const value = step.value;
+      if (value.kind === 'line') {
+        const line = `${value.text}\n`;
+        if (run.output.length + line.length > PY_MAX_OUTPUT_CHARS) return [...out, ...failPlaybook(ctx, run, 'The playbook exceeded its output limit.', 'LimitExceeded')];
+        run.output += line;
+        if (run.session !== undefined) out.push({ type: 'cliOutput', session: run.session, text: line });
+        continue;
+      }
+      if (run.requests.length >= PLAYBOOK_MAX_REQUESTS) return [...out, ...failPlaybook(ctx, run, 'The playbook exceeded its HTTP request limit.', 'LimitExceeded')];
+      const headers: [string, string][] = [['Accept', 'application/yang-data+json']];
+      if (value.request.body !== undefined) headers.push(['Content-Type', 'application/yang-data+json']);
+      if (value.host.user !== undefined) headers.push(['Authorization', `Basic ${encodeBase64(new TextEncoder().encode(`${value.host.user}:${value.host.password ?? ''}`))}`]);
+      return [...out, ...waitFor(ctx, run, {
+        kind: 'http', method: value.request.method, url: `https://${value.host.address}${value.request.path}`, headers,
+        ...(value.request.body !== undefined ? { body: value.request.body } : {}),
+      })];
+    }
+    return [...out, { type: 'timer', key: scriptSliceTimer(run.id), delay: SCRIPT_SLICE_DELAY_NS }];
+  }
+
   /** Run one slice of an active, non-waiting run and act on how it stopped. */
   function advance(ctx: ProcessCtx, run: Run): Action[] {
+    if (run.kind === 'playbook') return advancePlaybook(ctx, run);
     const s = run.vm.run({ quantum: PY_QUANTUM, clock: { unixMs: ctx.clock().unixMs, monotonicNs: ctx.now } });
     run.slices++;
     const out: Action[] = [];
@@ -372,7 +437,7 @@ export function createScriptHost(): Process {
     }
   }
 
-  function start(ctx: ProcessCtx, req: Extract<ProcessRequest, { kind: 'script.run' }>): Action[] {
+  function start(ctx: ProcessCtx, req: RunRequest): Action[] {
     const file = typeof req.file === 'string' ? req.file : '';
     if (file.trim() === '') return refuse(ctx, req, MSG_SCRIPT_NO_NAME);
     const active = activeRuns();
@@ -380,22 +445,33 @@ export function createScriptHost(): Process {
     if (active.length >= SCRIPT_HOST_MAX_RUNS) return refuse(ctx, req, msgScriptHostBusy(SCRIPT_HOST_MAX_RUNS));
     const stored = ctx.readFile('files', file);
     if (stored === undefined) return refuse(ctx, req, msgScriptNoFile(file));
-    const argv = Array.isArray(req.argv) ? req.argv.map((a) => String(a)) : [];
-    counter++;
-    started++;
-    const run: Run = {
-      id: `r${counter}`,
+    const argv = req.kind === 'script.run' && Array.isArray(req.argv) ? req.argv.map((a) => String(a)) : [];
+    const base: RunBase = {
+      id: `r${counter + 1}`,
       token: req.token,
       file,
       argv,
       ...(req.session !== undefined ? { session: req.session } : {}),
       startedAt: ctx.now,
-      vm: startPyScript(stored.content, { file, argv }),
       state: 'running',
       output: '',
       slices: 0,
       requests: [],
     };
+    let run: Run;
+    if (req.kind === 'playbook.run') {
+      const inventoryFile = typeof req.inventory === 'string' ? ctx.readFile('files', req.inventory) : undefined;
+      if (inventoryFile === undefined) return refuse(ctx, req, msgScriptNoFile(String(req.inventory)));
+      const inventory = parseInventory(inventoryFile.content);
+      if (!inventory.ok) return refuse(ctx, req, `% ${req.inventory}: ${inventory.errors.slice(0, 8).map((e) => `${e.line}:${e.column}: ${e.message}`).join('\n')}`);
+      const book = parsePlaybook(stored.content, inventory.value);
+      if (!book.ok) return refuse(ctx, req, `% ${file}: ${book.errors.slice(0, 8).map((e) => `${e.line}:${e.column}: ${e.message}`).join('\n')}`);
+      run = { ...base, kind: 'playbook', generator: runPlaybook(book.value, inventory.value), steps: 0 };
+    } else {
+      run = { ...base, kind: 'python', vm: startPyScript(stored.content, { file, argv }) };
+    }
+    counter++;
+    started++;
     runs.set(run.id, run);
     writeRow(ctx, run);
     debug(ctx, `${run.id}: ${file} started${argv.length > 0 ? ` with ${argv.join(' ')}` : ''}`, { run: run.id, token: run.token, file });
@@ -426,13 +502,17 @@ export function createScriptHost(): Process {
       );
     }
     run.wait = undefined;
-    run.vm.resume(pyIoResultOfHttp(ev));
+    if (run.kind === 'python') run.vm.resume(pyIoResultOfHttp(ev));
+    else {
+      const parsed = ev.body === undefined ? undefined : parseJson(new TextDecoder().decode(ev.body));
+      run.response = { status: ev.status ?? 0, ...(parsed?.ok ? { body: parsed.value } : {}) };
+    }
     // the next slice runs in a dispatch of its own (file header, "I/O")
     return [{ type: 'timer', key: scriptSliceTimer(run.id), delay: 0 }];
   }
 
   function viewOf(r: Run): ScriptRunView {
-    const stats = r.vm.stats();
+    const stats = r.kind === 'python' ? r.vm.stats() : { steps: r.steps, sleptNs: 0 };
     const requests = r.requests.map((q): ScriptRequestView => {
       const v: { -readonly [K in keyof ScriptRequestView]: ScriptRequestView[K] } = { n: q.n, method: q.method, url: q.url, state: q.state, startedAt: q.startedAt };
       if (q.endedAt !== undefined) v.endedAt = q.endedAt;
@@ -457,6 +537,10 @@ export function createScriptHost(): Process {
     if (r.endedAt !== undefined) v.endedAt = r.endedAt;
     if (r.wait !== undefined) v.waiting = r.wait.kind;
     if (r.failure !== undefined) v.error = { ...r.failure };
+    if (r.kind === 'playbook') {
+      v.kind = 'playbook';
+      if (r.recap !== undefined) v.recap = r.recap.map((entry) => ({ ...entry }));
+    }
     return v;
   }
 
@@ -482,7 +566,7 @@ export function createScriptHost(): Process {
       }
       if (key.startsWith('script-sleep:')) {
         const run = runs.get(key.slice('script-sleep:'.length));
-        if (run === undefined || !isActive(run) || run.wait?.kind !== 'sleep') return [];
+        if (run === undefined || run.kind !== 'python' || !isActive(run) || run.wait?.kind !== 'sleep') return [];
         run.wait = undefined;
         run.vm.resume({ kind: 'sleep' });
         return advance(ctx, run);
@@ -497,6 +581,7 @@ export function createScriptHost(): Process {
     onRequest(ctx, req): Action[] {
       switch (req.kind) {
         case 'script.run':
+        case 'playbook.run':
           return start(ctx, req);
         case 'script.stop':
           return stop(ctx, req.token);

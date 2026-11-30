@@ -1,0 +1,7 @@
+.api-target { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .75rem; }
+.api-credentials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.api-app textarea { width: 100%; resize: vertical; }
+.api-response { margin-top: 1rem; }
+.api-body { max-height: 24rem; overflow: auto; padding: .75rem; border: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
+.api-response > p { overflow-wrap: anywhere; }
+@media (max-width: 520px) { .api-target, .api-credentials { grid-template-columns: 1fr; } }

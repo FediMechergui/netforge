@@ -14,6 +14,7 @@
  */
 import type { Course } from '@netforge/engine';
 import { COURSES, lessonsOf } from '@netforge/engine/curriculum';
+import { navigateClassroom } from '../classroom/navigation';
 
 export interface LandingProps {
   readonly courses?: readonly Course[];
@@ -57,12 +58,13 @@ export function courseFactsText(course: Course): string {
 
 /** Availability as a glyph and a word, so the state never rests on colour. */
 export function courseMark(course: Course): { readonly glyph: string; readonly label: string } {
-  return course.status === 'available' ? { glyph: '▣', label: 'available' } : { glyph: '◷', label: 'planned' };
+  if (course.status === 'available') return { glyph: '▣', label: 'available' };
+  return course.status === 'in-progress' ? { glyph: '◴', label: 'in progress' } : { glyph: '◷', label: 'planned' };
 }
 
 function LevelCard({ course, onOpen }: { readonly course: Course; readonly onOpen: (id: string) => void }) {
   const mark = courseMark(course);
-  const open = course.status === 'available' && course.modules.length > 0;
+  const open = course.status !== 'planned' && course.modules.length > 0;
   return (
     <li className="learn-card">
       <div className="learn-card-top">
@@ -83,7 +85,7 @@ function LevelCard({ course, onOpen }: { readonly course: Course; readonly onOpe
       ) : (
         <p className="insp-note">
           <span aria-hidden="true">◷ </span>
-          Not available yet — there is nothing to open on this level in this release.
+          {course.status === 'in-progress' ? 'This course is being authored; the lessons shown so far are ready to use.' : 'Not available yet — there is nothing to open on this level in this release.'}
         </p>
       )}
     </li>
@@ -99,7 +101,7 @@ export function Landing({ courses = COURSES, onOpenCourse, onOpenSandbox }: Land
         <h1>Learn a network by building one</h1>
         <p className="learn-lead">
           Every idea is explained in plain words, shown in a short video, then built by you in a simulator that
-          grades your work. Nothing is installed and nothing leaves this browser.
+          grades your work. The simulator runs in your browser; school accounts can save classroom work.
         </p>
         <div className="learn-actions">
           <button type="button" className="btn" onClick={onOpenSandbox}>
@@ -107,6 +109,7 @@ export function Landing({ courses = COURSES, onOpenCourse, onOpenSandbox }: Land
           </button>
           <span className="dim">The full simulator with an empty canvas: every device, no lesson attached.</span>
         </div>
+        <p><a href="/classroom" onClick={event => { event.preventDefault(); navigateClassroom(true); }}>Open your school classroom</a></p>
       </div>
 
       <section aria-label="Levels">

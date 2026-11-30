@@ -28,7 +28,7 @@ import type { PortView } from '../../contracts/port.js';
 import type { PppPhase, PppRow } from '../../contracts/tables.js';
 import { fmtSince } from '../format.js';
 import { TUNNEL_MODE_ARG, TUNNEL_MODE_IPSEC, WAN_HANDLERS } from '../grammar/wan.js';
-import { encodeReversibleSecret, secretTokens } from '../secrets.js';
+import { encodeReversibleSecret, isTaggedSecret, secretTokens } from '../secrets.js';
 import { encapOf, fillTemplate, interfaceLine, MSG_NO_INTERFACE_SELECTED, outcomeOf, roleOf, selectedInterface } from './common.js';
 import { passwordEncryptionOn } from './line-auth.js';
 import { PPP_FSM_TEXT, pppAuthText, pppRowOf, renderInterface } from './show.js';
@@ -42,6 +42,7 @@ export const MSG_PASSWORD_EMPTY = '% Give the password to set.';
 
 /** Tokens of a password stored recoverably: `nf7 <hex>` under `service password-encryption`, else the plain text. */
 export function recoverablePasswordTokens(ctx: CommandCtx, plain: string): string[] {
+  if (ctx.headless && isTaggedSecret(plain)) return secretTokens(plain);
   return passwordEncryptionOn(ctx.running) ? secretTokens(encodeReversibleSecret(plain)) : [plain];
 }
 
@@ -118,6 +119,12 @@ function numericLine(head: readonly string[], arg: string): CommandHandler {
     return outcomeOf(ctx.config([...head, String(Number(value))], false));
   };
 }
+
+const tunnelKeepalive: CommandHandler = (ctx, args, negate) => {
+  const port = selected(ctx);
+  if (typeof port !== 'string') return port;
+  return outcomeOf(ctx.config(['keepalive', ...(negate ? [] : [args['seconds'] ?? '10', args['retries'] ?? '3'])], negate));
+};
 
 /** [S19] `ppp authentication <first> [<second>]` / `no ppp authentication`. */
 const pppAuthentication: CommandHandler = (ctx, args, negate) => {
@@ -240,6 +247,8 @@ export const wanHandlers: Readonly<Record<string, CommandHandler>> = {
   [WAN_HANDLERS.ifTunnelMode]: tunnelMode,
   [WAN_HANDLERS.ifTunnelProtection]: tunnelProtection,
   [WAN_HANDLERS.ifIpMtu]: numericLine(['ip', 'mtu'], 'bytes'),
+  [WAN_HANDLERS.ifTunnelKey]: numericLine(['tunnel', 'key'], 'key'),
+  [WAN_HANDLERS.ifTunnelKeepalive]: tunnelKeepalive,
   [WAN_HANDLERS.ifIpTcpAdjustMss]: numericLine(['ip', 'tcp', 'adjust-mss'], 'bytes'),
   [WAN_HANDLERS.ifPppAuthentication]: pppAuthentication,
   [WAN_HANDLERS.ifPppPapSentUsername]: pppPapSentUsername,

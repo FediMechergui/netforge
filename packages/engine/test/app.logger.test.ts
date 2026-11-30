@@ -155,7 +155,10 @@ describe('app.logger: the buffer on a real device (W1 emitLog)', () => {
     const debugs = evs.filter((e): e is Extract<TraceEvent, { kind: 'debug' }> => e.kind === 'debug' && e.event.device === 'r1');
     // §9.2 W3 item 30i: since the W3 [S25] log branch a P3 console also prints the shut's log lines with the same
     // prefix; `printed` keeps the debug lines (a log line's message starts with `%`), and the log lines are pinned below
-    const stamped = evs.filter((e): e is Extract<TraceEvent, { kind: 'cliOutput' }> => e.kind === 'cliOutput' && /^\*\d{2}:\d{2}:\d{2}\.\d{6}: /.test(e.text));
+    // P3c R63(d): a console record can start with a separating newline after a prompt or ping mark.
+    // Compare the complete stamped payload, retaining the original timestamp and number of records.
+    const stamped = evs.filter((e): e is Extract<TraceEvent, { kind: 'cliOutput' }> => e.kind === 'cliOutput' && /^\n?\*\d{2}:\d{2}:\d{2}\.\d{6}: /.test(e.text))
+      .map((e) => ({ ...e, text: e.text.replace(/^\n/, '') }));
     const printed = stamped.filter((e) => !/^\*\d{2}:\d{2}:\d{2}\.\d{6}: %/.test(e.text));
     const logged = stamped.filter((e) => /^\*\d{2}:\d{2}:\d{2}\.\d{6}: %/.test(e.text)).map((p) => p.text.replace(/\r?\n$/, ''));
     expect(logged).toEqual([

@@ -6,6 +6,17 @@ coverage/
 Thumbs.db
 .vite/
 *.tsbuildinfo
+.netforge/
+.env
+.env.*
+!.env.example
+*.env
 graphify-out/
 
 .vercel
+
+# Local Netlify folder
+.netlify
+
+__pycache__/
+*.py[cod]

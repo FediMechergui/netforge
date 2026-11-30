@@ -55,6 +55,7 @@ export interface JournalOrigin {
 
 /** @since P2 [S1] One recorded mutating facade call. */
 export type JournalOp =
+  | {op:'securityCommand';request:import('./security.js').SecurityCommand}
   | { op: 'addDevice'; spec: AddDeviceSpec }
   | { op: 'removeDevice'; id: DeviceId }
   | { op: 'renameDevice'; id: DeviceId; name: string }

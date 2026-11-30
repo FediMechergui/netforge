@@ -1,3 +1,4 @@
+import { decodeReversibleSecret, isTaggedSecret } from './secrets.js';
 /**
  * cli/parser.ts — tokenizer, prefix matcher, arg validation, `?` help and tab
  * completion for the command table (spec §7.1–§7.3, §7.6; ARCHITECTURE-P1 §3.13).
@@ -387,7 +388,8 @@ export interface ArgValidationOptions {
 
 /** Check `ArgSpec.maxLength` and `ArgSpec.pattern` on raw text. */
 function checkConstraints(arg: ArgSpec, text: string): ArgCheck {
-  if (arg.maxLength !== undefined && text.length > arg.maxLength) return { ok: false, message: MSG_TOO_LONG(arg.maxLength) };
+  const measured = arg.type === 'secret' && isTaggedSecret(text) ? decodeReversibleSecret(text) ?? text : text;
+  if (arg.maxLength !== undefined && measured.length > arg.maxLength) return { ok: false, message: MSG_TOO_LONG(arg.maxLength) };
   if (arg.pattern !== undefined && !new RegExp(`^(?:${arg.pattern})$`).test(text)) return { ok: false, message: MSG_BAD_FORM };
   return { ok: true, value: text };
 }
@@ -757,6 +759,10 @@ export function isHostName(text: string): boolean {
  * Returns null for anything else (spaces, `@`, bad host, bad port).
  */
 export function normalizeUrl(text: string): string | null {
+  // P3c flat device stores and the interactive TFTP destination have no authority.
+  const local = /^(flash|nvram):([^\s/\\:\x00-\x1f]*)$/i.exec(text);
+  if (local) return local[2]!.length <= 255 ? `${local[1]!.toLowerCase()}:${local[2]}` : null;
+  if (/^tftp:$/i.test(text)) return 'tftp:';
   if (text.length === 0 || /[\s"<>\\^`{|}]/.test(text)) return null;
   let scheme = 'http';
   let rest = text;
@@ -1067,11 +1073,11 @@ function stepCand(c: Cand, tok: Token, lower: string, line: string, ctx: MatchCo
         advanceArg(c);
         return { dead: false, exact: false };
       }
-      if (el.startsWith(lower)) {
+      if (el.toLowerCase().startsWith(lower)) {
         c.pos++;
         c.literals++;
         if (c.pos >= c.spec.path.length) c.stage = 'done';
-        return { dead: false, lit: el, exact: el === lower };
+        return { dead: false, lit: el.toLowerCase(), exact: el.toLowerCase() === lower };
       }
       return { dead: true, kind: 'unrecognized', message: MSG_UNRECOGNIZED };
     }

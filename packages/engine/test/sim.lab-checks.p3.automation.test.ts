@@ -83,9 +83,27 @@ const dev1 = (): DeviceRuntime =>
   fakeHost('DEV1', [run(1, 'inventory.py', 'completed', 100), run(2, 'other.py', 'failed', 200), run(3, 'inventory.py', 'completed', 300)]);
 
 describe('automation.lastRun (script-runs.state)', () => {
+  it('reads changes only from the newest successful nonempty playbook recap, with file filtering', () => {
+    const row: ScriptRunRow = { ...run(9, 'vlans.yaml', 'completed', 100), kind: 'playbook', recap: [
+      { host: 'SW1', changed: 2, ok: 0, failed: 0, unreachable: 0 }, { host: 'SW2', changed: 3, ok: 0, failed: 0, unreachable: 0 },
+    ] };
+    const readChanges = (rows: readonly ScriptRunRow[] | undefined, subject?: string) => {
+      const dev = fakeHost('DEV1', rows);
+      return AUTOMATION_FACT_READERS['automation.lastRunChanges']!.read({ sim: fakeSim(dev), dev, subject });
+    };
+    expect(readChanges([row])).toEqual({ value: 5 }); expect(readChanges([row], 'other.yaml')).toEqual({ value: undefined });
+    const noOp: ScriptRunRow = { ...row, run: 'r10', recap: row.recap!.map((host) => ({ ...host, changed: 0, ok: 2 })) };
+    expect(readChanges([noOp, row])).toEqual({ value: 0 });
+    for (const state of ['running', 'failed', 'stopped'] as const) expect(readChanges([row, { ...noOp, state }])).toEqual({ value: undefined });
+    expect(readChanges([{ ...noOp, recap: [] }])).toEqual({ value: undefined });
+    expect(readChanges([{ ...noOp, kind: 'python' }])).toEqual({ value: undefined });
+    expect(readChanges([{ ...noOp, recap: [{ host: 'SW1', changed: 0, ok: 0, failed: 1, unreachable: 0 }] }])).toEqual({ value: undefined });
+    expect(readChanges([])).toEqual({ value: undefined }); expect(readChanges(undefined)).toEqual({ value: undefined });
+  });
   it('names its source', () => {
     expect(AUTOMATION_FACT_READERS['automation.lastRun']).toMatchObject({ type: 'string', source: 'script-runs.state' });
-    expect(Object.keys(AUTOMATION_FACT_READERS)).toEqual(['automation.lastRun']);
+    expect(Object.keys(AUTOMATION_FACT_READERS)).toEqual(['automation.lastRun', 'automation.lastRunChanges']);
+    expect(AUTOMATION_FACT_READERS['automation.lastRunChanges']).toMatchObject({ type: 'number', source: 'script-runs.recap.changed' });
     expect('script-runs' in TABLE_DESCRIPTORS).toBe(true);
   });
 

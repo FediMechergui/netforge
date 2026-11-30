@@ -16,6 +16,7 @@ import { HOST_ONLY } from './core-exec.js';
 /** @since P3 [S32] Handler ids of the developer host's shell. Never rename. */
 export const DEVHOST_HANDLERS = {
   hostPython: 'host.python',
+  hostPlaybook: 'host.playbook',
   hostType: 'host.type',
   hostDel: 'host.del',
   hostDir: 'host.dir',
@@ -46,8 +47,22 @@ const SHELL_LINE = {
   objectives: ['CCNA3.automation.7'],
 } as const;
 
+const FILE_LINE = { ...SHELL_LINE, requiresAny: ['programmable', 'server'], requiresAnyProcess: ['script-host', 'tftp'] } as const;
+
 /** @since P3 [S32] The developer host's shell command table. */
 export const DEVHOST_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
+  {
+    ...SHELL_LINE, since: 'P3c', objectives: ['CCNA3.automation.6'],
+    path: ['playbook', '<file>'],
+    help: 'Run a NetForge playbook using inventory.yaml',
+    args: { file: FILE_ARG }, handler: H.hostPlaybook, job: true,
+  },
+  {
+    ...SHELL_LINE, since: 'P3c', objectives: ['CCNA3.automation.6'],
+    path: ['playbook', '<file>', '-i', '<inventory>'],
+    help: 'Run a NetForge playbook using the named inventory',
+    args: { file: FILE_ARG, inventory: FILE_ARG }, handler: H.hostPlaybook, job: true,
+  },
   {
     ...SHELL_LINE,
     path: ['python', '<file>', '<args>'],
@@ -65,21 +80,21 @@ export const DEVHOST_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec
     job: true,
   },
   {
-    ...SHELL_LINE,
+    ...FILE_LINE,
     path: ['type', '<file>'],
     help: 'Print a file of this host',
     args: { file: FILE_ARG },
     handler: H.hostType,
   },
   {
-    ...SHELL_LINE,
+    ...FILE_LINE,
     path: ['del', '<file>'],
     help: 'Delete a file of this host',
     args: { file: FILE_ARG },
     handler: H.hostDel,
   },
   {
-    ...SHELL_LINE,
+    ...FILE_LINE,
     path: ['dir'],
     help: 'List the files of this host',
     handler: H.hostDir,

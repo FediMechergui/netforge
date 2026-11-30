@@ -35,7 +35,8 @@ import { createStagedSimulation } from './staged.world.js';
 
 const UPLINK = 'FastEthernet0';
 const PASS = 'FastEthernet1';
-const PHONE_CAPS: readonly Capability[] = [...NF_IPPHONE_MODEL_INPUT.capabilities, 'voice-endpoint'];
+const PHONE_CAPS: readonly Capability[] = NF_IPPHONE_MODEL_INPUT.capabilities;
+const LEGACY_PHONE_CAPS = PHONE_CAPS.filter((cap) => cap !== 'voice-endpoint');
 
 /** The fake phone: network port (uplink group), pass-through port, Vlan1 adapter. */
 function phone(): FakeDevice {
@@ -62,9 +63,9 @@ const RESTART = { type: 'request', to: 'dhcp-client', req: { kind: 'dhcp.restart
 describe('[S35] capabilities and the answer-only mode', () => {
   it('a voice-endpoint model is answer-only, advertises H P and the IEEE telephone bit', () => {
     expect(discoveryAnswerOnly({ capabilities: PHONE_CAPS })).toBe(true);
-    expect(discoveryAnswerOnly({ capabilities: NF_IPPHONE_MODEL_INPUT.capabilities })).toBe(false);
+    expect(discoveryAnswerOnly({ capabilities: LEGACY_PHONE_CAPS })).toBe(false);
     expect(cdpCapabilitiesOf({ capabilities: PHONE_CAPS })).toBe('H P');
-    expect(cdpCapabilitiesOf({ capabilities: NF_IPPHONE_MODEL_INPUT.capabilities })).toBe('S'); // unchanged before the flip
+    expect(cdpCapabilitiesOf({ capabilities: LEGACY_PHONE_CAPS })).toBe('S'); // unchanged before the flip
     expect(lldpCapabilityBits({ capabilities: PHONE_CAPS })).toBe(LLDP_CAPABILITY.bridge | LLDP_CAPABILITY.telephone);
     expect(LLDP_PHONE_MED_CAPABILITIES).toBe(LLDP_MED_CAPABILITY.capabilities | LLDP_MED_CAPABILITY.networkPolicy);
   });

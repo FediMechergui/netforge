@@ -174,6 +174,8 @@ export type LabFactName =
   | 'logging.trap'
   /** [S32] script-runs: the state of the newest run; subject: optional file name. */
   | 'automation.lastRun'
+  /** @since P3c Completed newest playbook run: total changed tasks across its nonempty recap; subject: optional file. */
+  | 'automation.lastRunChanges'
   /** [C1] eigrp-topology; subject: prefix. */
   | 'eigrp.fd'
   | 'eigrp.successor'
@@ -218,6 +220,8 @@ export interface LabPacketProbe {
  * @since P3 Every kind carries the optional-by-meaning LabAssertionNotes envelope (spec §12.4).
  */
 export type LabAssertion = (
+  /** @since P3b Read-only, bounded JavaScript expression over structured simulation state. */
+  | { kind: 'expression'; source: string }
   /**
    * `count` @since P3 (optional by meaning; ruling R56): the exact number of configuration lines `path` matches under
    * its section — `class-map.match-all.VOICE.match` counts every `match` line of that class map, whatever their
@@ -259,7 +263,9 @@ export type LabAssertion = (
    * on RST, an ICMP unreachable or 3 s; UDP passes when the clone's trace shows the probe consumed by a socket on the
    * target). `toIface` / `toAddress` target an interface or an address (a loopback) of `to`; `source` is an interface
    * or address on `from`; `droppedAt` (a device NAME that must drop it, with expect 'fail') and `dropReason` are read
-   * from the clone trace's `drop` event of the probe's PduId.
+   * from the clone trace's `drop` event of the probe's PduId. P4 `waitBeforeMs` (optional by meaning) advances this
+   * assertion's disposable clone by a bounded simulated interval before sending the probe, so timer expiry can be
+   * graded without advancing the learner's live world.
    */
   | {
       kind: 'connectivity';
@@ -271,6 +277,8 @@ export type LabAssertion = (
       timeoutMs?: number;
       after?: readonly LabFault[];
       settleMs?: number;
+      /** @since P4 Advance only this disposable clone by simulated milliseconds before sending the probe. */
+      waitBeforeMs?: number;
       then?: readonly LabAssertion[];
       proto?: 'icmp' | 'tcp' | 'udp';
       port?: number;
@@ -480,6 +488,18 @@ export type LabAssertion = (
       after?: readonly LabFault[];
       settleMs?: number;
     }
+  /** Capture a real simulated HTTP exchange and check the sequence-aware stream reconstruction. */
+  | {
+      kind: 'captureStream';
+      at: { device: string; port?: string };
+      from: string;
+      url: string;
+      requestContains: string;
+      responseContains: string;
+      runMs?: number;
+      minPayloadBytes?: number;
+      maxRetransmissions?: number;
+    }
 ) & LabAssertionNotes;
 
 export interface LabTask extends LabTaskMeta {
@@ -491,7 +511,10 @@ export interface LabCheckResult {
   task: string;
   pass: boolean;
   points: number;
-  assertions: { index: number; pass: boolean; detail?: string }[];
+  /** Assertion `status` @since P3b (optional by meaning): evidence or interpreter limits require review. */
+  assertions: { index: number; pass: boolean; detail?: string; status?: 'needs-review' | 'not-gradable-headless' }[];
+  /** @since P3b (optional by meaning) Evidence or evaluation limits require review; absent preserves existing results. */
+  status?: 'needs-review' | 'not-gradable-headless';
   /**
    * @since P3 (optional by meaning; ruling R18, W2 sim) The analytics tag of the envelope (spec §12.4): the
    * `misconception` of the task's first failing assertion that carries one. Absent when the task passes or no failing

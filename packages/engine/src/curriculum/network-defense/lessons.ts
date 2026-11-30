@@ -1,0 +1,132 @@
+import type { CourseModule } from '../../contracts/curriculum.js';
+
+export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
+  {
+    id: 'network-defense-segmentation',
+    title: 'Segmentation',
+    summary: 'Limit peer-to-peer Layer 2 traffic while preserving access to required routed services.',
+    lessons: [
+      {
+        id: 'network-defense-05-private-vlans',
+        title: 'Isolate peers without losing shared services',
+        outcome: 'Build a primary and secondary private-VLAN domain, attach isolated and community endpoints, and verify allowed gateway and denied lateral paths.',
+        theory: '',
+        lab: 'def-pvlan',
+        estimatedMinutes: 18,
+        topic: 'Segmentation',
+      },
+    ],
+  },
+  {
+    id: 'network-defense-ipv6-first-hop',
+    title: 'IPv6 first-hop defense',
+    summary: 'Protect IPv6 router advertisements and DHCPv6 service replies at the switch ingress.',
+    lessons: [
+      {
+        id: 'network-defense-06-ipv6-first-hop',
+        title: 'Keep the real router and block rogue IPv6 services',
+        outcome: 'Authorize the expected router and DHCPv6 server attachment, block rogue first-hop traffic, and verify that the client still receives a valid lease and route.',
+        theory: '',
+        lab: 'def-ipv6-guard',
+        estimatedMinutes: 18,
+        topic: 'IPv6 first-hop defense',
+      },
+    ],
+  },
+  {
+    id: 'network-defense-stateful-policy',
+    title: 'Stateful access control',
+    summary: 'Use reflexive ACL entries to preserve initiated traffic and block unsolicited connections.',
+    lessons: [
+      {
+        id: 'network-defense-07-reflexive-acls',
+        title: 'Allow return traffic for sessions clients opened',
+        outcome: 'Build named extended reflect and evaluate lists, inspect bounded dynamic session state, and verify unsolicited inbound traffic is denied.',
+        theory: '',
+        lab: 'def-dynamic-acl',
+        estimatedMinutes: 20,
+        topic: 'Stateful access control',
+      },
+    ],
+  },
+  {
+    id: 'network-defense-access-layer',
+    title: 'Access-layer defense',
+    summary: 'Establish trusted DHCP boundaries and bind ARP and IPv4 traffic to learned endpoint identity.',
+    lessons: [
+      {
+        id: 'network-defense-08-access-layer',
+        title: 'Stop rogue DHCP and address spoofing',
+        outcome: 'Protect a user VLAN from rogue DHCP replies, forged ARP, spoofed IPv4 sources and broadcast overload without blocking its legitimate clients or static server.',
+        theory: '',
+        lab: 'def-access-layer',
+        estimatedMinutes: 22,
+        topic: 'Access-layer defense',
+      },
+    ],
+  },
+  {
+    id: 'network-defense-management-plane',
+    title: 'Management-plane defense',
+    summary: 'Protect device access with SSH, individual local identities and source restrictions.',
+    lessons: [
+      {
+        id: 'network-defense-09-management-access',
+        title: 'Restrict device management to named administrators',
+        outcome: 'Replace cleartext shared access with SSH and local identities, restrict remote sessions to the management host, and prove permitted and refused logins.',
+        theory: '',
+        lab: 'def-management',
+        estimatedMinutes: 20,
+        topic: 'Management-plane defense',
+      },
+    ],
+  },
+  {
+    id: 'network-defense-site-vpn',
+    title: 'Site-to-site VPN',
+    summary: 'Negotiate IPsec protection between sites and verify that the provider cannot read inner traffic.',
+    lessons: [
+      {
+        id: 'network-defense-10-site-to-site-vpn',
+        title: 'Protect the site tunnel with IPsec',
+        outcome: 'Configure matching IKEv2 identities and profiles, establish an IPsec security association, and verify that only encrypted ESP crosses the provider path.',
+        theory: '',
+        lab: 'def-site-vpn',
+        estimatedMinutes: 18,
+        topic: 'Site-to-site VPN',
+      },
+    ],
+  },
+  {
+    id: 'network-defense-security-telemetry',
+    title: 'Security telemetry',
+    summary: 'Collect a real notification, copy packets to a sensor, and compare management protocol visibility.',
+    lessons: [
+      {
+        id: 'network-defense-11-security-sensors',
+        title: 'Collect evidence without disturbing traffic',
+        outcome: 'Restrict monitoring to the NMS, receive a link event, mirror traffic to an analyzer, and explain what v2c exposes compared with the simulator’s v3 privacy model.',
+        theory: '',
+        lab: 'def-sensors',
+        estimatedMinutes: 24,
+        topic: 'Security telemetry',
+      },
+    ],
+  },
+  {
+    id: 'network-defense-endpoint-containment',
+    title: 'Endpoint containment',
+    summary: 'Quarantine an inert fixture indicator while retaining evidence and a needed service.',
+    lessons: [
+      {
+        id: 'network-defense-12-endpoint-containment',
+        title: 'Contain a host without taking down its service',
+        outcome: 'Enable allowlisting and endpoint protection, quarantine an authored inert indicator without executing it, and verify the approved service remains available.',
+        theory: '',
+        lab: 'def-endpoint',
+        estimatedMinutes: 20,
+        topic: 'Endpoint containment',
+      },
+    ],
+  },
+];

@@ -81,10 +81,13 @@
  * R58(a), R61(a)), which replaced the W3 `setEspProtection` cast: this module writes nothing outside the contract.
  */
 import { ipv4ToU32, isIpv4, type Ipv4Address } from '../contracts/addr.js';
+import { emitIpv4Fragments, fragmentSettings } from './ip-fragments.js';
 import type { ConfigDelta, ConfigNode } from '../contracts/config.js';
 import type { PortId } from '../contracts/ids.js';
 import {
   ETHERTYPE_IPV4,
+  ETHERTYPE_IPV6,
+  ICMPV6_PACKET_TOO_BIG,
   GRE_OVERHEAD,
   ICMP_DEST_UNREACHABLE,
   ICMP_UNREACH_FRAG_NEEDED,
@@ -294,6 +297,7 @@ interface Counters {
 }
 
 export function createGre(): Process {
+  let fragmentation = false;
   /** port → the last row written (its displayed columns) and the configuration it was evaluated from. */
   const rows = new Map<PortId, { verdict: Verdict; since: number; cfg: GreTunnelConfig }>();
   const counters = new Map<PortId, Counters>();
@@ -376,7 +380,7 @@ export function createGre(): Process {
 
   function evaluate(ctx: ProcessCtx, c: GreTunnelConfig): Verdict {
     const src = sourceOf(ctx, c);
-    const overhead = c.mode === 'ipsec' ? IPSEC_OVERHEAD : GRE_OVERHEAD;
+    const overhead = c.mode === 'ipsec' ? IPSEC_OVERHEAD : GRE_OVERHEAD + (c.key === undefined ? 0 : 4);
     const ipMtuOf = (transport: number): number => Math.min(transport - overhead, c.ipMtu ?? Number.MAX_SAFE_INTEGER);
     const sourceMtu = src.iface !== undefined ? ctx.ports.get(src.iface)?.mtu ?? GRE_DEFAULT_TRANSPORT_MTU : GRE_DEFAULT_TRANSPORT_MTU;
     const v: Verdict = { mode: c.mode, state: 'down', transportMtu: sourceMtu, ipMtu: ipMtuOf(sourceMtu) };
@@ -392,6 +396,7 @@ export function createGre(): Process {
     const up: Verdict = { ...v, transportMtu: transport, ipMtu: ipMtuOf(transport) };
     // [C13] ipsec mode is up only while its SA is (ike.connect / tunnel.sa)
     if (c.mode === 'ipsec') return sas.has(c.port) ? { ...up, state: 'up' } : { ...up, reason: saDown.get(c.port) ?? 'ike-negotiating' };
+    if (ctx.ports.get(c.port)?.l3.ipv6Enabled === true && up.ipMtu < 1280) return { ...up, reason: 'ipv6-mtu-too-small' };
     return { ...up, state: 'up' };
   }
 
@@ -592,27 +597,39 @@ export function createGre(): Process {
     if (t === undefined || t.verdict.state !== 'up' || t.verdict.source === undefined || t.verdict.destination === undefined) {
       return [{ type: 'drop', pdu, reason: 'link-down', detail: `${port} is down`, port }];
     }
-    const i = pdu.layers.findIndex((l) => l.proto === 'ipv4');
+    const i = pdu.layers.findIndex((l) => l.proto === 'ipv4' || l.proto === 'ipv6');
     const inner = i < 0 ? undefined : pdu.layers[i];
-    if (inner === undefined) return [{ type: 'drop', pdu, reason: 'unsupported-ethertype', detail: `${port} carries IPv4 only`, port }];
+    if (inner === undefined || inner.proto === 'ipv6' && t.verdict.mode === 'ipsec') return [{ type: 'drop', pdu, reason: 'unsupported-ethertype', detail: `${port} carries ${t.verdict.mode === 'ipsec' ? 'IPv4 only' : 'IPv4 or IPv6'}`, port }];
+    const ipv6 = inner.proto === 'ipv6';
     const size = typeof inner.fields.totalLength === 'number' ? inner.fields.totalLength : inner.length;
     if (size > t.verdict.ipMtu) {
+      if (fragmentation && !ipv6 && (Number(inner.fields.flags) & GRE_IPV4_DF) === 0) {
+        try {
+          const fragments = emitIpv4Fragments(ctx, pdu, t.verdict.ipMtu);
+          return [{ type: 'consume', pdu }, ...fragments.flatMap(piece => head(ctx, piece, port))];
+        } catch (error) {
+          countersOf(port).mtuDrops++;
+          return [{ type: 'drop', pdu, reason: 'mtu-exceeded', port, detail: `Cannot fragment for ${port}: ${error instanceof Error ? error.message : 'invalid fragment'}` }];
+        }
+      }
       countersOf(port).mtuDrops++;
       const detail = greMtuDetail(t.verdict.ipMtu);
       debug(ctx, `${port}: dropped a ${size}-byte packet (${detail})`, { pdu: pdu.id, port, size, ipMtu: t.verdict.ipMtu });
       const out: Action[] = [{ type: 'drop', pdu, reason: 'mtu-exceeded', detail, port }];
       const flags = typeof inner.fields.flags === 'number' ? inner.fields.flags : 0;
-      if ((flags & GRE_IPV4_DF) !== 0) {
+      if (ipv6) {
+        out.push({ type: 'request', to: 'icmpv6', req: { kind: 'icmp6.error', original: pdu, type: ICMPV6_PACKET_TOO_BIG, code: 0, param: t.verdict.ipMtu } });
+      } else if ((flags & GRE_IPV4_DF) !== 0) {
         out.push({ type: 'request', to: 'icmpv4', req: { kind: 'icmp.error', original: pdu, type: ICMP_DEST_UNREACHABLE, code: ICMP_UNREACH_FRAG_NEEDED, param: t.verdict.ipMtu } });
       }
       return out;
     }
     clampMss(ctx, pdu, port, t.cfg.adjustMss);
-    const dscp = typeof inner.fields.dscp === 'number' ? inner.fields.dscp : 0;
+    const dscp = ipv6 ? (Number(inner.fields.trafficClass ?? 0) >>> 2) & 63 : typeof inner.fields.dscp === 'number' ? inner.fields.dscp : 0;
     if (t.verdict.mode === 'ipsec') return espHead(ctx, pdu, port, t.verdict, i, dscp);
     const push: LayerSpec[] = [
       { proto: 'ipv4', fields: { src: t.verdict.source, dst: t.verdict.destination, protocol: IPPROTO_GRE, ttl: GRE_OUTER_TTL, dscp } },
-      { proto: 'gre', fields: greFields(ETHERTYPE_IPV4, t.cfg.key) },
+      { proto: 'gre', fields: greFields(ipv6 ? ETHERTYPE_IPV6 : ETHERTYPE_IPV4, t.cfg.key) },
     ];
     const cause = greTunnelCause(port);
     ctx.rewrap(pdu, { strip: i, push }, cause);
@@ -804,24 +821,26 @@ export function createGre(): Process {
       return [{ type: 'request', to: 'ipv4', req: { kind: 'ipv4.send', pdu, cause } }];
     }
     if (t.verdict.state !== 'up') return [{ type: 'drop', pdu, reason: 'link-down', detail: `${match} is down`, port }];
-    if (g.fields.protocolType !== ETHERTYPE_IPV4 || inner === undefined || inner.proto !== 'ipv4') {
-      return [{ type: 'drop', pdu, reason: 'unsupported-ethertype', detail: `${match} carries IPv4 only`, port }];
+    if (inner === undefined || !(g.fields.protocolType === ETHERTYPE_IPV4 && inner.proto === 'ipv4' || g.fields.protocolType === ETHERTYPE_IPV6 && inner.proto === 'ipv6')) {
+      return [{ type: 'drop', pdu, reason: 'unsupported-ethertype', detail: `${match} carries IPv4 or IPv6`, port }];
     }
     ctx.rewrap(pdu, { strip: o + 2, push: [] }, greTunnelCause(match));
     clampMss(ctx, pdu, match, t.cfg.adjustMss);
     countersOf(match).decaps++;
     debug(ctx, `${match}: decapsulated ${String(inner.fields.src)} > ${String(inner.fields.dst)} from ${src}`, { pdu: pdu.id, port: match });
-    return [{ type: 'ingress', port: match, pdu, layer: 'ipv4' }];
+    return [{ type: 'ingress', port: match, pdu, layer: inner.proto === 'ipv6' ? 'ipv6' : 'ipv4' }];
   }
 
   return {
     name: NAME,
 
     init(ctx: ProcessCtx): Action[] {
+      fragmentation = fragmentSettings(ctx.config, 4).enabled;
       return hasTunnels(ctx) ? evaluateAll(ctx, false) : [];
     },
 
     onConfig(ctx: ProcessCtx, _delta: ConfigDelta): Action[] {
+      fragmentation = fragmentSettings(ctx.config, 4).enabled;
       return hasTunnels(ctx) ? evaluateAll(ctx, false) : [];
     },
 

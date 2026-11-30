@@ -1,0 +1,161 @@
+[
+  {
+    "query": "TFTP backup configuration demonstration",
+    "videos": [
+      {
+        "id": "OV95nkEFcNw",
+        "title": "How to Backup Cisco configurations to TFTP Server",
+        "channel": "WolfTech",
+        "duration": "2:59"
+      },
+      {
+        "id": "4PqNWz5QA08",
+        "title": "How to backup and restore data from TFTP Server | Packet Tracer",
+        "channel": "Asim Sunar",
+        "duration": "5:55"
+      },
+      {
+        "id": "UHFs4Dr3t4g",
+        "title": "File Transfer: Network Device Config BackUp Using TFTP/FTP | CCNA 200-301",
+        "channel": "KBTrainings With Guy Bisuku",
+        "duration": "14:14"
+      },
+      {
+        "id": "3I2TSp3k9UA",
+        "title": "How to Backup Cisco Switch using Putty | NO TFTP Server Needed",
+        "channel": "NetworkTutor",
+        "duration": "5:12"
+      },
+      {
+        "id": "M8OlYHtFVRI",
+        "title": "Backup Cisco Router Running Config to TFTP Server | Ubuntu TFTP Setup in EVE-NG",
+        "channel": "IT Ideas",
+        "duration": "8:12"
+      },
+      {
+        "id": "T9lIRG5rh8M",
+        "title": "TFTP Backup config files",
+        "channel": "Zeyad Ali",
+        "duration": "15:22"
+      },
+      {
+        "id": "z4TukbdGgHE",
+        "title": "27-TFTP Server (Backup configuration file) (Arabic)",
+        "channel": " CCNA-CCNP-CCIE Labs (Mohamed Elhady)",
+        "duration": "12:48"
+      },
+      {
+        "id": "K5QizVTGMKA",
+        "title": "How to Backup Cisco IOS and Restore from TFTP Server in GNS3 || [ENGLISH]",
+        "channel": "PGR Spot",
+        "duration": "11:02"
+      },
+      {
+        "id": "5UjT5FtOkNs",
+        "title": "Application Layers LAB: TFTP Service - Backup Config FIles",
+        "channel": "Zeyad Ali",
+        "duration": "12:29"
+      }
+    ]
+  },
+  {
+    "query": "TFTP upgrade IOS lab Jeremy IT 2019",
+    "videos": [
+      {
+        "id": "50hcfsoBf4Q",
+        "title": "Free CCNA | FTP & TFTP | Day 43 | CCNA 200-301 Complete Course",
+        "channel": "Jeremy's IT Lab",
+        "duration": "30:55"
+      },
+      {
+        "id": "VdfAbtHV2lI",
+        "title": "Cisco IOS Upgrade Using TFTP | Complete Guide",
+        "channel": "Network Horizons",
+        "duration": "4:08"
+      },
+      {
+        "id": "h57tcjnGZV4",
+        "title": "How to Cisco firewall ios upgrade using tftp",
+        "channel": "SHA SID",
+        "duration": "9:48"
+      },
+      {
+        "id": "o2savO9Dago",
+        "title": "Day 63 | TFTP Server Explained | How to Upgrade Cisco IOS Step-by-Step | Free CCNA Bangla 2025",
+        "channel": "Jim's Network Lab ",
+        "duration": "20:38"
+      },
+      {
+        "id": "W9PLvA2wZ28",
+        "title": "Free CCNA | FTP & TFTP | Day 43 Lab | CCNA 200-301 Complete Course",
+        "channel": "Jeremy's IT Lab",
+        "duration": "15:36"
+      },
+      {
+        "id": "JQHTlLqF0Ac",
+        "title": "Day -64 | How to Upgrade Cisco IOS via TFTP | Step-by-Step on Real Hardware | Free CCNA Bangla 2025",
+        "channel": "Jim's Network Lab ",
+        "duration": "16:46"
+      },
+      {
+        "id": "9orySikPRIU",
+        "title": "Backup Restore or Upgrade Cisco IOS using TFTP",
+        "channel": "Dilip Namdev",
+        "duration": "7:58"
+      },
+      {
+        "id": "P4lxfBlD6fA",
+        "title": "Cisco Switch Firmware Upgrade | Downgrade | Delete | Restore via TFTP | How to upgrade Cisco IOS",
+        "channel": "Cisco Config",
+        "duration": "13:20"
+      },
+      {
+        "id": "zu34gG6lXdI",
+        "title": "restore & upgrade ios router from tftp",
+        "channel": "Alireza",
+        "duration": "1:34"
+      }
+    ]
+  },
+  {
+    "query": "TFTP backup router Kevin Wallace",
+    "videos": [
+      {
+        "id": "_nM_f6UMAdU",
+        "title": "CCNA (200-301) Topic - TFTP Configuration Backups"
+      },
+      {
+        "id": "OtNPz2dBXCw",
+        "title": "Cisco Router Backup to TFTP Server with CLI || CCNA"
+      },
+      {
+        "id": "UHFs4Dr3t4g",
+        "title": "File Transfer: Network Device Config BackUp Using TFTP/FTP | CCNA 200-301"
+      },
+      {
+        "id": "4ybNLQr-UJY",
+        "title": "Backup and restore Cisco router IOS to or from TFTP server by Lecturer KIM NO @RUPP"
+      },
+      {
+        "id": "8Fwma8Ev-RM",
+        "title": "Configs backup || Taking router configs in TFTP server ( CCNA) || Cisco Packet Tracer"
+      },
+      {
+        "id": "16_wgyQyWSo",
+        "title": "Backup Cisco Router using TFTP server"
+      },
+      {
+        "id": "0VI1Lju9054",
+        "title": "Live Lab 36 \u2014 Back Up and Restore a Router Config with TFTP (Packet Tracer)"
+      },
+      {
+        "id": "QwmD_F6zIrg",
+        "title": "How to Backup Cisco Router Startup Configuration Using TFTP Server"
+      },
+      {
+        "id": "M8OlYHtFVRI",
+        "title": "Backup Cisco Router Running Config to TFTP Server | Ubuntu TFTP Setup in EVE-NG"
+      }
+    ]
+  }
+]

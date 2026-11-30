@@ -86,8 +86,8 @@ const MEASURED: Readonly<Record<string, { readonly youtubeId: string; readonly s
   'ccna3-05-cost-and-the-best-path': { youtubeId: '6aZy29Tfz6s', seconds: 391 },
   'ccna3-06-default-routes-and-timers': { youtubeId: 'VL3m7QRTfFs', seconds: 545 },
   'ccna3-07-fixing-ospf': { youtubeId: 'cmAD1h1ySwQ', seconds: 709 },
-  'ccna3-08-more-than-one-area': { youtubeId: 'CM9BlFHB3q4', seconds: 503 },
-  'ccna3-09-ospf-for-ipv6': { youtubeId: 'XeNCyPG9yQs', seconds: 323 },
+  'ccna3-08-more-than-one-area': { youtubeId: 'Q5I_uj4pO2M', seconds: 1063 },
+  'ccna3-09-ospf-for-ipv6': { youtubeId: 'FQhdg0sc2DI', seconds: 611 },
   'ccna3-10-eigrp-and-its-metric': { youtubeId: 'TOzB1qIjxKI', seconds: 378 },
   'ccna3-11-the-language-of-security': { youtubeId: 'AngQoKJ18BA', seconds: 436 },
   'ccna3-12-how-attacks-unfold': { youtubeId: 'S8MoTiexPHg', seconds: 485 },
@@ -108,8 +108,8 @@ const MEASURED: Readonly<Record<string, { readonly youtubeId: string; readonly s
   'ccna3-27-marking-queuing-and-policing': { youtubeId: 'ii7SxMSms80', seconds: 445 },
   'ccna3-28-who-is-next-door': { youtubeId: 'e7fINxRrtTg', seconds: 532 },
   'ccna3-29-time-and-logs': { youtubeId: 'BAo5C2qbLq8', seconds: 640 },
-  'ccna3-30-watching-the-network': { youtubeId: 'vWZefoGNk5g', seconds: 658 },
-  'ccna3-31-looking-after-files-and-images': { youtubeId: 'pdMVoeGS6eY', seconds: 229 },
+  'ccna3-30-watching-the-network': { youtubeId: 'hP5yA3hJlAc', seconds: 692 },
+  'ccna3-31-looking-after-files-and-images': { youtubeId: 'K5QizVTGMKA', seconds: 661 },
   'ccna3-32-designing-networks-that-grow': { youtubeId: 'Xudj2So6XF4', seconds: 312 },
   'ccna3-33-a-method-for-enterprise-faults': { youtubeId: 'dovuPm3dGhc', seconds: 483 },
   'ccna3-34-finding-faults-across-layers': { youtubeId: 'D8i6WcV0Tsg', seconds: 518 },
@@ -117,7 +117,7 @@ const MEASURED: Readonly<Record<string, { readonly youtubeId: string; readonly s
   'ccna3-36-software-defined-networking': { youtubeId: 'wSMKEKh17Bw', seconds: 258 },
   'ccna3-37-data-a-machine-can-read': { youtubeId: 'dx4jItJQRPM', seconds: 350 },
   'ccna3-38-talking-to-devices-through-apis': { youtubeId: '-mN3VyJuCjM', seconds: 321 },
-  'ccna3-39-configuration-as-code': { youtubeId: 'n6jIaKWixF4', seconds: 499 },
+  'ccna3-39-configuration-as-code': { youtubeId: 'AwbEWt5gRn0', seconds: 1549 },
   'ccna3-40-scripting-the-network': { youtubeId: 'hpc5jyVpUpw', seconds: 521 },
 };
 
@@ -151,11 +151,15 @@ describe('ccna3 videos', () => {
   });
 
   // `title` is the caption and the player's accessible name, and `channel` is credited beside it, so both are
-  // product text. They are verbatim oEmbed values and cannot be edited to comply: a video whose title or channel
-  // names a vendor, a controller product or a vendor certification is not usable, and its lesson runs theory-only.
-  it('puts no vendor, product or certification name on screen', () => {
-    const named = ENTRIES.filter(([, v]) => VENDORS.test(v.title) || VENDORS.test(v.channel)).map(([lessonId, v]) => `${lessonId} :: ${v.title} :: ${v.channel}`);
-    expect(named, `video text naming a vendor:\n${named.join('\n')}`).toEqual([]);
+  // product text. RC25 permits three specifically reviewed practical sources, with their unmodified titles.
+  // All other entries retain the original naming rule; lesson prose and code retain their separate guard.
+  it('retains neutral selections except the three exact practical source attributions approved by RC25', () => {
+    const named = ENTRIES.filter(([, v]) => VENDORS.test(v.title) || VENDORS.test(v.channel)).map(([lessonId, v]) => [lessonId, v.youtubeId, v.title, v.channel]);
+    expect(named).toEqual([
+      ['ccna3-09-ospf-for-ipv6', 'FQhdg0sc2DI', 'FREE CCNA Lab 057: OSPFv3 for IPv6', "Jeremy's IT Lab"],
+      ['ccna3-31-looking-after-files-and-images', 'K5QizVTGMKA', 'How to Backup Cisco IOS and Restore from TFTP Server in GNS3 || [ENGLISH]', 'PGR Spot'],
+      ['ccna3-39-configuration-as-code', 'AwbEWt5gRn0', 'Ansible Network Automation | VLANS', 'Jonshua Guzman'],
+    ]);
   });
 
   it('applies the guard to the names it must refuse', () => {
@@ -361,7 +365,7 @@ describe('what lessons 37-40 say (theory-d.ts, W7)', () => {
     expect(Object.keys(CCNA3_THEORY_D)).toEqual(ids);
   });
 
-  it('points 38 and 40 at their labs by title and name, 37 at its concept tool, and 39 at no lab', () => {
+  it('points 38, 39 and 40 at their labs and 37 at its concept tool', () => {
     for (const [id, lab] of [[L38, ccna3RestconfChange], [L40, ccna3ScriptInventory]] as const) {
       expect(lesson(id)?.lab, id).toBe(lab.name);
       expect(body(id), id).toContain(`Load **${lab.title}** (\`${lab.name}\`) from the **Labs** tab`);
@@ -369,12 +373,11 @@ describe('what lessons 37-40 say (theory-d.ts, W7)', () => {
     expect(lesson(L37)?.lab).toBeUndefined();
     expect(body(L37)).toContain('[data-formats playground](concept:data-formats)');
     expect(body(L37)).toMatch(/Nothing there is graded: you read a real device's JSON in lesson 38's lab/);
-    // theory-only ([C22] not approved, §11.3): it says so, and what the hands-on part would have shown
-    expect(lesson(L39)?.lab).toBeUndefined();
-    expect(body(L39)).toMatch(
-      /NetForge does not run playbooks yet, so this lesson has no lab\. Its hands-on part, running a playbook over a lab's switches and reading ok, changed or failed for each one, is planned for a later stage/,
-    );
-    for (const id of [L37, L39]) expect(body(id), id).not.toMatch(/`ccna3-[a-z0-9-]+`/);
+    // P3c C22: both learner runs are needed to prove idempotence.
+    expect(lesson(L39)?.lab).toBe('ccna3-playbook-vlans');
+    expect(body(L39)).toContain('Open **One playbook, three switches** (`ccna3-playbook-vlans`).');
+    expect(body(L39)).toContain('The first run changes the switches; the second must complete with zero changes.');
+    expect(body(L37)).not.toMatch(/`ccna3-[a-z0-9-]+`/);
   });
 
   it('lesson 37: the JSON, YAML and XML samples are one record, as the playground converts it', () => {
@@ -458,7 +461,8 @@ describe('what lessons 37-40 say (theory-d.ts, W7)', () => {
     for (const [, code, reason] of named) expect(restconfReason(Number(code)), `${code}`).toBe(reason);
     expect(MSG_RESTCONF_LOGIN_FAILED).toMatch(/privilege 15/);
     expect(body(L38)).toMatch(/answers 401 to every refused login, a user without privilege 15 included/);
-    expect(body(L38)).toMatch(/NETCONF and a YANG browser are not built yet, so the model is shown here as text/);
+    expect(body(L38)).toContain('[YANG browser](concept:yang)');
+    expect(body(L38)).toContain('NETCONF remains theory; there is no candidate datastore.');
   });
 
   it("lesson 38: the lines it prints from lab 38 are the lab's own", () => {
@@ -622,12 +626,12 @@ describe('what lessons 37-40 say (theory-d.ts, W7)', () => {
       "- A write whose body has no `Content-Type`, or a type that is not JSON (XML included), gets 415; RESTCONF's JSON type is `application/yang-data+json`, the type to send.",
     );
     expect(trips).not.toMatch(/A write without `Content-Type: application\/yang-data\+json` gets 415/);
-    expect(trips).toContain('Its API reads JSON bodies only (XML gets 415) and also takes plain `application/json`, answers in JSON whatever `Accept` asks for, ignores query parameters');
+    expect(trips).toContain('Its API accepts `application/yang-data+json` and `application/json`, answers JSON, ignores query parameters');
   }, 60_000);
 
   it('lesson 39: tells the tools apart by their traits without counting them, the master-and-minions tool and the provisioning tool included (W7 review)', () => {
     const how = section(L39, 'How it actually works');
-    expect(body(L39)).not.toMatch(/\bthree\b/);
+    expect(how).not.toMatch(/\bthree\b/);
     // the push or pull, agentless or agent-based framing stays, and so do the three tools it already described
     for (const kept of ['**Push or pull**', '**Agentless or agent-based**', 'One is agentless and pushes YAML playbooks over SSH from a control node', 'Two are agent-based and pull from a central server']) {
       expect(how).toContain(kept);

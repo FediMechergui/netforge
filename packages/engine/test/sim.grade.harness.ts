@@ -41,6 +41,7 @@ import {
 } from '../src/sim/scenarios/ccna3/index.js';
 import { CCNA1_LABS, CCNA2_LABS } from '../src/sim/scenarios.js';
 import { createSimulation } from '../src/sim/simulation.js';
+import { applyP3cLabActions } from './p3c-lab-actions.js';
 
 /** Long enough for every model of a lab to boot (the router takes 45 s); `runToIdle` then waits out the elections. */
 export const BOOT_NS = 90 * SEC;
@@ -98,6 +99,10 @@ export const NOT_GRADABLE_HEADLESS_ASSERTIONS: readonly NamedAssertion[] = [
   })),
   // lab 29: the server's line of the learner's own link change (the solution bounces R1's PC port)
   { lab: 'ccna3-time-and-logs', task: 'syslog', assertion: { kind: 'table', device: 'SRV1', table: 'syslog-messages', whereOps: { message: { op: 'contains', value: '%LINK-3-UPDOWN' } } } },
+  { lab: 'ccna3-watch-the-network', task: 'notification', assertion: { kind: 'table', device: 'NMS', table: 'snmp-traps' } },
+  ...(['two-runs', 'idempotent'] as const).map((task) => ({ lab: 'ccna3-playbook-vlans', task, assertion: { kind: 'table', device: 'DEV1', table: 'script-runs' } })),
+  { lab: 'ccna3-playbook-vlans', task: 'two-runs', assertion: { kind: 'fact', device: 'DEV1', fact: 'automation.lastRun' } },
+  { lab: 'ccna3-playbook-vlans', task: 'idempotent', assertion: { kind: 'fact', device: 'DEV1', fact: 'automation.lastRunChanges' } },
   // lab 38: the rows the switches' API wrote for the learner's own requests (the GET of SW2's interfaces, the PUT of
   // VLAN 30 to each switch); the VLANs the PUTs created are configuration and grade alike
   { lab: 'ccna3-restconf-change', task: 'read-interfaces', assertion: { kind: 'table', device: 'SW2', table: 'restconf-log' } },
@@ -194,6 +199,7 @@ export function solve(sim: Simulation, lab: ScenarioInfo): void {
     }
     sim.cli.close(s);
   }
+  applyP3cLabActions(sim, lab.name);
   sim.runToIdle();
 }
 

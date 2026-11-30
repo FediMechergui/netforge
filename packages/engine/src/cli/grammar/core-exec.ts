@@ -220,6 +220,7 @@ export const CORE_EXEC_HANDLERS = {
   execEnd: 'exec.end',
   execConfigure: 'exec.configure',
   execPing: 'exec.ping',
+  execPingOptions: 'exec.ping-options',
   execTraceroute: 'exec.traceroute',
   execCopyRunStart: 'exec.copy-run-start',
   execWrite: 'exec.write',
@@ -254,6 +255,10 @@ const CORE_DEBUG_OBJECTIVES: Readonly<Record<string, readonly string[]>> = {
 const H = CORE_EXEC_HANDLERS;
 
 /** The core EXEC command table (mode navigation, ping, persistence, clearing, debugging, `do`). */
+function pingOptions(prefix: readonly string[] = [], remaining = ['size', 'df-bit', 'repeat']): string[][] {
+  return remaining.flatMap((key) => { const next = [...prefix, key, ...(key === 'df-bit' ? [] : [`<${key}>`])]; return [next, ...pingOptions(next, remaining.filter((k) => k !== key))]; });
+}
+
 export const CORE_EXEC_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
   {
     path: ['enable'],
@@ -329,6 +334,21 @@ export const CORE_EXEC_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSp
     job: true,
     objectives: ['CCNA1.10.4'],
   },
+  // Keep the original address spec first, including its error precedence. A separate name form keeps help
+  // consistent with bare ping and offers names only on devices with a resolver.
+  ...[false, true].flatMap((byName) => pingOptions().map((options): CommandSpec => ({
+    mode: '@exec', privilege: 1, grammars: NFOS_ONLY, since: 'P3c',
+    path: ['ping', '<target>', ...options],
+    args: {
+      target: byName ? nameArg('Name of the host to reach') : ipv4Arg('IPv4 address of the host to reach'),
+      ...(options.includes('<size>') ? { size: intArg('IPv4 datagram length in bytes', 36, 18024) } : {}),
+      ...(options.includes('<repeat>') ? { repeat: intArg('Echo requests', 1, 1000) } : {}),
+    },
+    ...(byName ? { requiresAny: capabilitiesRunning('dns-client') } : {}),
+    fixedArgs: options.includes('df-bit') ? { df: 'true' } : {},
+    help: 'Send echo requests with a selected length, count and fragmentation policy',
+    handler: H.execPingOptions, job: true, objectives: ['CCNA1.10.4'],
+  }))),
   {
     path: ['traceroute', '<target>'],
     mode: '@exec',

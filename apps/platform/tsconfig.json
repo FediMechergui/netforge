@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "lib": ["ES2022", "DOM"],
+    "baseUrl": ".",
+    "paths": {
+      "@netforge/engine": ["../../packages/engine/src/index.ts"],
+      "@netforge/engine/contracts": ["../../packages/engine/src/contracts/index.ts"]
+    }
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

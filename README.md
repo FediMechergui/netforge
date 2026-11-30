@@ -4,11 +4,17 @@ A browser-based network simulation and visualization platform. Every piece of pr
 the MAC table filling, the ARP request flooding, the TTL decrementing — is a first-class visual
 object you can watch, pause, scrub and inspect byte by byte.
 
-Status: **P3a — CCNA 1 to 3: complete (2026-10-13).** The CCNA 1, CCNA 2 and CCNA 3 courses, their lab sets and
+Status: **P3c — CCNA 1 to 3 expansion: complete (2026-11-24).** The CCNA 1, CCNA 2 and CCNA 3 courses, their lab sets and
 NetScope all ship; File → New opens a P3 world, while every CCNA 1 and CCNA 2 world and every file saved before P3a
 keeps its own defaults. The binding briefs are `docs/ARCHITECTURE.md` (P0), `docs/ARCHITECTURE-P1.md` (P0.5 and P1),
-`docs/ARCHITECTURE-P2.md` (P2, CCNA 2) and `docs/ARCHITECTURE-P3.md` (P3a, CCNA 3); the later one wins where they
+`docs/ARCHITECTURE-P2.md` (P2, CCNA 2), `docs/ARCHITECTURE-P3.md` (P3a, CCNA 3) and `docs/ARCHITECTURE-P3C.md`
+(P3c expansion); the later one wins where they
 differ.
+
+The school classroom platform is being implemented for self-hosted Docker Compose. Sign-in, classes, studio publication,
+isolated assessment, live collaboration, LTI launch/roster/grade return, learning reports and account privacy are implemented;
+see [self-hosting](docs/SELF-HOSTING.md), [learning data](docs/LEARNING-DATA.md) and [roadmap status](docs/DEVELOPMENT-STATUS.md)
+for verified progress through the remaining platform, cybersecurity and CCNP phases.
 
 ## What it does
 
@@ -18,17 +24,17 @@ differ.
 - **Switching and wireless at scale (P2).** VLANs and trunking, inter-VLAN routing, spanning tree, EtherChannel,
   a shared first-hop gateway, port security, DHCPv6, static and default routes, NAT and PAT, and lightweight access
   points run from a wireless LAN controller.
-- **Enterprise networking and automation (P3a).** OSPF (single and multi-area) and EIGRP; standard, extended and
-  named ACLs with counters and logging; device hardening with SSH-only remote access, DHCP snooping and dynamic ARP
-  inspection; PPP, GRE tunnels and site-to-site IPsec; QoS marking, queuing and policing with a deterministic traffic
-  generator; CDP and LLDP; NTP and syslog; a RESTCONF API; and NF-Py, a small Python subset that scripts the network
-  from a developer workstation.
+- **Enterprise networking and automation (P3c).** Multi-area OSPF, OSPFv3 and EIGRP; IPv4 and IPv6 ACLs with packet
+  previews and placement advice; SSH, DHCP snooping, ARP inspection, source guard and storm control; PPP across
+  serial circuits, GRE with keepalives, IPv6 over GRE and site-to-site IPsec; QoS with a deterministic traffic
+  generator; CDP/LLDP voice VLAN discovery; NTP, syslog, SNMP and SPAN; TFTP, image boot and password recovery;
+  RESTCONF, an API client, VLAN playbooks and NF-Py scripts. WAN, YANG and controller explorers explain the concepts.
 - **56 device models** — routers, switches, multilayer switches, access points, wireless controllers, radios,
   servers, phones, hubs, a developer workstation — configured through a CLI whose grammar is data, not code.
 - **NetScope**, a capture view with display filters, follow-stream, protocol statistics and pcap/pcapng export
   that re-imports byte for byte.
-- **Three courses and 56 labs that grade themselves**: CCNA 1 (31 lessons, 15 labs), CCNA 2 (34 lessons, 20 labs)
-  and CCNA 3 (40 lessons, 21 labs). Each task asserts against structured state, and grading runs in a throwaway
+- **Three courses and 61 labs that grade themselves**: CCNA 1 (31 lessons, 15 labs), CCNA 2 (34 lessons, 20 labs)
+  and CCNA 3 (40 lessons, 26 labs). Each task asserts against structured state, and grading runs in a throwaway
   clone so it never perturbs the learner's run.
 - **Deterministic to the byte.** Same seed, same trace — which is what makes the labs gradeable and the
   acceptance suite meaningful.

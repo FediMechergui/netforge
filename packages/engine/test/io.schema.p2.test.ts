@@ -12,6 +12,7 @@ import {
   TOPOLOGY_SCHEMA_ID_1_2,
   TOPOLOGY_SCHEMA_ID_1_3,
   TOPOLOGY_SCHEMA_ID_1_4,
+  TOPOLOGY_SCHEMA_ID_1_5,
   schemaIdFor,
   type Topology,
 } from '../src/contracts/topology.js';
@@ -80,7 +81,7 @@ describe('schemaIdFor and the id constants', () => {
     expect(TOPOLOGY_SCHEMA_ID_1_2).toBe('netforge.topology/1.2');
     expect(TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_1);
     // ARCHITECTURE-P3 §9.2 item 15 (W1 io): the latest id is 1.3; ARCHITECTURE-P3C §9.2 item 10 (W1a io): now 1.4
-    expect(LATEST_TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_4);
+    expect(LATEST_TOPOLOGY_SCHEMA_ID).toBe(TOPOLOGY_SCHEMA_ID_1_5);
     expect(schemaIdFor(p1Doc())).toBe(TOPOLOGY_SCHEMA_ID_1_1);
     expect(schemaIdFor({ ...p1Doc(), schema: TOPOLOGY_SCHEMA_ID_1_0 })).toBe(TOPOLOGY_SCHEMA_ID_1_1);
     expect(schemaIdFor({ ...p1Doc(), profile: 'P2' })).toBe(TOPOLOGY_SCHEMA_ID_1_2);
@@ -138,7 +139,7 @@ describe('a P2 document is 1.2', () => {
     expect(loaded.profile).toBe('P2');
     // ARCHITECTURE-P3 §9.2 item 15 (W1 io): the gate normalises the in-memory copy to the latest id, now 1.3; the
     // exporter still writes schemaIdFor(t), 1.2 (ARCHITECTURE-P3C §9.2 item 10: the latest id is now 1.4)
-    expect(loaded).toEqual({ ...p2Doc(), schema: TOPOLOGY_SCHEMA_ID_1_4 });
+    expect(loaded).toEqual({ ...p2Doc(), schema: LATEST_TOPOLOGY_SCHEMA_ID });
     expect(schemaIdFor(loaded)).toBe(TOPOLOGY_SCHEMA_ID_1_2);
   });
 
@@ -197,10 +198,11 @@ describe('migration 1.1 → 1.2', () => {
     expect(out).toEqual({ ...input, schema: TOPOLOGY_SCHEMA_ID_1_2 });
     expect(JSON.stringify(input)).toBe(before);
     // ARCHITECTURE-P3 §9.2 item 15 (W1 io): 1.2 now has its step to 1.3; ARCHITECTURE-P3C §9.2 item 10 (W1a io): 1.3
-    // has its step to 1.4, and 1.4 (the latest) has none
+    // has its step to 1.4, and 1.4 has its step to 1.5, and 1.5 has none
     expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_2]?.to).toBe(TOPOLOGY_SCHEMA_ID_1_3);
     expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_3]?.to).toBe(TOPOLOGY_SCHEMA_ID_1_4);
-    expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_4]).toBeUndefined();
+    expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_4]?.to).toBe(TOPOLOGY_SCHEMA_ID_1_5);
+    expect(TOPOLOGY_MIGRATIONS[TOPOLOGY_SCHEMA_ID_1_5]).toBeUndefined();
   });
 
   it('migrateTopology walks a document up to schemaIdFor(t) and never down', () => {
@@ -223,7 +225,7 @@ describe('migration 1.1 → 1.2', () => {
   it('a 1.2 document without profile loads as P1, and migrateTopologyTo never moves a document backward', () => {
     const loaded = prepareTopologyLoad({ ...json(p1Doc()), schema: TOPOLOGY_SCHEMA_ID_1_2 }, catalog);
     // ARCHITECTURE-P3 §9.2 item 15 (W1 io): the gate normalises to the latest id, then 1.3 (P3C §9.2 item 10: now 1.4)
-    expect(loaded.schema).toBe(TOPOLOGY_SCHEMA_ID_1_4);
+    expect(loaded.schema).toBe(LATEST_TOPOLOGY_SCHEMA_ID);
     expect('profile' in loaded).toBe(false);
     const p0 = { ...p1Doc(), schema: TOPOLOGY_SCHEMA_ID_1_0 } as Topology;
     expect(migrateTopologyTo(p0, TOPOLOGY_SCHEMA_ID_1_2)).toEqual({ ...p1Doc(), schema: TOPOLOGY_SCHEMA_ID_1_2 });

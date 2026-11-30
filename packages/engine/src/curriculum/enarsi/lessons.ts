@@ -1,0 +1,38 @@
+import type { CourseModule } from '../../contracts/curriculum.js';
+
+export const ENARSI_MODULES: readonly CourseModule[] = [
+  {
+    id: 'enarsi-eigrp',
+    title: 'Advanced EIGRP',
+    summary: 'Apply DUAL feasibility, unequal-cost sharing, query boundaries and route summarization.',
+    lessons: [
+      {
+        id: 'enarsi-eigrp-variance',
+        title: 'Bound unequal-cost load sharing',
+        outcome: 'Measure a feasible EIGRP alternate, select the minimum variance that admits it, and verify the installed paths and destination reachability.',
+        theory: '',
+        lab: 'enarsi-eigrp-variance',
+        estimatedMinutes: 25,
+        topic: 'Advanced EIGRP',
+      },
+      {
+        id: 'enarsi-eigrp-stub',
+        title: 'Contain queries at the branch',
+        outcome: 'Configure a branch stub, inspect its advertised categories and peer flag, and observe a core-route withdrawal without querying the stub.',
+        theory: '',
+        lab: 'enarsi-eigrp-stub',
+        estimatedMinutes: 30,
+        topic: 'Advanced EIGRP',
+      },
+      {
+        id: 'enarsi-eigrp-summary',
+        title: 'Summarise routes at branch boundaries',
+        outcome: 'Advertise an aggregate instead of component routes, inspect its local discard behavior, and preserve more-specific connected forwarding.',
+        theory: '',
+        lab: 'enarsi-eigrp-summary',
+        estimatedMinutes: 30,
+        topic: 'Advanced EIGRP',
+      },
+    ],
+  },
+];

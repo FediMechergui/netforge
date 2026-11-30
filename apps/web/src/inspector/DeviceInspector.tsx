@@ -246,7 +246,7 @@ export function DeviceInspector({ device }: { device: DeviceSnapshot }) {
         {tab === 'overview' && <OverviewTab device={device} model={model} />}
         {tab === 'ports' && <PortsTab device={device} />}
         {tab === 'config' && <ConfigTab device={device} highlight={local.highlight} nonce={local.nonce} />}
-        {tab === 'tables' && <TablesTab device={device} />}
+        {tab === 'tables' && <TablesTab device={device} highlight={local.highlight} />}
         {tab === 'processes' && (
           <>
             <FsmStrip device={device.id} machines={DEVICE_FSM_MACHINES} hideWhenEmpty />

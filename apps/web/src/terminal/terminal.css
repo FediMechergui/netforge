@@ -121,6 +121,8 @@
   position: absolute;
   inset: 0;
   padding: 4px 0 0 8px;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   overflow: hidden;
 }
@@ -131,7 +133,15 @@
   height: 100%;
 }
 .terminal-xterm {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+}
+.terminal-controls {
+  min-height: 28px;
+  padding-bottom: 4px;
+}
+.terminal-controls button {
+  font-size: 11px;
 }
 
 /* [S13] remote session (ARCHITECTURE-P3 §6): the "remote: R1 via SSH" chip over the console, text and an arrow

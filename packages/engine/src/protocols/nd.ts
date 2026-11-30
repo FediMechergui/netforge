@@ -124,7 +124,7 @@ const LINK_FRAMING_PROTOS: readonly string[] = Object.freeze(['ethernet', 'dot1q
  * How a port frames IPv6: Ethernet (also wireless adapters, whose data frames are Ethernet at the daemons), HDLC,
  * [S19] PPP, or none.
  */
-type Framing = 'ethernet' | 'hdlc' | 'ppp' | 'none';
+type Framing = 'ethernet' | 'hdlc' | 'ppp' | 'none' | 'tunnel';
 
 /** A packet waiting for a resolution, with the cause its sender gave. */
 interface Queued {
@@ -158,6 +158,7 @@ function framingOf(view: PortView): Framing {
   if (encap === 'hdlc') return 'hdlc';
   if (encap === 'ppp') return 'ppp';
   if (encap === 'none') return 'none';
+  if (encap === 'tunnel' || view.role === 'tunnel' || view.spec.role === 'tunnel') return 'tunnel';
   return 'ethernet';
 }
 
@@ -287,7 +288,7 @@ export function createNd(): Process {
     const framing = framingOf(view);
     if (framing === 'hdlc') return { proto: 'hdlc', fields: { address: HDLC_ADDRESS_UNICAST, control: 0, protocol: HDLC_PROTO_IPV6 } };
     if (framing === 'ppp') return pppIpv6Layer();
-    if (framing === 'none') return undefined;
+    if (framing === 'none' || framing === 'tunnel') return undefined;
     return { proto: 'ethernet', fields: { dst: dstMac, src: ctx.macOf(view.id), type: ETHERTYPE_IPV6 } };
   }
 
@@ -364,6 +365,8 @@ export function createNd(): Process {
       return out;
     }
     const framing = framingOf(view);
+    // P3c S36b: the runtime dispatches this send to GRE's egress owner. No Ethernet neighbour resolution.
+    if (framing === 'tunnel') return [{ type: 'send', port: iface, pdu }];
     if (framing === 'hdlc') {
       frameHdlc(ctx, pdu, cause);
       debug(ctx, `framing for ${nextHopText} on ${iface}: serial HDLC link, no neighbour resolution`, { ip: nextHopText, iface, pdu: pdu.id });

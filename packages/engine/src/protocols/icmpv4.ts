@@ -1,3 +1,4 @@
+import { IPV4_FLAG_DF } from './arp.js';
 /**
  * protocols/icmpv4.ts — the ICMPv4 daemon (spec §2.1 "Troubleshooting (ping)",
  * §4.8 process model, §9.3 provenance: replies and errors carry `triggeredBy`).
@@ -13,7 +14,9 @@
  *    when that is one of our addresses (protocol / port unreachable), else the address of the
  *    ingress port, else the address towards the original source. [S18] (ARCHITECTURE-P3 D15): an `icmp.error` with
  *    `param` for type 3 code 4 writes the next-hop MTU into the low 16 bits of `unused` (RFC 1191); without it (every
- *    P1/P2 error) `unused` stays 0.
+ *    P1/P2 error) `unused` stays 0. [S12] (ARCHITECTURE-P3C §7 W2b l3): with `no ip unreachables` stored on the
+ *    interface the error leaves by (`inPort`), the ACL (13) and no-route (0, 1) unreachables are suppressed (one debug
+ *    line, nothing sent); port, protocol and fragmentation-needed errors are not affected.
  *  • Error fan-back (ARCHITECTURE-P1 §4.2): a received error is dispatched on the QUOTED datagram —
  *    quoted ICMP → the ping job or probe that sent it; quoted UDP / TCP → delivered (the whole error
  *    PDU) to the `udp` / `tcp` daemon through the protocols/ip-upper.ts table, which turns it into a
@@ -52,7 +55,10 @@ import {
   ICMP_ECHO_REQUEST,
   ICMP_QUOTE_PAYLOAD_BYTES,
   ICMP_TIME_EXCEEDED,
+  ICMP_UNREACH_ADMIN,
   ICMP_UNREACH_FRAG_NEEDED,
+  ICMP_UNREACH_HOST,
+  ICMP_UNREACH_NET,
   IPPROTO_ICMP,
   type LayerView,
   type Pdu,
@@ -61,6 +67,7 @@ import {
 import type { Action, DebugEvent, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
 import { MS, SEC, type SimTime } from '../contracts/time.js';
 import type { ProbeResultEvent, ProcessEvent } from '../contracts/transport.js';
+import { readNoIpUnreachables } from './acl.js';
 import { icmpErrorTarget } from './ip-upper.js';
 
 /** Process name, as registered in the protocol registry. */
@@ -73,9 +80,25 @@ const DEBUG_RING = 256;
 const ECHO_OVERHEAD = 28;
 /** Default IPv4 total length of a probe (20 header + 8 ICMP + 32 data bytes). */
 export const ICMP_PROBE_DEFAULT_SIZE = 60;
+/**
+ * @since P3c [S12] The destination-unreachable codes `no ip unreachables` silences: network and host unreachable (no
+ * route) and administratively prohibited (an access list). Port, protocol and fragmentation-needed errors still go.
+ */
+export const SILENCED_UNREACH_CODES: ReadonlySet<number> = new Set([ICMP_UNREACH_NET, ICMP_UNREACH_HOST, ICMP_UNREACH_ADMIN]);
+
+/** @since P3c [S12] Does the interface section of `port` store `no ip unreachables` (acl's reader; names case-insensitive)? */
+function noUnreachablesOn(ctx: Pick<ProcessCtx, 'config'>, port: PortId): boolean {
+  const names = readNoIpUnreachables(ctx.config);
+  if (names.size === 0) return false;
+  if (names.has(port)) return true;
+  const lower = port.toLowerCase();
+  for (const n of names) if (n.toLowerCase() === lower) return true;
+  return false;
+}
 
 /** One ping job (per CLI session). */
 interface PingJob {
+  df?: true;
   session: SessionId;
   target: Ipv4Address;
   count: number;
@@ -191,7 +214,8 @@ export function createIcmpv4(): Process {
   const jobs = new Map<SessionId, PingJob>();
   const probes = new Map<string, Probe>();
   /** Pings whose target is a name, by session: the request waiting for its `dns.result`. */
-  const resolving = new Map<SessionId, Extract<ProcessRequest, { kind: 'icmp.ping' }>>();
+  const resolving = new Map<SessionId, { req: Extract<ProcessRequest, { kind: 'icmp.ping' }>; token: string }>();
+  let nextLookup = 0;
   const ring: DebugEvent[] = [];
   let nextJobId = 1;
   let probesSent = 0;
@@ -265,7 +289,7 @@ export function createIcmpv4(): Process {
     const seq = job.seq;
     const pdu = ctx.newPdu(
       [
-        { proto: 'ipv4', fields: { src, dst: job.target, protocol: IPPROTO_ICMP, ttl: job.ttl ?? ttlFor(ctx), id: seq } },
+        { proto: 'ipv4', fields: { src, dst: job.target, protocol: IPPROTO_ICMP, ttl: job.ttl ?? ttlFor(ctx), id: seq, ...(job.df === true ? { flags: IPV4_FLAG_DF } : {}) } },
         { proto: 'icmpv4', fields: { type: ICMP_ECHO_REQUEST, code: 0, id: job.id, seq } },
         { proto: 'payload', fields: { data: pattern(job.sizeBytes - ECHO_OVERHEAD) } },
       ],
@@ -304,9 +328,10 @@ export function createIcmpv4(): Process {
     resolving.delete(req.session);
     if (parseIpv4(req.target) === null) {
       // A name target: dns-client answers with `dns.result` and the job starts on the first address (§4.8).
-      resolving.set(req.session, req);
+      const token = `ping-dns:${++nextLookup}`;
+      resolving.set(req.session, { req, token });
       debug(ctx, `ping ${req.target}: resolving the name`, { session: req.session, name: req.target });
-      actions.push({ type: 'request', to: 'dns-client', req: { kind: 'dns.resolve', owner: NAME, token: req.session, name: req.target, qtype: 'A' } });
+      actions.push({ type: 'request', to: 'dns-client', req: { kind: 'dns.resolve', owner: NAME, token, name: req.target, qtype: 'A' } });
       return actions;
     }
     const job: PingJob = {
@@ -324,6 +349,7 @@ export function createIcmpv4(): Process {
       sentAt: ctx.now,
       outstanding: false,
     };
+    if (req.df === true) job.df = true;
     if (req.source !== undefined) job.source = req.source;
     if (req.ttl !== undefined) job.ttl = Math.max(1, Math.min(255, Math.floor(req.ttl)));
     jobs.set(job.session, job);
@@ -510,6 +536,12 @@ export function createIcmpv4(): Process {
         return [];
       }
     }
+    // P3c [S12]: `no ip unreachables` on the interface the error leaves by (the request's inPort) silences the ACL
+    // (13) and no-route (0, 1) unreachables; acl already holds back its own 3/13, so this second check is harmless
+    if (req.type === ICMP_DEST_UNREACHABLE && req.inPort !== undefined && SILENCED_UNREACH_CODES.has(req.code) && noUnreachablesOn(ctx, req.inPort)) {
+      debug(ctx, `suppressed error type ${req.type} code ${req.code} for ${origSrc} > ${origDst}: no ip unreachables on ${req.inPort}`, { original: original.id, iface: req.inPort });
+      return [];
+    }
     // RFC 1122 §3.2.2 / RFC 1812 §4.3.2.4: answer from the address the original was sent to when it is ours.
     const src =
       (ctx.ownAddress(origDst) !== undefined ? origDst : undefined) ??
@@ -602,10 +634,11 @@ export function createIcmpv4(): Process {
 
     onEvent(ctx: ProcessCtx, ev: ProcessEvent): Action[] {
       if (ev.kind !== 'dns.result') return [];
-      const req = resolving.get(ev.token);
-      if (req === undefined) return [];
-      resolving.delete(ev.token);
-      const address = ev.addresses[0];
+      const pending = [...resolving.values()].find((job) => job.token === ev.token);
+      if (pending === undefined || ev.qtype !== 'A' || ev.name.toLowerCase().replace(/\.$/, '') !== pending.req.target.toLowerCase().replace(/\.$/, '')) return [];
+      const req = pending.req;
+      resolving.delete(req.session);
+      const address = ev.addresses.find((address) => parseIpv4(address) !== null);
       if (address === undefined) {
         debug(ctx, `ping ${req.target}: cannot resolve (${ev.rcode})`, { session: req.session, name: req.target, rcode: ev.rcode });
         return [

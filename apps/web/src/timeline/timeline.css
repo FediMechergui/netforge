@@ -397,3 +397,11 @@
 .tl-mark-time {
   color: var(--text-dim);
 }
+
+.convergence-panel { padding: 5px 12px; border-top: 1px solid var(--border); font-size: 12px; }
+.convergence-panel summary { cursor: pointer; font-weight: 600; }
+.convergence-panel form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.convergence-panel label { display: flex; flex-direction: column; gap: 4px; }
+.convergence-panel input, .convergence-panel select { padding: 5px; color: var(--text); background: var(--bg); border: 1px solid var(--border); }
+.convergence-panel p { color: var(--text-dim); line-height: 1.5; }
+.convergence-result { border-left: 3px solid var(--accent); padding-left: 10px; }

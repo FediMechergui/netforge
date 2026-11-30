@@ -15,6 +15,8 @@ import type { CliRemoteAction, ConfigOrigin, RemoteCliAction } from './process.j
 import type { VtyOutputEvent } from './transport.js';
 
 export type SimEventBody =
+  /** P4 bounded endpoint jobs and range actions; absent in worlds without security fixtures. */
+  | {kind:'securityWake'}
   /** Last bit of a frame has arrived on `port` (store-and-forward). */
   | {
       kind: 'frameArrival';

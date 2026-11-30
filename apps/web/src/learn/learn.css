@@ -7,11 +7,6 @@
  * colours here decorate, they never carry meaning.
  */
 
-/* The sandbox grid stays mounted behind the learn surfaces; `hidden` has to beat `.app { display: grid }`. */
-.app[hidden] {
-  display: none;
-}
-
 .learn {
   position: fixed;
   inset: 0;

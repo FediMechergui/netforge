@@ -10,8 +10,6 @@
  * - `'lab'` — practised in a lab: a lab of the approved plan (§8.5), or, for the rows §11.4 traces to CCNA 2 lessons
  *   (BPDU guard, the native VLAN and trunk negotiation), the CCNA 2 lab that practises them. `lab` names that lab.
  * - `'theory'` — the objective is describe-level and its lesson meets it (a concept tool may illustrate it).
- * - `'later:P3c'` — the hands-on part needs a SHOULD or COULD item outside the approved plan; recorded for P3c, the
- *   follow-up content stage (§12.1). The lesson teaches the idea; the tool is never "taught as theory".
  * - `'untaught:P4'`, `'untaught:P5'` — the stage that takes it.
  * `lab` is present exactly when `handsOn` is `'lab'`. `lesson` is the lesson §11.4 names first for the objective.
  *
@@ -24,10 +22,10 @@
  */
 
 /** Where an objective's hands-on part lives (§11.4). */
-export type ObjectiveHandsOn = 'lab' | 'theory' | 'later:P3c' | 'untaught:P4' | 'untaught:P5';
+export type ObjectiveHandsOn = 'lab' | 'theory' | 'untaught:P4' | 'untaught:P5';
 
 /** Every `handsOn` value, in the order §11.4 lists them. */
-export const OBJECTIVE_HANDS_ON: readonly ObjectiveHandsOn[] = ['lab', 'theory', 'later:P3c', 'untaught:P4', 'untaught:P5'];
+export const OBJECTIVE_HANDS_ON: readonly ObjectiveHandsOn[] = ['lab', 'theory', 'untaught:P4', 'untaught:P5'];
 
 /** One curriculum objective and where it is taught (§11.4). Plain data, like the lessons. */
 export interface CourseObjective {
@@ -67,14 +65,14 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.ospf.6', text: 'Keep hellos off interfaces where no router listens', lesson: 'ccna3-04-switching-ospf-on', lab: 'ccna3-ospf-single-area', handsOn: 'lab' },
   { id: 'CCNA3.ospf.7', text: 'Choose and fix the router ID', lesson: 'ccna3-04-switching-ospf-on', lab: 'ccna3-ospf-single-area', handsOn: 'lab' },
   { id: 'CCNA3.ospf.8', text: 'Read the link-state database and the shortest-path tree computed from it', lesson: 'ccna3-02-how-ospf-maps-a-network', handsOn: 'theory' },
-  { id: 'CCNA3.ospf.9', text: 'Split an OSPF network into several areas', lesson: 'ccna3-08-more-than-one-area', handsOn: 'later:P3c' },
-  { id: 'CCNA3.ospf.10', text: 'Run OSPFv3 for IPv6', lesson: 'ccna3-09-ospf-for-ipv6', handsOn: 'later:P3c' },
+  { id: 'CCNA3.ospf.9', text: 'Split an OSPF network into several areas', lesson: 'ccna3-08-more-than-one-area', handsOn: 'lab', lab: 'ccna3-ospf-multi-area' },
+  { id: 'CCNA3.ospf.10', text: 'Run OSPFv3 for IPv6', lesson: 'ccna3-09-ospf-for-ipv6', handsOn: 'lab', lab: 'ccna3-ospf-ipv6' },
   { id: 'CCNA3.ospf.11', text: 'Run OSPF over non-broadcast multi-access networks', lesson: 'ccna3-03-neighbours-and-the-designated-router', handsOn: 'untaught:P5' },
   { id: 'CCNA3.ospf.12', text: 'Read router and network advertisements (LSA types 1 and 2)', lesson: 'ccna3-04-switching-ospf-on', lab: 'ccna3-ospf-single-area', handsOn: 'lab' },
   { id: 'CCNA3.ospf.13', text: 'Read external advertisements (LSA type 5)', lesson: 'ccna3-06-default-routes-and-timers', lab: 'ccna3-ospf-default-route', handsOn: 'lab' },
-  { id: 'CCNA3.ospf.14', text: 'Read the summary advertisements an area border router sends (LSA types 3 and 4)', lesson: 'ccna3-08-more-than-one-area', handsOn: 'later:P3c' },
+  { id: 'CCNA3.ospf.14', text: 'Read the summary advertisements an area border router sends (LSA types 3 and 4)', lesson: 'ccna3-08-more-than-one-area', handsOn: 'lab', lab: 'ccna3-ospf-multi-area' },
   { id: 'CCNA3.ospf.15', text: 'Read the external advertisements of a not-so-stubby area (LSA type 7)', lesson: 'ccna3-08-more-than-one-area', handsOn: 'untaught:P5' },
-  { id: 'CCNA3.ospf.16', text: 'Authenticate OSPF neighbours', lesson: 'ccna3-07-fixing-ospf', handsOn: 'later:P3c' },
+  { id: 'CCNA3.ospf.16', text: 'Authenticate OSPF neighbours', lesson: 'ccna3-07-fixing-ospf', handsOn: 'lab', lab: 'ccna3-troubleshoot-ospf' },
 
   // EIGRP
   { id: 'CCNA3.eigrp.1', text: 'Read the neighbour and topology tables', lesson: 'ccna3-10-eigrp-and-its-metric', lab: 'ccna3-eigrp-feasible-successor', handsOn: 'lab' },
@@ -89,11 +87,11 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.acl.3', text: 'Write numbered and named access lists', lesson: 'ccna3-15-standard-acls', lab: 'ccna3-acl-standard', handsOn: 'lab' },
   { id: 'CCNA3.acl.4', text: 'Read a wildcard mask bit by bit', lesson: 'ccna3-14-how-an-acl-decides', handsOn: 'theory' },
   { id: 'CCNA3.acl.5', text: 'Let replies back in with the established keyword', lesson: 'ccna3-16-extended-acls', lab: 'ccna3-acl-extended', handsOn: 'lab' },
-  { id: 'CCNA3.acl.6', text: 'Place each kind of list at the right end of the path', lesson: 'ccna3-15-standard-acls', handsOn: 'later:P3c' },
+  { id: 'CCNA3.acl.6', text: 'Place each kind of list at the right end of the path', lesson: 'ccna3-15-standard-acls', handsOn: 'lab', lab: 'ccna3-acl-standard' },
   { id: 'CCNA3.acl.7', text: 'Read the match counters of a list', lesson: 'ccna3-17-editing-and-reading-acls', lab: 'ccna3-acl-edit-verify', handsOn: 'lab' },
   { id: 'CCNA3.acl.8', text: 'Log the packets an entry matches', lesson: 'ccna3-17-editing-and-reading-acls', lab: 'ccna3-acl-edit-verify', handsOn: 'lab' },
   { id: 'CCNA3.acl.9', text: 'Guard the virtual terminal lines with an access list', lesson: 'ccna3-15-standard-acls', lab: 'ccna3-acl-standard', handsOn: 'lab' },
-  { id: 'CCNA3.acl.10', text: 'Filter IPv6 traffic with an access list', lesson: 'ccna3-17-editing-and-reading-acls', handsOn: 'later:P3c' },
+  { id: 'CCNA3.acl.10', text: 'Filter IPv6 traffic with an access list', lesson: 'ccna3-17-editing-and-reading-acls', handsOn: 'lab', lab: 'ccna3-acl-edit-verify' },
   { id: 'CCNA3.acl.11', text: 'Apply an access list only at certain times', lesson: 'ccna3-17-editing-and-reading-acls', handsOn: 'untaught:P4' },
 
   // Security concepts
@@ -109,13 +107,13 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.hardening.2', text: 'Shut the ports nobody uses', lesson: 'ccna3-19-locking-down-device-access', lab: 'ccna3-secure-device-access', handsOn: 'lab' },
   { id: 'CCNA3.hardening.3', text: 'Stop rogue DHCP servers with DHCP snooping', lesson: 'ccna3-20-guarding-the-access-layer', lab: 'ccna3-dhcp-snooping-dai', handsOn: 'lab' },
   { id: 'CCNA3.hardening.4', text: 'Stop forged ARP replies with dynamic ARP inspection', lesson: 'ccna3-20-guarding-the-access-layer', lab: 'ccna3-dhcp-snooping-dai', handsOn: 'lab' },
-  { id: 'CCNA3.hardening.5', text: 'Drop spoofed source addresses with IP source guard', lesson: 'ccna3-20-guarding-the-access-layer', handsOn: 'later:P3c' },
-  { id: 'CCNA3.hardening.6', text: 'Limit floods with storm control', lesson: 'ccna3-20-guarding-the-access-layer', handsOn: 'later:P3c' },
+  { id: 'CCNA3.hardening.5', text: 'Drop spoofed source addresses with IP source guard', lesson: 'ccna3-20-guarding-the-access-layer', handsOn: 'lab', lab: 'ccna3-dhcp-snooping-dai' },
+  { id: 'CCNA3.hardening.6', text: 'Limit floods with storm control', lesson: 'ccna3-20-guarding-the-access-layer', handsOn: 'lab', lab: 'ccna3-dhcp-snooping-dai' },
   { id: 'CCNA3.hardening.7', text: 'Shut an edge port that receives a BPDU (BPDU guard)', lesson: 'ccna2-16-edge-ports-and-guards', lab: 'ccna2-stp-guards', handsOn: 'lab' },
   { id: 'CCNA3.hardening.8', text: 'Move the native VLAN away from VLAN 1 and switch trunk negotiation off', lesson: 'ccna2-24-hardening-switch-ports', lab: 'ccna2-port-security', handsOn: 'lab' },
 
   // Wide area networks
-  { id: 'CCNA3.wan.1', text: 'Compare leased lines, broadband, MPLS and metro Ethernet', lesson: 'ccna3-21-joining-distant-sites', handsOn: 'later:P3c' },
+  { id: 'CCNA3.wan.1', text: 'Compare leased lines, broadband, MPLS and metro Ethernet', lesson: 'ccna3-21-joining-distant-sites', handsOn: 'theory' },
   { id: 'CCNA3.wan.2', text: 'Run HDLC on a serial link', lesson: 'ccna3-22-point-to-point-links', lab: 'ccna3-serial-links', handsOn: 'lab' },
   { id: 'CCNA3.wan.3', text: 'Bring PPP up through its link and network control phases and authenticate with CHAP', lesson: 'ccna3-22-point-to-point-links', lab: 'ccna3-serial-links', handsOn: 'lab' },
   { id: 'CCNA3.wan.4', text: 'Explain what PAP sends and why CHAP is preferred', lesson: 'ccna3-22-point-to-point-links', handsOn: 'theory' },
@@ -134,23 +132,23 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.management.1', text: 'Discover neighbouring devices with CDP and LLDP', lesson: 'ccna3-28-who-is-next-door', lab: 'ccna3-discover-neighbours', handsOn: 'lab' },
   { id: 'CCNA3.management.2', text: 'Set clocks from a hierarchy of NTP strata', lesson: 'ccna3-29-time-and-logs', lab: 'ccna3-time-and-logs', handsOn: 'lab' },
   { id: 'CCNA3.management.3', text: 'Log by severity, locally and to a syslog server', lesson: 'ccna3-29-time-and-logs', lab: 'ccna3-time-and-logs', handsOn: 'lab' },
-  { id: 'CCNA3.management.4', text: 'Poll devices and receive traps with SNMPv2c', lesson: 'ccna3-30-watching-the-network', handsOn: 'later:P3c' },
-  { id: 'CCNA3.management.5', text: 'Poll devices securely with SNMPv3', lesson: 'ccna3-30-watching-the-network', handsOn: 'later:P3c' },
+  { id: 'CCNA3.management.4', text: 'Poll devices and receive traps with SNMPv2c', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'ccna3-watch-the-network' },
+  { id: 'CCNA3.management.5', text: 'Poll devices securely with SNMPv3', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'ccna3-watch-the-network' },
   { id: 'CCNA3.management.6', text: 'Export flow records (IPFIX)', lesson: 'ccna3-30-watching-the-network', handsOn: 'untaught:P4' },
-  { id: 'CCNA3.management.7', text: 'Copy the traffic of a port to an analyser with SPAN', lesson: 'ccna3-30-watching-the-network', handsOn: 'later:P3c' },
+  { id: 'CCNA3.management.7', text: 'Copy the traffic of a port to an analyser with SPAN', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'ccna3-watch-the-network' },
   { id: 'CCNA3.management.8', text: 'Copy the traffic of a port to an analyser on another switch with RSPAN', lesson: 'ccna3-30-watching-the-network', handsOn: 'untaught:P4' },
-  { id: 'CCNA3.management.9', text: 'Work with the device file system, and back up and upgrade the software image', lesson: 'ccna3-31-looking-after-files-and-images', handsOn: 'later:P3c' },
-  { id: 'CCNA3.management.10', text: 'Recover access to a device whose password is lost', lesson: 'ccna3-31-looking-after-files-and-images', handsOn: 'later:P3c' },
+  { id: 'CCNA3.management.9', text: 'Work with the device file system, and back up and upgrade the software image', lesson: 'ccna3-31-looking-after-files-and-images', handsOn: 'lab', lab: 'ccna3-backup-and-upgrade' },
+  { id: 'CCNA3.management.10', text: 'Recover access to a device whose password is lost', lesson: 'ccna3-31-looking-after-files-and-images', handsOn: 'lab', lab: 'ccna3-backup-and-upgrade' },
 
   // Automation
   { id: 'CCNA3.automation.1', text: 'Read and write the same data as JSON, XML and YAML', lesson: 'ccna3-37-data-a-machine-can-read', lab: 'ccna3-restconf-change', handsOn: 'lab' },
   { id: 'CCNA3.automation.2', text: 'Call the REST API of a device', lesson: 'ccna3-38-talking-to-devices-through-apis', lab: 'ccna3-restconf-change', handsOn: 'lab' },
   { id: 'CCNA3.automation.3', text: 'Read and change a device through RESTCONF and a YANG model', lesson: 'ccna3-38-talking-to-devices-through-apis', lab: 'ccna3-restconf-change', handsOn: 'lab' },
-  { id: 'CCNA3.automation.4', text: 'Browse a YANG model node by node', lesson: 'ccna3-38-talking-to-devices-through-apis', handsOn: 'later:P3c' },
-  { id: 'CCNA3.automation.5', text: 'Manage a device through NETCONF', lesson: 'ccna3-38-talking-to-devices-through-apis', handsOn: 'later:P3c' },
-  { id: 'CCNA3.automation.6', text: 'Run a configuration playbook across many devices', lesson: 'ccna3-39-configuration-as-code', handsOn: 'later:P3c' },
+  { id: 'CCNA3.automation.4', text: 'Browse a YANG model node by node', lesson: 'ccna3-38-talking-to-devices-through-apis', handsOn: 'theory' },
+  { id: 'CCNA3.automation.5', text: 'Manage a device through NETCONF', lesson: 'ccna3-38-talking-to-devices-through-apis', handsOn: 'theory' },
+  { id: 'CCNA3.automation.6', text: 'Run a configuration playbook across many devices', lesson: 'ccna3-39-configuration-as-code', handsOn: 'lab', lab: 'ccna3-playbook-vlans' },
   { id: 'CCNA3.automation.7', text: 'Script the network in Python', lesson: 'ccna3-40-scripting-the-network', lab: 'ccna3-script-inventory', handsOn: 'lab' },
-  { id: 'CCNA3.automation.8', text: 'Describe controller-based, software-defined and intent-based networking', lesson: 'ccna3-36-software-defined-networking', handsOn: 'later:P3c' },
+  { id: 'CCNA3.automation.8', text: 'Describe controller-based, software-defined and intent-based networking', lesson: 'ccna3-36-software-defined-networking', handsOn: 'theory' },
 
   // Beyond the engine list: course modules
   { id: 'CCNA3.course.1', text: 'Combine address translation and access lists at the edge of a network', lesson: 'ccna3-18-translation-at-the-edge', lab: 'ccna3-troubleshoot-enterprise', handsOn: 'lab' },

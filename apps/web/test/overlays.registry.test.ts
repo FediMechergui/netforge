@@ -158,6 +158,7 @@ describe('the registry', () => {
       qos: false,
       ospf: false,
       ospfArea: null,
+      ospfFamily: 4,
       wan: false,
       eigrp: false,
       eigrpPrefix: null,
@@ -276,7 +277,7 @@ describe('the P3 entries (W3)', () => {
     const snap = world();
     for (const m of [QOS_OVERLAY, OSPF_OVERLAY, WAN_OVERLAY, EIGRP_OVERLAY]) expect(m.sync(input(snap, TOPO_OVERLAY_DEFAULTS)), m.id).toBeNull();
     expect(QOS_OVERLAY.sync(input(snap, P3_ON))).toEqual({ stacks: [], sleeves: [], queues: [] });
-    expect(OSPF_OVERLAY.sync(input(snap, P3_ON))).toEqual({ area: null, areas: [], zones: [], ports: [], links: [] });
+    expect(OSPF_OVERLAY.sync(input(snap, P3_ON))).toEqual({ family: 4, abrs: [], area: null, areas: [], zones: [], ports: [], links: [] });
     expect(WAN_OVERLAY.sync(input(snap, P3_ON))).toEqual(buildWanOverlay(snap));
     expect(EIGRP_OVERLAY.sync(input(snap, P3_ON))).toEqual({ prefix: null, prefixes: [], routers: [], paths: [], links: [] });
   });

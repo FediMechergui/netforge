@@ -47,7 +47,7 @@ import { MODULE_MODELS } from './modules.js';
  * so every P1- and P2-profile world keeps byte-identical traffic (§9.3 (a), §9.4 (a): no change).
  * `LATEST_DEFAULTS_PROFILE` stayed 'P2' until the W7 course flip, which set it to 'P3' with the course (§8.5 P15).
  */
-export const CATALOG_STAGE: BuildStage = 'P3';
+export const CATALOG_STAGE: BuildStage = 'P3c';
 
 /** Palette index of a category (DEVICE_CATEGORIES order); unknown categories sort last. */
 function categoryIndex(category: DeviceCategory): number {

@@ -23,7 +23,7 @@
  *   • `terminal monitor`: log lines coalesced into one telnet segment, one per line with no blank line; a refused
  *     login's log on an SSH session at its prompt, and a nested telnet's lines through the relay;
  *   • the further producers: the [S24] stamped debug lines of a ping on R1's console (`onDebugEvent`; a debug line can
- *     still follow a `!` mark, R63 (d)), the SSH DISCONNECT reason after three wrong passwords, the server's own message
+ *     start on a fresh line after a `!` mark, P3c R63 (d)), the SSH DISCONNECT reason after three wrong passwords, the server's own message
  *     after three wrong telnet passwords, and `^C` while an ssh connects.
  */
 import { describe, expect, it } from 'vitest';
@@ -503,7 +503,7 @@ describe('cli.console-lines: telnet and the relay (R63 (a), (b))', () => {
 });
 
 describe('cli.console-lines: the further producers (R63 (a), (d))', () => {
-  it('[S24] the stamped debug lines of a ping each end their line (one may still follow a mark, R63 (d))', () => {
+  it('[S24] the stamped debug lines of a ping each end their line (a fresh line after each mark, P3c R63 (d))', () => {
     const sim = labWorld(ccna3SecureDeviceAccess);
     const r1 = renderTerminal(sim, idOf(sim, 'R1'));
     for (const line of ['enable', 'debug ip icmp']) r1.type(line, 1 * SEC);
@@ -522,13 +522,17 @@ describe('cli.console-lines: the further producers (R63 (a), (d))', () => {
       'Sending 5 echo requests to 192.168.10.10, 100-byte datagrams, timeout 2 s:',
       jobStatusLine('ping'),
       reply(1, '0.04'),
-      `!${request(2)}`,
+      '!',
+      request(2),
       reply(2, '0.02'),
-      `!${request(3)}`,
+      '!',
+      request(3),
       reply(3, '0.02'),
-      `!${request(4)}`,
+      '!',
+      request(4),
       reply(4, '0.02'),
-      `!${request(5)}`,
+      '!',
+      request(5),
       reply(5, '0.02'),
       `${stamp} ping 192.168.10.10 finished (complete): sent 5 received 5 lost 0`,
       '!',

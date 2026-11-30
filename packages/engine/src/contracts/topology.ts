@@ -28,6 +28,7 @@ import type { ModuleInstall } from './catalog.js';
 import type { ErrDisableCause } from './port.js';
 import type { TopologyFile } from './storage.js';
 import type { SimTime } from './time.js';
+import type { PersistedEndpoint, TopologySecurity } from './security.js';
 
 export const TOPOLOGY_SCHEMA_ID_1_0 = 'netforge.topology/1.0';
 export const TOPOLOGY_SCHEMA_ID_1_1 = 'netforge.topology/1.1';
@@ -52,6 +53,8 @@ export const TOPOLOGY_SCHEMA_ID_1_3 = 'netforge.topology/1.3';
  * and extends `schemaIdFor`, as a reviewed additive edit of this file, together with the identity 1.3 → 1.4 migration.
  */
 export const TOPOLOGY_SCHEMA_ID_1_4 = 'netforge.topology/1.4';
+/** P4: optional endpoint fixtures/checkpoints and a range with its simulation clock. */
+export const TOPOLOGY_SCHEMA_ID_1_5 = 'netforge.topology/1.5';
 /**
  * Every schema id a loader accepts (older first). 1.3 appended @since P3 by the W1 io item (ruling R7, a reviewed
  * additive edit of this file). 1.4 appended @since P3c by the W1a io item (the R7 precedent, ARCHITECTURE-P3C D2).
@@ -62,6 +65,7 @@ export const TOPOLOGY_SCHEMA_IDS = [
   TOPOLOGY_SCHEMA_ID_1_2,
   TOPOLOGY_SCHEMA_ID_1_3,
   TOPOLOGY_SCHEMA_ID_1_4,
+  TOPOLOGY_SCHEMA_ID_1_5,
 ] as const;
 export type TopologySchemaId = (typeof TOPOLOGY_SCHEMA_IDS)[number];
 /**
@@ -69,7 +73,7 @@ export type TopologySchemaId = (typeof TOPOLOGY_SCHEMA_IDS)[number];
  * to `schemaIdFor(t)`, never further: a P1 document stays 1.1, a P2 document 1.2 and a P3a document 1.3, so none gains
  * an id it does not need.
  */
-export const LATEST_TOPOLOGY_SCHEMA_ID: TopologySchemaId = TOPOLOGY_SCHEMA_ID_1_4;
+export const LATEST_TOPOLOGY_SCHEMA_ID: TopologySchemaId = TOPOLOGY_SCHEMA_ID_1_5;
 /**
  * The id of a document with no 1.2 content. P0 value was 1.0; the D11 io wave (P0.5 W1) switched it to
  * TOPOLOGY_SCHEMA_ID_1_1 together with `migrateTopology` (io/migrate.ts) and io/schema.ts accepting every id in
@@ -127,6 +131,8 @@ export interface TopologyDevice {
    * DEFAULT_CONFIG_REGISTER (0x2102). Absent on every P1/P2/P3a document.
    */
   nvram?: { configRegister?: number };
+  /** P4 (1.5): explicitly authored endpoint state on a model with the host capability. */
+  endpoint?: PersistedEndpoint;
 }
 
 /**
@@ -165,6 +171,8 @@ export interface Topology {
   seed: number;
   devices: TopologyDevice[];
   links: TopologyLink[];
+  /** P4 (1.5): present only for security worlds; previous worlds keep their clock and export format. */
+  security?: TopologySecurity;
   objectives?: string[];
   notes?: string;
   /** @since P0.5 (1.1) Canvas scale; written only when != DEFAULT_METRES_PER_UNIT. */
@@ -220,6 +228,7 @@ export interface Topology {
  * its bytes.
  */
 export function schemaIdFor(t: Topology): TopologySchemaId {
+  if (t.security !== undefined || t.devices.some((d) => d.endpoint !== undefined)) return TOPOLOGY_SCHEMA_ID_1_5;
   if (t.devices.some(hasV14Content)) return TOPOLOGY_SCHEMA_ID_1_4;
   if (t.profile === 'P3' || t.devices.some((d) => d.files !== undefined && d.files.length > 0)) return TOPOLOGY_SCHEMA_ID_1_3;
   return t.profile !== undefined ? TOPOLOGY_SCHEMA_ID_1_2 : TOPOLOGY_SCHEMA_ID_1_1;

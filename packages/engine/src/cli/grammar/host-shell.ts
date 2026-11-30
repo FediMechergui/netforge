@@ -14,6 +14,8 @@
 import type { CommandSpec } from '../../contracts/cli.js';
 import {
   choiceArg,
+  CORE_EXEC_HANDLERS,
+  hostArg,
   CONFIGURABLE_ROLES,
   HOST_ONLY,
   ifaceArg,
@@ -69,6 +71,7 @@ const H = HOST_SHELL_HANDLERS;
 
 /** The host shell command table. */
 export const HOST_SHELL_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
+  ...[['-l', '<size>'], ['-f'], ['-l', '<size>', '-f'], ['-f', '-l', '<size>']].map((options): CommandSpec => ({ mode: 'user-exec', privilege: 15, grammars: HOST_ONLY, since: 'P3c', path: ['ping', ...options, '<target>'], args: { target: hostArg('IPv4 address or name to reach'), ...(options.includes('<size>') ? { size: intArg('ICMP payload bytes', 0, 17996) } : {}) }, fixedArgs: { payload: 'true', ...(options.includes('-f') ? { df: 'true' } : {}) }, help: 'Send echoes with a selected payload size and optional Do not Fragment', handler: CORE_EXEC_HANDLERS.execPingOptions, job: true, objectives: ['CCNA1.10.4'] })),
   {
     path: ['ip', 'address', '<address>', '<mask>', '<gateway>'],
     mode: 'user-exec',

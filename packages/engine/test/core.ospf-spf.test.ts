@@ -384,11 +384,11 @@ describe('core/ospf-spf: type-2 external routes (default-information originate)'
 });
 
 describe('core/ospf-spf: integer discipline (§4.5)', () => {
-  it('core/ospf-* uses no floating-point maths, exponentiation, randomness or clocks', () => {
+  it('both OSPF families and their shared SPF use no floating-point maths, exponentiation, randomness or clocks', () => {
     const BANNED = /Math\.(log10|log2|log|pow|exp|random)\s*\(|Date\.now|performance\.now|new Date\(|setTimeout|[\w)\]]\s*\*\*\s*[\w(]/;
     const dir = new URL('../src/core/', import.meta.url);
-    const files = readdirSync(dir).filter((f) => f.startsWith('ospf-') && f.endsWith('.ts')).sort();
-    expect(files).toEqual(['ospf-lsa.ts', 'ospf-spf.ts']);
+    const files = readdirSync(dir).filter((f) => (f.startsWith('ospf') || f === 'spf.ts') && f.endsWith('.ts')).sort();
+    expect(files).toEqual(['ospf-lsa.ts', 'ospf-spf.ts', 'ospf-types.ts', 'ospf6-lsa.ts', 'ospf6-spf.ts', 'spf.ts']);
     for (const f of files) expect(readFileSync(new URL(f, dir), 'utf8'), f).not.toMatch(BANNED);
   });
 });

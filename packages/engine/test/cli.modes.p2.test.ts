@@ -39,7 +39,7 @@ describe('the P2 modes', () => {
     // W2 cli entered config-subif, config-vlan and config-if-range (§9.2 W2 item 12b); W3 cli entered config-dhcpv6
     // and config-std-nacl; W5 cli entered config-wlan and config-wlc-if. ARCHITECTURE-P3 §9.2 W2 items 22 and 21b: the W2
     // cli change entered config-router (no longer reserved) and the P3 modes, in MODES declaration order
-    expect(modesOfClass('config')).toEqual(['config', 'config-if', 'config-line', 'dhcp-config', 'config-router', 'config-subif', 'config-vlan', 'config-if-range', 'config-dhcpv6', 'config-std-nacl', 'config-wlan', 'config-wlc-if', 'config-ext-nacl', 'config-cmap', 'config-pmap', 'config-pmap-c', 'config-router-eigrp', 'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile']);
+    expect(modesOfClass('config')).toEqual(['config', 'config-if', 'config-line', 'dhcp-config', 'config-router', 'config-subif', 'config-vlan', 'config-if-range', 'config-dhcpv6', 'config-std-nacl', 'config-wlan', 'config-wlc-if', 'config-ext-nacl', 'config-cmap', 'config-pmap', 'config-pmap-c', 'config-router-eigrp', 'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection']);
   });
 
   it('maps a sub-mode context entry to its mode', () => {

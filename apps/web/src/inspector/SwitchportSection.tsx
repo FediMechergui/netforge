@@ -363,7 +363,7 @@ export function SwitchportSection({ device, port, now, api }: SwitchportSectionP
 
   const cfg = facts.config;
   const dynamic = cfg.mode === 'dynamic-auto' || cfg.mode === 'dynamic-desirable';
-  const canEdit = port.role === 'switched' && device.power && device.booted;
+  const canEdit = port.role === 'switched' && device.power && device.booted && cfg.privateVlan===undefined;
   const inputId = `${uid}-access-vlan`;
 
   const onQuickAccess = async (): Promise<void> => {
@@ -393,7 +393,7 @@ export function SwitchportSection({ device, port, now, api }: SwitchportSectionP
       <dl className="kv">
         <dt>Mode</dt>
         <dd>
-          {SWITCHPORT_MODE_LABELS[cfg.mode]}
+          {cfg.privateVlan?`Private VLAN · ${cfg.privateVlan.mode.replaceAll('-',' ')}`:SWITCHPORT_MODE_LABELS[cfg.mode]}
           {facts.defaults && <span className="dim"> · default settings</span>}
           <div className="dim">
             operating as {facts.oper === 'trunk' ? 'a trunk' : 'an access port'}
@@ -408,7 +408,8 @@ export function SwitchportSection({ device, port, now, api }: SwitchportSectionP
             {!cfg.negotiate && ' · negotiation off'}
           </div>
         </dd>
-        <dt>Access VLAN</dt>
+        {cfg.privateVlan&&<><dt>Private mappings</dt><dd>{cfg.privateVlan.mappings.length?cfg.privateVlan.mappings.map(m=><div key={m.primary}>Primary {m.primary} · secondary {m.secondaries.join(', ')||'none'}</div>):'Inactive: no mapping'}<div className="dim">Edit the private VLAN role and mapping in the console.</div></dd></>}
+        <dt>{cfg.privateVlan?'Primary VLAN':'Access VLAN'}</dt>
         <dd className="mono">
           {cfg.accessVlan}
           {facts.oper === 'trunk' && <span className="dim"> (unused while trunking)</span>}

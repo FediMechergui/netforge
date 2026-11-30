@@ -90,6 +90,8 @@ export function dropRuleLabel(rule: Pick<DropRule, 'kind' | 'list' | 'seq' | 'if
     // P3c (ARCHITECTURE-P3C §2.4, §9.2 W0 item 1: `markers.ts` labels): [S15] and [S16]
     case 'ip-source-guard':
       return rule.iface === undefined ? 'IP source guard' : `IP source guard on ${rule.iface}`;
+    case 'ipv6-guard':
+      return rule.iface === undefined ? 'IPv6 first-hop security' : `IPv6 first-hop security on ${rule.iface}`;
     case 'storm-control':
       return rule.iface === undefined ? 'Storm control' : `Storm control on ${rule.iface}`;
   }

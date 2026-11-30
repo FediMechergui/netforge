@@ -46,6 +46,10 @@ import { checkFhrp, checkNat, checkRoute } from './routing.js';
 import { checkService } from './service.js';
 import { checkEtherchannel, checkPortSecurity, checkStp, checkSwitchport, checkVlan } from './switching.js';
 import { checkTraffic } from './traffic.js';
+import { checkConvergence } from './convergence.js';
+import { checkCaptureStream, checkPacketSeen } from './capture.js';
+import { checkExpression } from './expression.js';
+import { ExpressionLimitError } from '../../core/expression.js';
 
 /** @since P3 What a checker is given: the graded world and, for the live world, its clone host. */
 export interface CheckContext {
@@ -71,9 +75,8 @@ export const UNAVAILABLE_KIND_DETAILS = {
 } as const satisfies Partial<Record<LabAssertion['kind'], string>>;
 
 /**
- * @since P3c (ARCHITECTURE-P3C §2 compile stubs, §7 W0) The stub texts of the two P3c kinds until their W3b sim item
- * lands ([S8] `sim/lab-checks/convergence.ts`, [S38] `sim/lab-checks/capture.ts`): each checker fails with its text.
- * Kept apart from UNAVAILABLE_KIND_DETAILS, whose keys P3a's tests pin.
+ * @since P3c The historical W0 refusal texts, kept as public compatibility constants. Both kinds now have
+ * operational W3b checkers; the registry no longer uses these messages. P3a's UNAVAILABLE_KIND_DETAILS stays separate.
  */
 export const P3C_UNAVAILABLE_KIND_DETAILS = {
   convergence: 'Convergence checks are not available in this build.',
@@ -90,6 +93,7 @@ const FOLLOW_UP_TRAFFIC = 'A follow-up check reads state; it cannot start traffi
 
 /** @since P3 D5 The checker registry (file header). */
 export const CHECKERS = {
+  expression: (ctx, a) => checkExpression(ctx.sim, a),
   config: (ctx, a) => checkConfig(ctx.sim, a),
   port: (ctx, a) => checkPort(ctx.sim, a),
   table: (ctx, a) => checkTable(ctx.sim, a),
@@ -113,9 +117,9 @@ export const CHECKERS = {
   service: (ctx, a) => (ctx.host === undefined ? fail(FOLLOW_UP_SERVICE) : checkService(ctx.sim, ctx.host, a)),
   path: (ctx, a) => (ctx.host === undefined ? fail(FOLLOW_UP_PATH) : checkPath(ctx.sim, ctx.host, a)),
   traffic: (ctx, a) => (ctx.host === undefined ? fail(FOLLOW_UP_TRAFFIC) : checkTraffic(ctx.sim, ctx.host, a)),
-  // P3c (W0 stubs): "not available in this build" until each item lands
-  convergence: () => fail(P3C_UNAVAILABLE_KIND_DETAILS.convergence),
-  packetSeen: () => fail(P3C_UNAVAILABLE_KIND_DETAILS.packetSeen),
+  convergence: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot measure a new fault.') : checkConvergence(ctx.sim, ctx.host, a),
+  packetSeen: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture new traffic.') : checkPacketSeen(ctx.sim, ctx.host, a),
+  captureStream: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture and reconstruct a new stream.') : checkCaptureStream(ctx.sim, ctx.host, a),
 } satisfies CheckerTable;
 
 /** The checker of `kind`, or undefined for a kind this grader does not know (an untyped lab). */
@@ -128,7 +132,7 @@ function checkerOf(kind: string): ((ctx: CheckContext, a: LabAssertion) => Check
 export function withNotes(r: Check, notes: LabAssertionNotes): Check {
   const feedback = notes.feedback?.trim();
   if (r.pass || feedback === undefined || feedback === '') return r;
-  return fail(r.detail === undefined ? feedback : `${r.detail} ${feedback}`);
+  return {...r,detail:r.detail === undefined ? feedback : `${r.detail} ${feedback}`};
 }
 
 /** @since P3 Grade one assertion (file header): the registry's checker, errors as details, then the envelope. */
@@ -138,7 +142,7 @@ export function runCheck(ctx: CheckContext, a: LabAssertion): Check {
     const checker = checkerOf(a.kind);
     r = checker === undefined ? fail(`"${String((a as { kind: string }).kind)}" is not a check this grader knows.`) : checker(ctx, a);
   } catch (e) {
-    r = fail(e instanceof Error ? e.message : String(e));
+    r = {...fail(e instanceof Error ? e.message : String(e)),...(e instanceof ExpressionLimitError?{status:'needs-review' as const}:{})};
   }
   return withNotes(r, a);
 }

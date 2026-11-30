@@ -31,6 +31,7 @@ import type { SwitchportConfig } from '../../contracts/port.js';
 import { vlanKey } from '../../contracts/tables.js';
 import type { DtpRow } from '../../contracts/tables.js';
 import { trunkAllows } from './switchport-config.js';
+import { privatePortValid, type PrivateVlanPlan } from './private-vlan.js';
 
 /** How a port carries a VLAN on the wire. */
 export type VlanCarry = 'tagged' | 'untagged';
@@ -41,6 +42,7 @@ export type VlanExistsFn = (vlan: number) => boolean;
 
 /** The L2 facts of one bridged port that membership needs. */
 export interface L2PortView {
+  readonly privateVlans?: PrivateVlanPlan;
   /** Logical port id (a physical switched port, `Port-channelN`, or `Capwap0`). */
   readonly port: PortId;
   /** `readSwitchport(config, port[, model])`. */
@@ -160,12 +162,15 @@ export function classify(view: L2PortView, tag: number | undefined, exists: Vlan
       return filtered(taggedOnAccessDetail(tag, view.config.accessVlan));
     }
   } else if (untagged) {
-    if (!trunkAllows(view.config, view.config.nativeVlan)) {
+    const mapped=view.config.privateVlan?.mode==='isolated-trunk'?view.config.privateVlan.mappings.find(m=>m.secondaries.includes(view.config.nativeVlan))?.primary:undefined;
+    if (!trunkAllows(view.config, mapped??view.config.nativeVlan)) {
       return filtered(nativeNotAllowedDetail(view.config.nativeVlan, view.port));
     }
     vlan = view.config.nativeVlan;
   } else {
-    if (!trunkAllows(view.config, tag)) return filtered(vlanNotAllowedDetail(tag, view.port));
+    const mapped = view.config.privateVlan?.mode === 'isolated-trunk'
+      ? view.config.privateVlan.mappings.find(m => m.secondaries.includes(tag))?.primary : undefined;
+    if (!trunkAllows(view.config, mapped ?? tag)) return filtered(vlanNotAllowedDetail(tag, view.port));
     vlan = tag;
   }
   if (!exists(vlan)) return filtered(vlanMissingDetail(vlan));
@@ -174,6 +179,21 @@ export function classify(view: L2PortView, tag: number | undefined, exists: Vlan
 
 /** How port `view` carries VLAN `vlan`, or undefined when it does not carry it (§3.0 `carries`). */
 export function carries(view: L2PortView, vlan: number, exists: VlanExistsFn): VlanCarry | undefined {
+  const plan=view.privateVlans,pv=view.config.privateVlan;
+  if (pv) {
+    if(view.role==='channel'&&!pv.mode.endsWith('-trunk'))return undefined;
+    const mapping=pv.mappings.find(m=>m.primary===vlan||m.secondaries.includes(vlan));
+    if (mapping) {
+      if (plan&&!privatePortValid(plan,pv,mapping.primary)) return undefined;
+      if (!exists(mapping.primary)) return undefined;
+      if (pv.mode==='promiscuous'||pv.mode==='promiscuous-trunk') { if(!mapping.secondaries.some(exists))return undefined; }
+      else if(!mapping.secondaries.every(exists))return undefined;
+      if (view.oper==='access') return 'untagged';
+      if (!trunkAllows(view.config,mapping.primary)) return undefined;
+      return vlan===view.config.nativeVlan?'untagged':'tagged';
+    }
+    if (view.oper==='access'||plan?.protectedVlans.has(vlan)) return undefined;
+  } else if (plan?.protectedVlans.has(vlan)&&view.oper==='access') return undefined;
   if (view.role === 'wlan-tunnel') return exists(vlan) ? 'tagged' : undefined;
   if (view.oper === 'access') {
     if (vlan === view.config.accessVlan) return 'untagged';

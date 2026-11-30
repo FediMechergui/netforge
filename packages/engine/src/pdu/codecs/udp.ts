@@ -60,6 +60,13 @@ export function isQuotedContext(ctx: CodecContext | undefined): boolean {
   return false;
 }
 
+/** Upper checksums and application payloads require the whole reassembled datagram. */
+export function isFragmentContext(ctx:CodecContext|undefined):boolean{
+  const ip=nearestIpLayer(ctx);if(!ip||!ctx)return false;
+  if(ip.family===4)return Number(ip.fields.fragOffset)>0||(Number(ip.fields.flags)&1)!==0;
+  return ctx.outer.slice(ip.index+1).some(layer=>layer.proto==='ipv6-frag'&&(Number(layer.fields.offset)>0||layer.fields.more===true));
+}
+
 /**
  * Folded pseudo-header sum for an upper-layer message of `upperLength` bytes and IP protocol `proto`, taken from
  * the nearest enclosing IP layer of `ctx`. Undefined when there is no enclosing IP layer or its addresses do not
@@ -96,6 +103,7 @@ function decode(bytes: Uint8Array, offset: number, length: number, ctx?: CodecCo
   const fields: Record<string, FieldValue> = {};
   const fieldRanges: Record<string, readonly [number, number]> = {};
   const quoted = isQuotedContext(ctx);
+  const fragmented=isFragmentContext(ctx);
 
   if (avail < UDP_HEADER) {
     if (avail >= 2) {
@@ -133,9 +141,9 @@ function decode(bytes: Uint8Array, offset: number, length: number, ctx?: CodecCo
   const complete = declared <= avail;
   const layerLen = complete ? declared : avail;
   const out: DecodedLayer = { fields, fieldRanges, headerLength: UDP_HEADER, length: layerLen };
-  if (!complete && !quoted) out.error = `UDP datagram truncated (length ${declared}, ${avail} bytes present)`;
+  if (!complete && !quoted&&!fragmented) out.error = `UDP datagram truncated (length ${declared}, ${avail} bytes present)`;
 
-  if (complete && !quoted) {
+  if (complete && !quoted&&!fragmented) {
     const ip = nearestIpLayer(ctx);
     const checksum = fields.checksum;
     if (ip && !(ip.family === 4 && checksum === 0)) {
@@ -147,7 +155,7 @@ function decode(bytes: Uint8Array, offset: number, length: number, ctx?: CodecCo
 
   const dataLen = layerLen - UDP_HEADER;
   if (dataLen > 0) {
-    const app: ProtoName | undefined = complete ? lookupPortNext('udp.port', fields.dstPort, fields.srcPort, dataLen) : undefined;
+    const app: ProtoName | undefined = complete&&!fragmented ? lookupPortNext('udp.port', fields.dstPort, fields.srcPort, dataLen) : undefined;
     out.next = { proto: app ?? 'payload', offset: offset + UDP_HEADER, length: dataLen };
   }
   return out;

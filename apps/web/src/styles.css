@@ -230,6 +230,10 @@ input:focus-visible,
 
 /* ── app grid (spec §8.1) ────────────────────────────────────────────────── */
 
+.app[hidden] {
+  display: none;
+}
+
 .app {
   display: grid;
   height: 100%;

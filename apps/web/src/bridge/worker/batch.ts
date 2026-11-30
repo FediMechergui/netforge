@@ -73,6 +73,8 @@ export interface Batcher {
   reset(restartCursor: boolean): void;
   /** Drain, decide, post. Returns the full snapshot when one was attached. */
   post(opts?: PostOptions): SimSnapshot | undefined;
+  /** Wait until the last posted batch has reached the UI (Comlink uses a separate message port). */
+  delivered(): Promise<void>;
 }
 
 export function createBatcher(host: BatchHost): Batcher {
@@ -86,6 +88,7 @@ export function createBatcher(host: BatchHost): Batcher {
   let lastFullWall = Number.NEGATIVE_INFINITY;
   let lastSnapshotWall = Number.NEGATIVE_INFINITY;
   let lastPostWall = Number.NEGATIVE_INFINITY;
+  let delivery: Promise<void> = Promise.resolve();
 
   const dirty = createDirtyTracker((id) => {
     const l = host.sim().link(id);
@@ -106,6 +109,7 @@ export function createBatcher(host: BatchHost): Batcher {
 
   return {
     dirty,
+    delivered: () => delivery,
     get cursor() {
       return cursor;
     },
@@ -207,7 +211,7 @@ export function createBatcher(host: BatchHost): Batcher {
       if (listener) {
         // Comlink proxies return promises; a failed delivery must not kill the clock.
         try {
-          void Promise.resolve(listener(batch)).catch(() => undefined);
+          delivery = Promise.resolve(listener(batch)).then(() => undefined, () => undefined);
         } catch {
           /* a throwing listener is the UI's problem, not the engine's */
         }

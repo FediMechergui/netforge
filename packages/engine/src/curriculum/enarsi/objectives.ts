@@ -1,0 +1,58 @@
+export interface EnarsiObjective {
+  readonly id: string;
+  readonly text: string;
+  readonly course: 'enarsi';
+  readonly lesson: string;
+  readonly lab: string;
+  readonly task: string;
+  readonly prerequisites: readonly string[];
+  readonly fidelity: 'simulated' | 'conceptual' | 'manual-rubric';
+}
+
+export const ENARSI_OBJECTIVES: readonly EnarsiObjective[] = [
+  {
+    id: 'P5.ENARSI.eigrp.path-metrics',
+    text: 'Measure the base successor and feasible alternate metrics from configured interface bandwidth and delay.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-variance', lab: 'enarsi-eigrp-variance', task: 'path-metrics', prerequisites: [], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-variance',
+    text: 'Choose the smallest variance that admits the feasible alternate path.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-variance', lab: 'enarsi-eigrp-variance', task: 'variance-threshold', prerequisites: ['P5.ENARSI.eigrp.path-metrics'], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-forwarding',
+    text: 'Preserve destination reachability while respecting the configured maximum path count.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-variance', lab: 'enarsi-eigrp-variance', task: 'bounded-forwarding', prerequisites: ['P5.ENARSI.eigrp-variance'], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-stub.advertisements',
+    text: 'Select the route categories an EIGRP branch stub is permitted to advertise.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-stub', lab: 'enarsi-eigrp-stub', task: 'stub-advertisements', prerequisites: [], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-stub.peer-status',
+    text: 'Read a neighbor’s EIGRP stub capability from the adjacency state.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-stub', lab: 'enarsi-eigrp-stub', task: 'peer-status', prerequisites: ['P5.ENARSI.eigrp-stub.advertisements'], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-stub.query-scope',
+    text: 'Limit DUAL query scope at a stub boundary and verify route withdrawal when no non-stub alternate exists.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-stub', lab: 'enarsi-eigrp-stub', task: 'query-boundary', prerequisites: ['P5.ENARSI.eigrp-stub.peer-status'], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-summary.boundary',
+    text: 'Configure one consistent manual EIGRP summary on each core-facing interface.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-summary', lab: 'enarsi-eigrp-summary', task: 'summarize-both-uplinks', prerequisites: [], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-summary.advertisement',
+    text: 'Verify that the aggregate is advertised upstream and covered component routes are suppressed.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-summary', lab: 'enarsi-eigrp-summary', task: 'summary-advertisement', prerequisites: ['P5.ENARSI.eigrp-summary.boundary'], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.eigrp-summary.discard',
+    text: 'Use a local discard route for uncovered aggregate traffic while preserving more-specific connected forwarding.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-summary', lab: 'enarsi-eigrp-summary', task: 'discard-and-connected-routes', prerequisites: ['P5.ENARSI.eigrp-summary.advertisement'], fidelity: 'simulated',
+  },
+];

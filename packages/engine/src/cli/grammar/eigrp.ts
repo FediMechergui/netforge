@@ -3,7 +3,8 @@
  *
  * Global `router eigrp <1-65535>` enters mode `config-router-eigrp` (prompt `(config-router)#`, context entry
  * `['router', 'eigrp', <as>]`); inside it: `network <a> [<wildcard>]`, `eigrp router-id <a>`, `passive-interface <if>`
- * and `passive-interface default`, `metric weights 0 <k1> <k2> <k3> <k4> <k5>`, `maximum-paths <1-4>` and
+ * and `passive-interface default`, `metric weights 0 <k1> <k2> <k3> <k4> <k5>`, `maximum-paths <1-4>`, and (P4)
+ * `variance <1-128>` for feasible unequal-cost paths, and
  * `no auto-summary` (accepted, never stored: it is the default; the positive form is refused with
  * `CLI_MESSAGES.eigrpAutoSummary`). Interface lines: `delay <1-16777215>` (tens of microseconds),
  * `ip hello-interval eigrp <as> <1-65535>` and `ip hold-time eigrp <as> <1-65535>`; `bandwidth` is the existing line.
@@ -18,7 +19,7 @@
  */
 import type { CommandSpec } from '../../contracts/cli.js';
 import { L3_ROLES, type PortRole } from '../../contracts/catalog.js';
-import { debugSpecs, ifaceArg, intArg, ipv4Arg, NFOS_ONLY, type GrammarDebugCategory } from './core-exec.js';
+import { debugSpecs, ifaceArg, intArg, ipv4Arg, maskArg, NFOS_ONLY, restArg, type GrammarDebugCategory } from './core-exec.js';
 import { ROUTE_SOURCE_ARG, SHOW_HANDLERS } from './show.js';
 
 /** @since P3 [C1] Handler ids of the EIGRP fragment. Never rename. */
@@ -30,10 +31,13 @@ export const EIGRP_HANDLERS = {
   eigrpPassiveDefault: 'eigrp.passive-interface-default',
   eigrpMetricWeights: 'eigrp.metric-weights',
   eigrpMaximumPaths: 'eigrp.maximum-paths',
+  eigrpVariance: 'eigrp.variance',
+  eigrpStub: 'eigrp.stub',
   eigrpAutoSummary: 'eigrp.auto-summary',
   ifDelay: 'if.delay',
   ifIpHelloEigrp: 'if.ip-hello-interval-eigrp',
   ifIpHoldEigrp: 'if.ip-hold-time-eigrp',
+  ifIpSummaryAddressEigrp: 'if.ip-summary-address-eigrp',
   // W3 cli (cli-b): the shows and the clear of §2.16 / §5.8
   showIpEigrpNeighbors: 'show.ip-eigrp-neighbors',
   showIpEigrpTopology: 'show.ip-eigrp-topology',
@@ -196,6 +200,26 @@ export const EIGRP_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]
   },
   {
     ...PROCESS_LINE,
+    since: 'P4',
+    path: ['variance', '<multiplier>'],
+    help: 'Allow feasible paths up to this multiple of the best path metric',
+    args: { multiplier: intArg('Unequal-cost multiplier', 1, 128) },
+    handler: H.eigrpVariance,
+    noArgsOptional: true,
+    objectives: ['P5.ENARSI.eigrp-variance'],
+  },
+  {
+    ...PROCESS_LINE,
+    since: 'P4',
+    path: ['eigrp', 'stub', '<options>'],
+    args: { options: { ...restArg('Optional route types: connected, static, summary, redistributed; or receive-only'), optional: true } },
+    help: 'Advertise selected local route types and tell peers to stop queries at this router',
+    handler: H.eigrpStub,
+    noArgsOptional: true,
+    objectives: ['P5.ENARSI.eigrp-stub'],
+  },
+  {
+    ...PROCESS_LINE,
     path: ['auto-summary'],
     help: 'Summarise at classful boundaries (not simulated; no auto-summary is accepted)',
     handler: H.eigrpAutoSummary,
@@ -227,6 +251,21 @@ export const EIGRP_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]
     handler: H.ifIpHoldEigrp,
     portRequires: { roles: L3_ROLES },
     objectives: ['CCNA3.eigrp.1'],
+  },
+  {
+    ...IF_LINE,
+    since: 'P4',
+    path: ['ip', 'summary-address', 'eigrp', '<as>', '<address>', '<mask>', '<admin-distance>'],
+    help: 'Summarise more-specific EIGRP routes on this interface and install a local discard route',
+    args: {
+      as: AS_ARG,
+      address: ipv4Arg('Summary network address'),
+      mask: maskArg('Summary network mask'),
+      'admin-distance': { ...intArg('Administrative distance for the local summary route (default 5)', 0, 255), optional: true },
+    },
+    handler: H.ifIpSummaryAddressEigrp,
+    portRequires: { roles: L3_ROLES },
+    objectives: ['P5.ENARSI.eigrp-summary'],
   },
   // ── W3 cli (cli-b): the shows, the clear and the debug categories (§2.16, §5.8) ──
   {

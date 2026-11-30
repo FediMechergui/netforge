@@ -830,6 +830,23 @@
                 "detail": "PC3 got no reply from 203.0.113.10 (2 echo requests sent)."
               }
             ]
+          },
+          {
+            "task": "convergence",
+            "pass": false,
+            "points": 0,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": false,
+                "detail": "R1 has no OSPF neighbour R2 in state full."
+              },
+              {
+                "index": 1,
+                "pass": true,
+                "detail": "routing settled in 10000.000 ms after 2 changes. Last change: R3, rib:10.0.12.0/30."
+              }
+            ]
           }
         ]
       },
@@ -842,7 +859,7 @@
           {
             "task": "matching-timers",
             "pass": true,
-            "points": 25,
+            "points": 20,
             "assertions": [
               {
                 "index": 0,
@@ -865,7 +882,7 @@
           {
             "task": "originate-default",
             "pass": true,
-            "points": 25,
+            "points": 20,
             "assertions": [
               {
                 "index": 0,
@@ -880,7 +897,7 @@
           {
             "task": "default-everywhere",
             "pass": true,
-            "points": 25,
+            "points": 20,
             "assertions": [
               {
                 "index": 0,
@@ -895,7 +912,7 @@
           {
             "task": "reach-the-server",
             "pass": true,
-            "points": 25,
+            "points": 20,
             "assertions": [
               {
                 "index": 0,
@@ -904,6 +921,22 @@
               {
                 "index": 1,
                 "pass": true
+              }
+            ]
+          },
+          {
+            "task": "convergence",
+            "pass": true,
+            "points": 20,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": true
+              },
+              {
+                "index": 1,
+                "pass": true,
+                "detail": "routing settled in 10000.000 ms after 3 changes. Last change: R3, rib:10.2.0.0/24."
               }
             ]
           }
@@ -933,6 +966,14 @@
               },
               {
                 "index": 2,
+                "pass": true
+              },
+              {
+                "index": 3,
+                "pass": true
+              },
+              {
+                "index": 4,
                 "pass": false,
                 "detail": "R2 has no OSPF neighbour R1 on GigabitEthernet0/0 in state full."
               }
@@ -971,11 +1012,15 @@
               },
               {
                 "index": 2,
+                "pass": true
+              },
+              {
+                "index": 3,
                 "pass": false,
                 "detail": "R2 has no OSPF neighbour 3.3.3.3 on GigabitEthernet0/1 in state full."
               },
               {
-                "index": 3,
+                "index": 4,
                 "pass": false,
                 "detail": "R3 has no OSPF neighbour R2 on GigabitEthernet0/0 in state full."
               }
@@ -1033,6 +1078,14 @@
               {
                 "index": 2,
                 "pass": true
+              },
+              {
+                "index": 3,
+                "pass": true
+              },
+              {
+                "index": 4,
+                "pass": true
               }
             ]
           },
@@ -1070,6 +1123,10 @@
               },
               {
                 "index": 3,
+                "pass": true
+              },
+              {
+                "index": 4,
                 "pass": true
               }
             ]
@@ -1980,6 +2037,32 @@
                 "detail": "Entry 1 of access list SERVERS-IN on R1 is \"permit tcp 192.168.10.0 0.0.0.255 host 192.168.20.100 eq www\", expected \"deny tcp host 192.168.10.12 host 192.168.20.100 eq www log\"."
               }
             ]
+          },
+          {
+            "task": "ipv6-policy",
+            "pass": false,
+            "points": 0,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": false,
+                "detail": "R1 has no access list SERVERS6-IN."
+              },
+              {
+                "index": 1,
+                "pass": false,
+                "detail": "R1 has no IPv6 access list SERVERS6-IN."
+              },
+              {
+                "index": 2,
+                "pass": false,
+                "detail": "R1 has no IPv6 access list SERVERS6-IN."
+              },
+              {
+                "index": 3,
+                "pass": true
+              }
+            ]
           }
         ]
       },
@@ -1992,7 +2075,7 @@
           {
             "task": "kiosk-first",
             "pass": true,
-            "points": 30,
+            "points": 20,
             "assertions": [
               {
                 "index": 0,
@@ -2026,7 +2109,7 @@
           {
             "task": "ping-servers",
             "pass": true,
-            "points": 25,
+            "points": 20,
             "assertions": [
               {
                 "index": 0,
@@ -2056,10 +2139,33 @@
           {
             "task": "no-dead-entries",
             "pass": true,
-            "points": 25,
+            "points": 20,
             "assertions": [
               {
                 "index": 0,
+                "pass": true
+              }
+            ]
+          },
+          {
+            "task": "ipv6-policy",
+            "pass": true,
+            "points": 20,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": true
+              },
+              {
+                "index": 1,
+                "pass": true
+              },
+              {
+                "index": 2,
+                "pass": true
+              },
+              {
+                "index": 3,
                 "pass": true
               }
             ]
@@ -2680,6 +2786,59 @@
                 "detail": "PC1 got no reply from 192.168.10.1 (2 echo requests sent)."
               }
             ]
+          },
+          {
+            "task": "source-guard",
+            "pass": false,
+            "points": 0,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": false,
+                "detail": "SW1 ipsg.enabled of FastEthernet0/1 is false, expected true."
+              },
+              {
+                "index": 1,
+                "pass": false,
+                "detail": "SW1 ipsg.enabled of FastEthernet0/2 is false, expected true."
+              },
+              {
+                "index": 2,
+                "pass": false,
+                "detail": "SW1 ipsg.enabled of FastEthernet0/5 is false, expected true."
+              },
+              {
+                "index": 3,
+                "pass": false,
+                "detail": "SW1 ipsg.enabled of FastEthernet0/24 is false, expected true."
+              },
+              {
+                "index": 4,
+                "pass": true
+              },
+              {
+                "index": 5,
+                "pass": false,
+                "detail": "ATTACKER's probe to 192.168.10.5 was dropped at ROGUE (no-route); expected a drop at SW1 (ip-source-guard)."
+              }
+            ]
+          },
+          {
+            "task": "storm-threshold",
+            "pass": false,
+            "points": 0,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": false,
+                "detail": "SW1 has no configuration line at interface.GigabitEthernet0/1.storm-control.broadcast."
+              },
+              {
+                "index": 1,
+                "pass": false,
+                "detail": "The storm-control table of SW1 has no row with port=GigabitEthernet0/1 kind=broadcast rise=100."
+              }
+            ]
           }
         ]
       },
@@ -2692,7 +2851,7 @@
           {
             "task": "snooping-on",
             "pass": true,
-            "points": 15,
+            "points": 10,
             "assertions": [
               {
                 "index": 0,
@@ -2703,7 +2862,7 @@
           {
             "task": "trust-uplink",
             "pass": true,
-            "points": 15,
+            "points": 10,
             "assertions": [
               {
                 "index": 0,
@@ -2730,7 +2889,7 @@
           {
             "task": "pc1-bound",
             "pass": true,
-            "points": 20,
+            "points": 15,
             "assertions": [
               {
                 "index": 0,
@@ -2783,7 +2942,7 @@
           {
             "task": "spoof-dropped",
             "pass": true,
-            "points": 20,
+            "points": 15,
             "assertions": [
               {
                 "index": 0,
@@ -2795,6 +2954,52 @@
               },
               {
                 "index": 2,
+                "pass": true
+              }
+            ]
+          },
+          {
+            "task": "source-guard",
+            "pass": true,
+            "points": 10,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": true
+              },
+              {
+                "index": 1,
+                "pass": true
+              },
+              {
+                "index": 2,
+                "pass": true
+              },
+              {
+                "index": 3,
+                "pass": true
+              },
+              {
+                "index": 4,
+                "pass": true
+              },
+              {
+                "index": 5,
+                "pass": true
+              }
+            ]
+          },
+          {
+            "task": "storm-threshold",
+            "pass": true,
+            "points": 10,
+            "assertions": [
+              {
+                "index": 0,
+                "pass": true
+              },
+              {
+                "index": 1,
                 "pass": true
               }
             ]

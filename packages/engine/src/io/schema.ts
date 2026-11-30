@@ -72,10 +72,12 @@ import {
   TOPOLOGY_SCHEMA_ID_1_2,
   TOPOLOGY_SCHEMA_ID_1_3,
   TOPOLOGY_SCHEMA_ID_1_4,
+  TOPOLOGY_SCHEMA_ID_1_5,
   type NetforgeManifest,
   type Topology,
   type TopologyDevice,
 } from '../contracts/topology.js';
+import {parsePersistedEndpoint,parseTopologySecurity,securityTopologyBudget} from '../security/topology.js';
 import { migrateTopologyTo } from './migrate.js';
 
 // ── limits ────────────────────────────────────────────────────────────────
@@ -185,33 +187,33 @@ const ISSUES_IN_MESSAGE = 5;
 export const MEDIA_TYPES: readonly MediaType[] = Object.keys(MEDIA) as MediaType[];
 
 const idSchema = z
-  .string({ invalid_type_error: 'must be a string' })
+  .string({ error: 'must be a string' })
   .min(1, 'must not be empty')
   .max(MAX_ID_CHARS, `must be at most ${MAX_ID_CHARS} characters`);
 
 const nameSchema = z
-  .string({ invalid_type_error: 'must be a string' })
+  .string({ error: 'must be a string' })
   .min(1, 'must not be empty')
   .max(MAX_ID_CHARS, `must be at most ${MAX_ID_CHARS} characters`);
 
-const finiteNumber = z.number({ invalid_type_error: 'must be a number' }).finite('must be finite');
+const finiteNumber = z.number({ error: 'must be a number' }).finite('must be finite');
 
 const pctSchema = finiteNumber.min(0, 'must be between 0 and 100').max(100, 'must be between 0 and 100');
 
 const nsSchema = z
-  .number({ invalid_type_error: 'must be a number' })
+  .number({ error: 'must be a number' })
   .int('must be an integer number of nanoseconds')
   .min(0, 'must be >= 0')
   .max(Number.MAX_SAFE_INTEGER, 'exceeds the largest representable time');
 
 const boundedString = (max: number) =>
-  z.string({ invalid_type_error: 'must be a string' }).max(max, `must be at most ${max} characters`);
+  z.string({ error: 'must be a string' }).max(max, `must be at most ${max} characters`);
 
 /** `{ device, port }` endpoint of a link. */
 export const portRefSchema = z.object({
   device: idSchema,
   port: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .min(1, 'must not be empty')
     .max(MAX_ID_CHARS, `must be at most ${MAX_ID_CHARS} characters`),
 });
@@ -228,7 +230,7 @@ export const impairmentsSchema = z.object({
 /** Device position: a finite logical `[x, y]` pair. */
 export const positionSchema = z.object({
   logical: z.tuple([finiteNumber, finiteNumber], {
-    invalid_type_error: 'must be an [x, y] pair',
+    error: 'must be an [x, y] pair',
   }),
 });
 
@@ -241,7 +243,7 @@ export const moduleInstallSchema = z.object({
 /** (1.1) Hardware identity; `macSalt` is an integer 0..MAX_MAC_SALT. */
 export const hardwareSchema = z.object({
   macSalt: z
-    .number({ invalid_type_error: 'must be a number' })
+    .number({ error: 'must be a number' })
     .int('must be an integer')
     .min(0, `must be between 0 and ${MAX_MAC_SALT}`)
     .max(MAX_MAC_SALT, `must be between 0 and ${MAX_MAC_SALT}`)
@@ -255,11 +257,11 @@ export const deviceUiSchema = z
       .object({
         browserUrl: boundedString(MAX_UI_URL_CHARS).optional(),
         browserHistory: z
-          .array(boundedString(MAX_UI_URL_CHARS), { invalid_type_error: 'must be an array' })
+          .array(boundedString(MAX_UI_URL_CHARS), { error: 'must be an array' })
           .max(MAX_UI_HISTORY, `at most ${MAX_UI_HISTORY} entries are allowed`)
           .optional(),
         pinnedApps: z
-          .array(boundedString(MAX_ID_CHARS), { invalid_type_error: 'must be an array' })
+          .array(boundedString(MAX_ID_CHARS), { error: 'must be an array' })
           .max(MAX_UI_PINNED_APPS, `at most ${MAX_UI_PINNED_APPS} entries are allowed`)
           .optional(),
       })
@@ -277,22 +279,22 @@ export const deviceUiSchema = z
 export const topologyDeviceSchema = z.object({
   id: idSchema,
   type: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .min(1, 'must not be empty')
     .max(MAX_ID_CHARS, `must be at most ${MAX_ID_CHARS} characters`),
   name: nameSchema,
   position: positionSchema,
-  power: z.boolean({ invalid_type_error: 'must be true or false' }).optional(),
+  power: z.boolean({ error: 'must be true or false' }).optional(),
   config: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .max(MAX_CONFIG_CHARS, `must be at most ${MAX_CONFIG_CHARS} characters`)
     .optional(),
   runningConfig: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .max(MAX_CONFIG_CHARS, `must be at most ${MAX_CONFIG_CHARS} characters`)
     .optional(),
   modules: z
-    .array(moduleInstallSchema, { invalid_type_error: 'must be an array' })
+    .array(moduleInstallSchema, { error: 'must be an array' })
     .max(MAX_MODULES_PER_DEVICE, `at most ${MAX_MODULES_PER_DEVICE} modules are allowed`)
     .optional(),
   hardware: hardwareSchema.optional(),
@@ -302,13 +304,13 @@ export const topologyDeviceSchema = z.object({
 /** @since P3 [S32] (1.3) One file of a host's `files:` store (`TopologyFile`). */
 export const topologyFileSchema = z.object({
   path: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .min(1, 'must not be empty')
     .max(MAX_TOPOLOGY_FILE_NAME_CHARS, `must be at most ${MAX_TOPOLOGY_FILE_NAME_CHARS} characters`)
     // an empty name already has its own message
     .refine((p) => p === '' || isTopologyFileName(p), 'must be a plain file name (no folders, no control characters, not "." or "..")'),
   content: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .max(MAX_TOPOLOGY_FILE_CHARS, `must be at most ${MAX_TOPOLOGY_FILE_CHARS} characters`),
 });
 
@@ -317,7 +319,7 @@ export const topologyFileSchema = z.object({
  * order is kept; the exporter writes the store's path order).
  */
 export const topologyFilesSchema = z
-  .array(topologyFileSchema, { invalid_type_error: 'must be an array' })
+  .array(topologyFileSchema, { error: 'must be an array' })
   .max(MAX_TOPOLOGY_FILES_PER_DEVICE, `at most ${MAX_TOPOLOGY_FILES_PER_DEVICE} files are allowed`)
   .superRefine((files, ctx) => {
     const seen = new Set<string>();
@@ -339,9 +341,9 @@ export const topologyDeviceSchemaV13 = topologyDeviceSchema.extend({
  */
 export const topologyFileSchemaV14 = topologyFileSchema
   .extend({
-    fs: z.literal('flash', { errorMap: () => ({ message: 'must be "flash"; leave it out for the files: store' }) }).optional(),
+    fs: z.literal('flash', { error: () => ({ message: 'must be "flash"; leave it out for the files: store' }) }).optional(),
     nominalBytes: z
-      .number({ invalid_type_error: 'must be a number' })
+      .number({ error: 'must be a number' })
       .int('must be an integer')
       .min(1, `must be between 1 and ${MAX_IMAGE_NOMINAL_BYTES}`)
       .max(MAX_IMAGE_NOMINAL_BYTES, `must be between 1 and ${MAX_IMAGE_NOMINAL_BYTES}`)
@@ -364,7 +366,7 @@ export const topologyFileSchemaV14 = topologyFileSchema
  * unique per file system (`files:` and `flash:` may each hold a file of one name).
  */
 export const topologyFilesSchemaV14 = z
-  .array(topologyFileSchemaV14, { invalid_type_error: 'must be an array' })
+  .array(topologyFileSchemaV14, { error: 'must be an array' })
   .max(MAX_TOPOLOGY_FILES_PER_DEVICE, `at most ${MAX_TOPOLOGY_FILES_PER_DEVICE} files are allowed`)
   .superRefine((files, ctx) => {
     const seen = new Set<string>();
@@ -378,7 +380,7 @@ export const topologyFilesSchemaV14 = z
 /** @since P3c [S31] (1.4) `devices[].nvram`: the persistent configuration register, 0x0000–0xFFFF. */
 export const topologyNvramSchema = z.object({
   configRegister: z
-    .number({ invalid_type_error: 'must be a number' })
+    .number({ error: 'must be a number' })
     .int('must be an integer')
     .min(0, `must be between 0 and ${MAX_CONFIG_REGISTER} (0xFFFF)`)
     .max(MAX_CONFIG_REGISTER, `must be between 0 and ${MAX_CONFIG_REGISTER} (0xFFFF)`)
@@ -391,20 +393,26 @@ export const topologyDeviceSchemaV14 = topologyDeviceSchema.extend({
   nvram: topologyNvramSchema.optional(),
 });
 
+const topologyDeviceSchemaV15=topologyDeviceSchemaV14.extend({
+  endpoint:z.unknown().transform((value,ctx)=>{
+    try{return parsePersistedEndpoint(value);}catch(error){ctx.addIssue({code:'custom',message:error instanceof Error?error.message:'Invalid endpoint state.'});return z.NEVER;}
+  }).optional(),
+});
+
 /** One entry of `topology.links` (1.1 field set). `length_m` is range-checked in the topology refinement (radio links are exempt from MAX_LENGTH_M). */
 export const topologyLinkSchema = z.object({
   id: idSchema,
   a: portRefSchema,
   b: portRefSchema,
   media: z.enum(MEDIA_TYPES as [MediaType, ...MediaType[]], {
-    errorMap: () => ({ message: `must be one of ${MEDIA_TYPES.join(', ')}` }),
+    error: () => ({ message: `must be one of ${MEDIA_TYPES.join(', ')}` }),
   }),
   length_m: finiteNumber.min(0, 'must be >= 0').optional(),
   impairments: impairmentsSchema.optional(),
   kind: z
-    .enum(['cable', 'radio'], { errorMap: () => ({ message: 'must be one of cable, radio' }) })
+    .enum(['cable', 'radio'], { error: () => ({ message: 'must be one of cable, radio' }) })
     .optional(),
-  dce_end: z.enum(['a', 'b'], { errorMap: () => ({ message: 'must be "a" or "b"' }) }).optional(),
+  dce_end: z.enum(['a', 'b'], { error: () => ({ message: 'must be "a" or "b"' }) }).optional(),
   distance_m: finiteNumber.min(0, 'must be >= 0').max(MAX_DISTANCE_M, `must be at most ${MAX_DISTANCE_M}`).optional(),
 });
 
@@ -418,11 +426,11 @@ export const canvasSchema = z.object({
 /** (1.1) Loaded lab reference. */
 export const labSchema = z.object({
   name: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .min(1, 'must not be empty')
     .max(MAX_LAB_NAME_CHARS, `must be at most ${MAX_LAB_NAME_CHARS} characters`),
   version: z
-    .number({ invalid_type_error: 'must be a number' })
+    .number({ error: 'must be a number' })
     .int('must be an integer')
     .min(1, `must be between 1 and ${MAX_LAB_VERSION}`)
     .max(MAX_LAB_VERSION, `must be between 1 and ${MAX_LAB_VERSION}`),
@@ -433,7 +441,7 @@ export const labSchema = z.object({
  * 'P1', so the explicit value 'P1' (or anything else) is refused rather than silently dropped.
  */
 export const profileSchema = z.literal('P2', {
-  errorMap: () => ({ message: 'must be "P2"; leave it out for the classic (P1) defaults' }),
+  error: () => ({ message: 'must be "P2"; leave it out for the classic (P1) defaults' }),
 });
 
 /**
@@ -576,22 +584,22 @@ const SCHEMA_ID_MESSAGE = `must be one of ${TOPOLOGY_SCHEMA_IDS.map((id) => `"${
  * The object schema of one field set, cross-field refinements applied: `device` and `profile` are the only members that
  * differ between versions (@since P3).
  */
-function topologyObjectSchemaFor<D extends z.ZodTypeAny, P extends z.ZodTypeAny>(device: D, profile: P) {
+function topologyObjectSchemaFor<D extends z.ZodType<RefinableTopology['devices'][number]>, P extends z.ZodTypeAny>(device: D, profile: P) {
   return z
     .object({
       schema: z.enum(TOPOLOGY_SCHEMA_IDS, {
-        errorMap: () => ({ message: SCHEMA_ID_MESSAGE }),
+        error: () => ({ message: SCHEMA_ID_MESSAGE }),
       }),
       seed: z
-        .number({ invalid_type_error: 'must be a number' })
+        .number({ error: 'must be a number' })
         .int('must be an integer')
         .min(Number.MIN_SAFE_INTEGER, 'out of range')
         .max(Number.MAX_SAFE_INTEGER, 'out of range'),
       devices: z
-        .array(device, { invalid_type_error: 'must be an array' })
+        .array(device, { error: 'must be an array' })
         .max(MAX_DEVICES, `at most ${MAX_DEVICES} devices are allowed`),
       links: z
-        .array(topologyLinkSchema, { invalid_type_error: 'must be an array' })
+        .array(topologyLinkSchema, { error: 'must be an array' })
         .max(MAX_LINKS, `at most ${MAX_LINKS} links are allowed`),
       objectives: z
         .array(z.string().max(MAX_ID_CHARS, `must be at most ${MAX_ID_CHARS} characters`))
@@ -613,8 +621,17 @@ const topologyObjectSchemaV13 = topologyObjectSchemaFor(topologyDeviceSchemaV13,
 /** @since P3c The object schema of a 1.4 document: the 1.3 field set plus the 1.4 file members and `nvram`. */
 const topologyObjectSchemaV14 = topologyObjectSchemaFor(topologyDeviceSchemaV14, profileSchemaV13);
 
+const topologyObjectSchemaV15=topologyObjectSchemaFor(topologyDeviceSchemaV15,profileSchemaV13)
+  .safeExtend({security:z.unknown().optional()})
+  .transform((value,ctx)=>{
+    const {security,...base}=value;
+    if(security===undefined&&!base.devices.some(d=>d.endpoint!==undefined))return base;
+    try{return {...base,security:parseTopologySecurity(security??{at:0},base.devices)};}
+    catch(error){ctx.addIssue({code:'custom',path:['security'],message:error instanceof Error?error.message:'Invalid security world.'});return z.NEVER;}
+  });
+
 /** @since P3 A parsed document of any version (the 1.4 output type, @since P3c, is the widest). */
-type VersionedTopology = z.output<typeof topologyObjectSchemaV14>;
+type VersionedTopology = z.output<typeof topologyObjectSchemaV15>;
 
 /**
  * @since P3 Judge a (stripped) document with the object schema of its version: (@since P3c) 1.4 with the 1.4 field
@@ -624,12 +641,15 @@ type VersionedTopology = z.output<typeof topologyObjectSchemaV14>;
  */
 const versionedTopologySchema = z.unknown().transform((input, ctx): VersionedTopology => {
   const id = isRecord(input) ? input['schema'] : undefined;
+  if(id===TOPOLOGY_SCHEMA_ID_1_5){try{securityTopologyBudget(input);}catch(error){ctx.addIssue({code:'custom',path:['security'],message:error instanceof Error?error.message:'Invalid security payload.'});return z.NEVER;}}
   const result =
-    id === TOPOLOGY_SCHEMA_ID_1_4
-      ? topologyObjectSchemaV14.safeParse(input)
+    id === TOPOLOGY_SCHEMA_ID_1_5
+      ? topologyObjectSchemaV15.safeParse(input, { reportInput: true })
+      : id === TOPOLOGY_SCHEMA_ID_1_4
+      ? topologyObjectSchemaV14.safeParse(input, { reportInput: true })
       : id === TOPOLOGY_SCHEMA_ID_1_3
-        ? topologyObjectSchemaV13.safeParse(input)
-        : topologyObjectSchema.safeParse(input);
+        ? topologyObjectSchemaV13.safeParse(input, { reportInput: true })
+        : topologyObjectSchema.safeParse(input, { reportInput: true });
   if (result.success) return result.data;
   for (const issue of result.error.issues) ctx.addIssue(issue as z.IssueData);
   return z.NEVER;
@@ -652,13 +672,13 @@ export type ParsedTopology = z.output<typeof topologySchema>;
 /** `manifest.json` schema. Timestamps are ISO-8601 strings set by the caller, never by the engine. */
 export const manifestSchema = z.object({
   format: z.literal(NETFORGE_FORMAT_VERSION, {
-    errorMap: () => ({ message: `must be ${NETFORGE_FORMAT_VERSION}` }),
+    error: () => ({ message: `must be ${NETFORGE_FORMAT_VERSION}` }),
   }),
-  app: z.string({ invalid_type_error: 'must be a string' }).min(1, 'must not be empty').max(128, 'must be at most 128 characters'),
-  created: z.string({ invalid_type_error: 'must be a string' }).datetime({ offset: true, message: 'must be an ISO-8601 timestamp' }),
-  modified: z.string({ invalid_type_error: 'must be a string' }).datetime({ offset: true, message: 'must be an ISO-8601 timestamp' }),
+  app: z.string({ error: 'must be a string' }).min(1, 'must not be empty').max(128, 'must be at most 128 characters'),
+  created: z.string({ error: 'must be a string' }).datetime({ offset: true, message: 'must be an ISO-8601 timestamp' }),
+  modified: z.string({ error: 'must be a string' }).datetime({ offset: true, message: 'must be an ISO-8601 timestamp' }),
   checksum: z
-    .string({ invalid_type_error: 'must be a string' })
+    .string({ error: 'must be a string' })
     .regex(/^[0-9a-f]+$/i, 'must be a hex string')
     .max(128, 'must be at most 128 characters')
     .optional(),
@@ -670,12 +690,12 @@ export type ParsedManifest = z.infer<typeof manifestSchema>;
 // ── issue formatting ──────────────────────────────────────────────────────
 
 /** `devices[1].position.logical[0]` style path; `(root)` for top-level issues. */
-function formatPath(path: readonly (string | number)[]): string {
+function formatPath(path: readonly PropertyKey[]): string {
   if (path.length === 0) return '(root)';
   let out = '';
   for (const seg of path) {
     if (typeof seg === 'number') out += `[${seg}]`;
-    else out += out.length === 0 ? seg : `.${seg}`;
+    else out += out.length === 0 ? String(seg) : `.${String(seg)}`;
   }
   return out;
 }
@@ -684,10 +704,14 @@ function formatPath(path: readonly (string | number)[]): string {
 export function formatIssue(issue: z.ZodIssue): string {
   let message = issue.message;
   if (issue.code === z.ZodIssueCode.invalid_type) {
-    if (issue.received === 'undefined') message = 'is required';
-    else if (message === 'Required') message = `must be ${issue.expected}, got ${issue.received}`;
-    else message = `${message} (got ${issue.received})`;
-  } else if (issue.code === z.ZodIssueCode.invalid_literal && issue.received === undefined) {
+    const received = 'input' in issue ? (issue.input === null ? 'null' : Array.isArray(issue.input) ? 'array'
+      : typeof issue.input === 'number' && Number.isNaN(issue.input) ? 'nan'
+      : issue.expected === 'int' && typeof issue.input === 'number' && !Number.isInteger(issue.input) ? 'float' : typeof issue.input)
+      : /received (\w+)/.exec(message)?.[1];
+    if (received === 'undefined') message = 'is required';
+    else if (typeof issue.input === 'number' && !Number.isNaN(issue.input) && !Number.isFinite(issue.input)) message = 'must be finite';
+    else if (received && !message.startsWith('Invalid input:')) message = `${message} (got ${received})`;
+  } else if (issue.code === z.ZodIssueCode.invalid_value && 'input' in issue && issue.input === undefined) {
     message = 'is required';
   } else if (issue.code === z.ZodIssueCode.unrecognized_keys) {
     message = `unknown keys: ${issue.keys.join(', ')}`;
@@ -719,7 +743,7 @@ export type ValidationResult<T> = { ok: true; topology: T } | { ok: false; error
  * On failure `errors` lists every issue with its path.
  */
 export function validateTopology(json: unknown): ValidationResult<Topology> {
-  const result = topologySchema.safeParse(json);
+  const result = topologySchema.safeParse(json, { reportInput: true });
   if (!result.success) return { ok: false, errors: formatIssues(result.error) };
   const topology: Topology = result.data;
   return { ok: true, topology };
@@ -738,7 +762,7 @@ export function parseTopology(json: unknown): Topology {
 
 /** Validate an arbitrary JSON value as a `NetforgeManifest` without throwing. */
 export function validateManifest(json: unknown): { ok: true; manifest: NetforgeManifest } | { ok: false; errors: string[] } {
-  const result = manifestSchema.safeParse(json);
+  const result = manifestSchema.safeParse(json, { reportInput: true });
   if (!result.success) return { ok: false, errors: formatIssues(result.error) };
   const manifest: NetforgeManifest = result.data;
   return { ok: true, manifest };
@@ -881,6 +905,9 @@ export function validateTopologyAgainstCatalog(t: Topology, catalog: DeviceCatal
       continue;
     }
     const files = d.files ?? [];
+    if (d.endpoint !== undefined && !expandCapabilities(model.capabilities).includes('host')) {
+      problems.push({device:d.id,message:`${deviceLabel(d)} carries endpoint state, but ${model.model} does not have the host capability`});
+    }
     if (files.some((f) => f.fs === undefined) && !expandCapabilities(model.capabilities).includes('host')) {
       // @since P3 [S32]: the `files:` store belongs to hosts only (D21)
       problems.push({ device: d.id, message: `${deviceLabel(d)} carries files, but a ${model.model} has no files: store (only hosts keep files)` });
@@ -961,7 +988,7 @@ export function topologyLoadError(problems: readonly TopologyLoadProblem[]): Top
  * every catalog problem. Pure: never mutates `json`, never touches a simulation.
  */
 export function prepareTopologyLoad(json: unknown, catalog: DeviceCatalog): Topology {
-  const parsed = topologySchema.safeParse(json);
+  const parsed = topologySchema.safeParse(json, { reportInput: true });
   if (!parsed.success) throw topologyLoadError(parsed.error.issues.map((i) => problemFromIssue(i, json)));
   const topology = migrateTopologyTo(parsed.data, LATEST_TOPOLOGY_SCHEMA_ID);
   const problems = validateTopologyAgainstCatalog(topology, catalog);

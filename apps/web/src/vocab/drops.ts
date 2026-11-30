@@ -112,6 +112,9 @@ export const DROP_VOCAB: Readonly<Record<DropReason, DropVocab>> = Object.freeze
     'Find the source of the flood (a loop or a noisy host), or raise the "storm-control" level on the port.'),
   'span-destination': drop('span-destination', 'monitor port', 'A SPAN destination port forwards nothing it receives: it only sends copies to the analyser', 'policy',
     'Plug ordinary devices into another port, or remove the "monitor session" destination.'),
+  'nd-inspection': drop('nd-inspection', 'ND inspection', 'Neighbor Discovery failed validation or address ownership checks', 'policy', 'Inspect the IPv6 neighbor bindings, interface policy and packet options.'),
+  'ipv6-ra-guard': drop('ipv6-ra-guard', 'RA Guard', 'Router Advertisement Guard refused an announcement or an uninspectable IPv6 control packet on this port', 'policy', 'Check the attached guard policy and whether this port should connect to an authorized router.'),
+  'dhcpv6-guard': drop('dhcpv6-guard', 'DHCPv6 Guard', 'DHCPv6 Guard refused server traffic or an uninspectable packet on this port', 'policy', 'Keep host-facing ports restricted and authorize only the real DHCPv6 server or relay attachment.'),
 });
 
 /** Every drop reason in table order. */

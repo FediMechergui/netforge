@@ -97,6 +97,7 @@ export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.fr
     f('id', 'uint', 'Identification.', u(16, { default: 0 })),
     f('flags', 'uint', 'Fragment flags.', u(3, { default: 0 })),
     f('fragOffset', 'uint', 'Fragment offset.', u(13, { default: 0 })),
+    f('options', 'bytes', 'Opaque IPv4 options, present only when the header is longer than 20 bytes.'),
     f('ttl', 'uint', 'Time to live (ipDefaults.ttl when originated).', u(8, { default: 128 })),
     f('protocol', 'uint', 'Upper-layer protocol number.', u(8, REQ)),
     f('checksum', 'uint', 'Header checksum.', u(16, DER)),
@@ -608,6 +609,7 @@ export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.fr
     f('as', 'uint', 'Autonomous system number.', u(16, REQ)),
     f('kValues', 'string', "Parameter TLV: 'k1,k2,k3,k4,k5'."),
     f('holdS', 'uint', 'Parameter TLV: hold time in seconds.', u(16)),
+    f('stubFlags', 'uint', 'Stub TLV (type 0x0006): connected=1, static=2, summary=4, query-boundary=8, redistributed=16.', u(16)),
     f('routes', 'string', "IPv4 internal-route TLVs: 'prefix/len,delayUs,bwKbps,mtu,hops,rel,load,nextHop' joined by ';' ('inf' as the delay of an unreachable route; the wire uses the RFC's scaled units)."),
   ], 'IP protocol 88, RFC 7868 layout; hellos to 224.0.0.10. summary()/topProto() stop here.'),
   // [C13]

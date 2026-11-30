@@ -374,3 +374,19 @@ describe('wan.gre [S18]: a routing protocol over the tunnel, and removal', () =>
     expect(sim.device('r1')!.stateSnapshots().find((v) => v.process === 'gre')!.state).toEqual({ tunnels: [] });
   });
 });
+
+
+describe('P4 GRE fragmentation', () => {
+  it('re-fragments at the tunnel MTU and completes an echo at the far endpoint', () => {
+    const sim = greWorld();
+    for (const id of ['pc1', 'pc2', 'r1', 'r2']) expect(sim.configure(id, ['ip fragmentation']).ok).toBe(true);
+    const session = sim.cli.open('pc1', 'console'), cursor = sim.trace(0).next;
+    expect(sim.cli.exec(session, 'ping -l 3172 192.168.2.10').error).toBeUndefined();
+    sim.runFor(6 * SEC);
+    const events = sim.trace(cursor).events;
+    expect(events.filter(e => e.kind === 'cliOutput').map(e => e.text).join('')).toContain('lost 0');
+    expect(events.some(e => e.kind === 'drop' && e.reason === 'mtu-exceeded')).toBe(false);
+    expect(sim.device('pc2')!.stateSnapshots().find(v => v.process === 'ipv4')!.state.reassembly).toMatchObject({ bufferBytes: 0, contexts: [] });
+    expect(sim.device('r1')!.stateSnapshots().find(v => v.process === 'gre')!.state.tunnels).toEqual(expect.arrayContaining([expect.objectContaining({ port: TU0, mtuDrops: 0 })]));
+  });
+});

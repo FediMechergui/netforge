@@ -648,9 +648,9 @@ describe('the strip: live against review', () => {
     expect(p.on.wholeRun).toHaveBeenCalled();
     (find(tree, byText('Hide lanes')).props.onClick as () => void)();
     expect(p.on.toggleLanes).toHaveBeenCalled();
-    const closed = text(renderToStaticMarkup(createElement(TimelineStripView, viewProps({ lanesOpen: false }))));
-    expect(closed).toContain('Show lanes');
-    expect(closed).not.toContain('Spanning tree');
+    const closed = renderToStaticMarkup(createElement(TimelineStripView, viewProps({ lanesOpen: false })));
+    expect(text(closed)).toContain('Show lanes');
+    expect(closed).not.toContain('class="tl-lanes-wrap"');
   });
 });
 

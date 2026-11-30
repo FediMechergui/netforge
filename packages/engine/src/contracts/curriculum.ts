@@ -55,8 +55,8 @@ export interface CourseModule {
   lessons: readonly Lesson[];
 }
 
-/** 'available' courses have modules and can be opened; 'planned' ones are announced with no lessons. */
-export type CourseStatus = 'available' | 'planned';
+/** A course may be opened while content is being authored; only 'available' means its release gate passed. */
+export type CourseStatus = 'available' | 'in-progress' | 'planned';
 
 export interface Course {
   id: string;

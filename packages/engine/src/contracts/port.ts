@@ -241,6 +241,8 @@ export type SwitchportMode = 'access' | 'trunk' | 'dynamic-auto' | 'dynamic-desi
  * snapshot, show, lab checks) calls it on the running config. Never stored in PortState.
  */
 export interface SwitchportConfig {
+  /** P4: explicit private-VLAN attachment; absent on historical configurations. */
+  readonly privateVlan?: PrivateVlanPort;
   readonly mode: SwitchportMode;
   /** false with `switchport nonegotiate` (accepted only in access or trunk mode). */
   readonly negotiate: boolean;
@@ -250,6 +252,11 @@ export interface SwitchportConfig {
   readonly nativeVlan: number;
   /** Canonical VLAN list (core/vlan-list.ts format: ascending ranges, '1-4094' = all, '' = none). */
   readonly allowed: string;
+}
+
+export interface PrivateVlanPort {
+  readonly mode: 'host' | 'promiscuous' | 'isolated-trunk' | 'promiscuous-trunk' | 'invalid';
+  readonly mappings: readonly { readonly primary: number; readonly secondaries: readonly number[] }[];
 }
 
 /** @since P2 What `readSwitchport` returns for a port with no switchport lines (D3). */

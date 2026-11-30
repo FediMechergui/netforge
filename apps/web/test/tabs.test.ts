@@ -149,11 +149,11 @@ describe('inspector tabs from gui + capabilities', () => {
     expect(inspectorTabLabel('ports', byType('pc.nfpc'))).toBe('Ports');
     // ARCHITECTURE-P3 §9.2 W4 (the catalog flip, by the rule of items 33–35): hosts gain the Traffic generator app
     // (`desktop.traffic`, GUI_PANEL_SINCE P3) at the flip
-    expect(panelsForTab(byType('laptop.nflaptop'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.wifi', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic']);
+    expect(panelsForTab(byType('laptop.nflaptop'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.wifi', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client']);
     // ARCHITECTURE-P3 §9.2 W6 item 40b (the [S32] flip): NF-DEVHOST, a programmable host, has the host tabs and adds the
     // automation workspace (`desktop.automation`) after the Traffic generator on its Desktop tab
     expect(tabsOf('pc.nfdevhost')).toEqual(['overview', 'ports', 'config', 'tables', 'processes', 'physical', 'desktop']);
-    expect(panelsForTab(byType('pc.nfdevhost'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.automation']);
+    expect(panelsForTab(byType('pc.nfdevhost'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.automation', 'desktop.snmp-manager', 'desktop.api-client']);
   });
 
   it('clamps a tab the device does not offer to overview', () => {
@@ -189,7 +189,7 @@ describe('table sections from ownership, not kind', () => {
     // dhcp-snooping and arp-inspection (vlan's stage-filtered tables), cdp-neighbours, lldp-neighbours, acl, sockets
     // (the dormant transport, D22), the approved vty-logins, then ntp-peers, clock and restconf-log, all empty.
     expect(sections('switch.nfc2960')).toEqual([
-      'cam', 'arp', 'rib', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp', 'stp-bridge',
+      'cam', 'arp', 'rib', 'storm-control', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp', 'stp-bridge',
       'cdp-neighbours', 'lldp-neighbours', 'acl', 'sockets', 'vty-logins', 'ntp-peers', 'clock', 'restconf-log',
     ]);
     // P1: hosts own the IPv6, socket and resolver tables; routers add the DHCP bindings. An AP has no transport daemon.
@@ -199,19 +199,19 @@ describe('table sections from ownership, not kind', () => {
     expect(sections('pc.nfpc')).toEqual(['arp', 'rib', 'rib6', 'nd', 'sockets', 'dns-cache', 'flows']);
     expect(sections('router.nf2911')).toEqual([
       'arp', 'rib', 'ppp', 'cdp-neighbours', 'lldp-neighbours', 'nat', 'acl', 'tunnels', 'rib6', 'nd', 'sockets', 'vty-logins',
-      'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'eigrp-neighbors', 'eigrp-topology',
+      'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'ospf6-interfaces', 'ospf6-neighbors', 'ospf6-lsdb', 'eigrp-neighbors', 'eigrp-topology',
       'ipsec-sa', 'dhcp-bindings', 'dhcpv6-bindings', 'dns-cache', 'restconf-log',
     ]);
     expect(sections('mlswitch.nfc3650-24')).toEqual([
-      'cam', 'arp', 'rib', 'ppp', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp',
+      'cam', 'arp', 'rib', 'ppp', 'storm-control', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp',
       'stp-bridge', 'cdp-neighbours', 'lldp-neighbours', 'nat', 'acl', 'tunnels', 'rib6', 'nd', 'sockets', 'vty-logins',
-      'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'eigrp-neighbors', 'eigrp-topology',
+      'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'ospf6-interfaces', 'ospf6-neighbors', 'ospf6-lsdb', 'eigrp-neighbors', 'eigrp-topology',
       'ipsec-sa', 'dhcp-bindings', 'dhcpv6-bindings', 'dns-cache', 'restconf-log',
     ]);
     expect(sections('ap.nfap-auto')).toEqual(['cam', 'arp', 'rib', 'dot11-assoc']);
     expect(sections('laptop.nflaptop')).toEqual(['arp', 'rib', 'dot11-assoc', 'rib6', 'nd', 'sockets', 'dns-cache', 'flows']);
     // ARCHITECTURE-P3 §9.2 W6 item 40b (the [S32] flip): NF-DEVHOST's script host brings the (empty) script-runs table
-    expect(sections('pc.nfdevhost')).toEqual(['arp', 'rib', 'rib6', 'nd', 'sockets', 'dns-cache', 'flows', 'script-runs']);
+    expect(sections('pc.nfdevhost')).toEqual(['arp', 'rib', 'rib6', 'nd', 'sockets', 'snmp-traps', 'dns-cache', 'flows', 'script-runs']);
   });
 
   it('falls back to capabilities without a catalog entry and always shows tables that hold rows', () => {

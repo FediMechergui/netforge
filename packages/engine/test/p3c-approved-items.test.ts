@@ -55,9 +55,9 @@ describe('P3c approved items (the list accept.p3c.coverage carries)', () => {
     expect(idsIn('R63, X-5, A-3, M-23, W-2, H1')).toEqual([]);
   });
 
-  it('names a current wave of §7, W0 at this wave', () => {
+  it('names the W4a acceptance wave of §7', () => {
     expect(P3C_WAVES as readonly string[]).toContain(P3C_CURRENT_WAVE);
-    expect(P3C_CURRENT_WAVE).toBe('W0');
+    expect(P3C_CURRENT_WAVE).toBe('W7');
     // every wave of the list has its heading in §7 (W3a by its run headings W3a1 / W3a2 under it)
     const s7 = section('## 7. Module map and build waves', 2);
     for (const w of P3C_WAVES) expect(s7, w).toMatch(new RegExp(`\\n#{3,4} ${w}\\b`));

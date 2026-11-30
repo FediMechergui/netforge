@@ -1,3 +1,4 @@
+import { canSendBreak, isBreakKey } from './break';
 /**
  * One console: an xterm.js instance bound to one CLI session.
  *
@@ -102,7 +103,7 @@ function formatHelp(res: CliCompletion): string {
   return rows.map(([t, h]) => `  ${t.padEnd(width)}  ${h}`.trimEnd()).join('\n');
 }
 
-class ConsoleController {
+export class ConsoleController {
   private readonly term: Terminal;
   private readonly fitAddon = new FitAddon();
   private readonly editor = new LineEditor();
@@ -123,6 +124,7 @@ class ConsoleController {
   private awaitingFirstPrompt = false;
   private drainQueued = false;
   private pasteAborted = false;
+  private inputGeneration = 0;
   private closeTimer: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
   /** Set by onKey: xterm fires onData synchronously right after onKey for the same keystroke. */
@@ -198,6 +200,29 @@ class ConsoleController {
 
   focus(): void {
     if (!this.disposed) this.term.focus();
+  }
+
+  /** A physical console signal bypasses a paste waiting for a job, and invalidates queued input. */
+  async sendBreak(): Promise<void> {
+    const state = store.getState();
+    const view = state.snapshot?.sessions.find((session) => session.id === this.session);
+    if (this.disposed || this.state === 'closed' || !canSendBreak(view, state.timeline?.review != null || state.timeline?.seeking === true)) return;
+    const generation = ++this.inputGeneration;
+    this.pasteAborted = true;
+    this.ensureNewline();
+    this.editor.clear();
+    try {
+      await engine.sendBreak(this.session);
+      if (this.disposed || generation !== this.inputGeneration) return;
+      this.drainNow();
+      const current = store.getState().snapshot?.sessions.find((session) => session.id === this.session);
+      if (current !== undefined) {
+        this.prompt = current.prompt;
+        this.applyInput(current.input);
+        this.state = current.busy ? 'busy' : 'idle';
+      }
+      if (this.state === 'idle' && !this.lineVisible) this.newPrompt();
+    } catch (error) { this.report(error); }
   }
 
   /** Called when the store brings new events for this session. Coalesced into one queued drain. */
@@ -317,6 +342,11 @@ class ConsoleController {
       .catch((err: unknown) => this.report(err));
   }
 
+  private enqueueInput(task: () => void | Promise<void>): void {
+    const generation = this.inputGeneration;
+    this.enqueue(() => generation === this.inputGeneration ? task() : undefined);
+  }
+
   /** Pull and render every unconsumed session event according to the current state. */
   private drainNow(): void {
     if (this.disposed) return;
@@ -365,6 +395,11 @@ class ConsoleController {
 
   private filterKey(ev: KeyboardEvent): boolean {
     if (ev.type !== 'keydown') return true;
+    if (isBreakKey(ev)) {
+      ev.preventDefault();
+      void this.sendBreak();
+      return false;
+    }
     const k = ev.key.toLowerCase();
     // Let the browser run its native paste / copy so our paste listener and xterm's copy work.
     if ((ev.ctrlKey || ev.metaKey) && k === 'v') return false;
@@ -399,7 +434,7 @@ class ConsoleController {
         metaKey: false,
         shiftKey: false,
       };
-      this.enqueue(() => this.handleKey(ch, ev));
+      this.enqueueInput(() => this.handleKey(ch, ev));
     }
   }
 
@@ -419,7 +454,7 @@ class ConsoleController {
       shiftKey: ev.shiftKey,
     };
     if (ev.code !== undefined) snapshot.code = ev.code;
-    this.enqueue(() => this.handleKey(key, snapshot));
+    this.enqueueInput(() => this.handleKey(key, snapshot));
   }
 
   private async handleKey(key: string, ev: KeyEventLike): Promise<void> {
@@ -469,6 +504,7 @@ class ConsoleController {
   // ── commands ───────────────────────────────────────────────────────────────
 
   private async runLine(line: string): Promise<void> {
+    const generation = this.inputGeneration;
     // An empty ANSWER is still an answer (a wrong password costs an attempt); an empty command is not.
     if (line.trim() === '' && this.input === undefined) {
       this.newPrompt();
@@ -489,7 +525,7 @@ class ConsoleController {
       this.newPrompt();
       return;
     }
-    if (this.disposed) return;
+    if (this.disposed || generation !== this.inputGeneration) return;
     if (result.prompt !== '') this.prompt = result.prompt;
     this.applyInput(result.input);
     if (result.output !== '') this.writeText(result.output);
@@ -498,8 +534,8 @@ class ConsoleController {
       return;
     }
 
-    const busy = await this.awaitDelimiter(result.busy);
-    if (this.disposed || this.state === 'closed') return;
+    const busy = await this.awaitDelimiter(result.busy, generation);
+    if (this.disposed || this.state === 'closed' || generation !== this.inputGeneration) return;
     if (busy) {
       this.state = 'busy';
       const status = busyStatusLine(relayed, this.jobLabel());
@@ -518,9 +554,10 @@ class ConsoleController {
    * (output a job printed synchronously) is written in order. Returns the delimiter's busy flag,
    * or `fallback` if the delimiter does not show up in time.
    */
-  private async awaitDelimiter(fallback: boolean): Promise<boolean> {
+  private async awaitDelimiter(fallback: boolean, generation: number): Promise<boolean> {
     const deadline = performance.now() + DELIMITER_WAIT_MS;
     for (;;) {
+      if (generation !== this.inputGeneration) return fallback;
       this.pending.push(...this.cursor.take());
       while (this.pending.length > 0) {
         const ev = this.pending.shift();
@@ -560,6 +597,7 @@ class ConsoleController {
   }
 
   private async complete(partial: string): Promise<void> {
+    const generation = this.inputGeneration;
     let res: CliCompletion;
     try {
       res = await engine.cliComplete(this.session, partial);
@@ -567,7 +605,7 @@ class ConsoleController {
       this.report(err);
       return;
     }
-    if (this.disposed || this.state !== 'idle') return;
+    if (this.disposed || this.state !== 'idle' || generation !== this.inputGeneration) return;
     if (res.error === undefined && res.insert !== undefined && res.insert !== '') {
       this.emit(this.editor.insert(res.insert));
       return;
@@ -582,6 +620,7 @@ class ConsoleController {
   }
 
   private async help(partial: string): Promise<void> {
+    const generation = this.inputGeneration;
     this.emit(this.editor.moveToEnd());
     this.emit(['?\r\n']);
     this.lineVisible = false;
@@ -592,7 +631,7 @@ class ConsoleController {
       this.report(err);
       return;
     }
-    if (this.disposed || this.state !== 'idle') return;
+    if (this.disposed || this.state !== 'idle' || generation !== this.inputGeneration) return;
     if (res.error !== undefined) {
       if (res.error.column !== undefined) {
         this.writeText(`${' '.repeat(this.prompt.length + res.error.column)}^\n`);
@@ -624,16 +663,19 @@ class ConsoleController {
     e.preventDefault();
     e.stopPropagation();
     if (text === '' || this.disposed || this.state === 'closed') return;
-    this.pasteAborted = false;
-    this.enqueue(() => this.paste(text));
+    this.enqueueInput(() => {
+      this.pasteAborted = false;
+      return this.paste(text);
+    });
   };
 
   /** Every complete line is executed in order, each awaited (jobs included); a trailing fragment is left on the line. */
   private async paste(text: string): Promise<void> {
+    const generation = this.inputGeneration;
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     for (let i = 0; i < lines.length; i++) {
       await this.waitUntilIdle();
-      if (this.disposed || this.pasteAborted || this.state !== 'idle') return;
+      if (this.disposed || this.pasteAborted || this.state !== 'idle' || generation !== this.inputGeneration) return;
       const piece = sanitizeInsert(lines[i] ?? '');
       if (piece !== '') this.emit(this.editor.insert(piece));
       if (i === lines.length - 1) return;
@@ -674,6 +716,7 @@ export function TerminalTab({ tab, active }: TerminalTabProps) {
 
   // [S13] the remote-session chip, from the mirrored session view
   const remote = useStore((s) => remoteChipText(s.snapshot?.sessions.find((v) => v.id === tab.session)));
+  const breakEnabled = useStore((s) => canSendBreak(s.snapshot?.sessions.find((v) => v.id === tab.session), s.timeline?.review != null || s.timeline?.seeking === true));
 
   const onNew = useCallback(() => controllerRef.current?.scheduleDrain(), []);
   const cursor = useSessionOutput(tab.session, onNew);
@@ -704,6 +747,9 @@ export function TerminalTab({ tab, active }: TerminalTabProps) {
       role="tabpanel"
       aria-label={remote === undefined ? `Console on ${hostname}` : `Console on ${hostname}, ${remote}`}
     >
+      <div className="terminal-controls">
+        <button type="button" disabled={!breakEnabled} title="Send Ctrl+Break to this device's console during boot to enter ROMMON" onClick={() => void controllerRef.current?.sendBreak()}>Send break</button>
+      </div>
       {/* Always mounted (empty and unstyled outside a remote session), so a screen reader hears the chip appear. */}
       <span className="terminal-remote-chip" role="status" aria-live="polite">
         {remote !== undefined && (

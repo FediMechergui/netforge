@@ -1,0 +1,780 @@
+[
+  {
+    "id": "Q5I_uj4pO2M",
+    "title": "How to configure OSPF Multi-Area",
+    "channel": "networking with mani",
+    "seconds": "1063",
+    "embed": true,
+    "description": "#engineering #tech #routing #configuration #gns3",
+    "skipSegments": [],
+    "captions": [
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED"
+      }
+    ]
+  },
+  {
+    "id": "FQhdg0sc2DI",
+    "title": "FREE CCNA Lab 057: OSPFv3 for IPv6",
+    "channel": "Jeremy's IT Lab",
+    "seconds": "611",
+    "embed": true,
+    "description": "Get the CCNA Packet Tracer lab files: https://jitl.jp/ccna-labs-drive\n\ud83d\udcbbBoson NetSim: https://jitl.jp/ccna-netsim \u2190 100+ detailed guided labs for CCNA\n\ud83d\udcdaBoson ExSim: https://jitl.jp/ccna-exsim \u2190 the BEST practice exams for CCNA\n\ud83d\udcafExSim + NetSim: https://jitl.jp/ccna-kit \u2190 get BOTH for a discount!\n\ud83d\udcd7Boson Courseware: https://jitl.jp/ccna-courseware \u2190 Boson's COMPLETE CCNA Courseware\n\ud83e\udd47CCNA Gold Bootcamp: https://www.flackbox.com/cisco-ccna-course#jm1 \u2190 the course I used to get my CCNA (top rated course on the Internet)\n\nGet the course ad-free with bonus quizzes on my site: https://courses.jeremysitlab.com\n\nPatreon: https://www.patreon.com/jeremysitlab\n\nIn this free CCNA lab you will configure OSPFv3, which is used with IPv6.\n\nSUPPORT MY CHANNEL\n\nThe best way to support my channel is to like, comment, subscribe, and share my videos to help spread the word!\nIf you can spare to leave a tip, here are some options:\n\nPayPal: https://paypal.me/jeremysitlabYT\nBAT (Basic Attention Token) tips in the Brave browser (https://www.jeremysitlab.com/brave-browser)\n======================\nPatreon: https://www.patreon.com/jeremysitlab\n======================\nCryptocurrency Addresses\n\nBitcoin: bc1qxjpza7nx46e8a2rtz6vkcrvxx9mfjnufdrk0jv\nEthereum: 0x08B4325b1B99B05d850A3bfCd4A6620D770cfB64\n======================\n\n#cisco #CCNA",
+    "skipSegments": [],
+    "captions": [
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "ja.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "fr-FR.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "de-DE.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "es-US.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "id.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "it.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "hi.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "en-US.4",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "pt-BR.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "audioTrackId": "pl.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      }
+    ]
+  },
+  {
+    "id": "hP5yA3hJlAc",
+    "title": "Understanding and Configuring SNMPv3",
+    "channel": "CBT Nuggets",
+    "seconds": "692",
+    "embed": true,
+    "description": "Start learning cybersecurity with CBT Nuggets. https://courses.cbt.gg/security\n\nIn this video, Jeremy Cioara covers configuring SNMPv3 on Cisco routers. You get a quick history of SNMP followed by a crash course in version 3's additions: Views, Groups, and Users. Jeremy creates a new View, Group and User, then configures them and connects a device.\n\nSince version 1 and 2 of SNMP didn't have authentication or encryption capabilities, Jeremy starts by covering SNMP's history. This helps explain why the addition of views, groups, and users was so significant for the management protocol. \n\nWith the theory out of the way, Jeremy shows you, firsthand, how he creates and configures a brand new view, then associates that view with a newly configured group, and how that gets connected with a new User with a novel username and password. He wraps up by adding a device to the monitoring system so you can see the whole picture. \n\nJeremy also explains the OID, MIB and how a device gets added to a monitoring system, so get ready for a thorough crash course in SNMPv3.\n\n\ud83c\udf10 Download the Free Ultimate Networking Cert Guide: https://blog.cbt.gg/09qf\n\n\u2b07\ufe0f 13-Week Study Plan: CCNA (200-301): https://blog.cbt.gg/ck9l\n\n\nStart learning with CBT Nuggets:\n\n\u2022 Cisco CCNA (200-301) | https://courses.cbt.gg/h6s",
+    "skipSegments": [],
+    "captions": [
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED"
+      }
+    ]
+  },
+  {
+    "id": "K5QizVTGMKA",
+    "title": "How to Backup Cisco IOS and Restore from TFTP Server in GNS3 || [ENGLISH]",
+    "channel": "PGR Spot",
+    "seconds": "661",
+    "embed": true,
+    "description": "This session is about IOS Backup and Restore from TFTP Server in GNS3 || [ENGLISH]\n\nHow to Create Loopback Adapter in Windows:\nhttps://youtu.be/cwEd7JRgY88",
+    "skipSegments": [],
+    "captions": [
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "es-US.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "pt-BR.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "fr-FR.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "hi.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "id.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "ja.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "nl-NL.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "ko.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "iw.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "ta.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "te.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "pl.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "it.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "bn.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "ar.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "de-DE.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "en-US.4",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "ml.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "uk.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "pa.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      },
+      {
+        "captionTrackIndices": [
+          3,
+          0,
+          1,
+          2,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "defaultCaptionTrackIndex": 3,
+        "hasDefaultTrack": true,
+        "audioTrackId": "ru.10",
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_ON_RECOMMENDED"
+      }
+    ]
+  },
+  {
+    "id": "AwbEWt5gRn0",
+    "title": "Ansible Network Automation | VLANS",
+    "channel": "Jonshua Guzman",
+    "seconds": "1549",
+    "embed": true,
+    "description": "This video will be focusing on managing vlans on cisco devices with ansible.\n\nLinkedIn: www.linkedin.com/in/jonshuaguzman",
+    "skipSegments": [],
+    "captions": [
+      {
+        "captionTrackIndices": [
+          0
+        ],
+        "defaultCaptionTrackIndex": 0,
+        "hasDefaultTrack": true,
+        "captionsInitialState": "CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED"
+      }
+    ]
+  }
+]

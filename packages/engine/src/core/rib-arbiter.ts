@@ -24,13 +24,13 @@
  * Determinism: candidates live in insertion-ordered Maps and arrays, ties break on a monotonically increasing
  * offer sequence number, and nothing draws from an rng.
  *
- * Equal-cost multipath [SHOULD S6] (ARCHITECTURE-P2 D13, §2.6). `maxPaths` (default 1) is the most paths one key
+ * Multipath [SHOULD S6] (ARCHITECTURE-P2 D13, §2.6). `maxPaths` (default 1) is the most paths one key
  * may install. With the default nothing below applies and every decision, table write and row is exactly the P1
  * behaviour above (core.rib-arbiter.test.ts pins it). With `maxPaths` > 1:
  *   - The path set of a key is the winner (as above) followed by the next candidates in the same order (earliest
- *     offer first) that have the winner's `ad` and `metric`, up to `maxPaths` in all — but only while the winner and
- *     each joining candidate satisfy `multipathEligible` (default: every candidate). An ineligible equal candidate
- *     is skipped; an ineligible winner installs alone.
+ *     offer first) that have the winner's `ad` and either its `metric` or pass `multipathJoin`, up to `maxPaths` in
+ *     all — but only while the winner and each joining candidate satisfy `multipathEligible` (default: every
+ *     candidate). Without `multipathJoin`, the historical equal-metric rule is unchanged.
  *   - The installed row is the winner's row with `paths` = one `{nextHop?, iface?, cause?}` per member, in path
  *     order, when the set has two or more members; `nextHop`/`iface` of the row stay the first path's. With one
  *     member the row has no `paths` key (an offered row's own `paths` is never kept). Absent members are omitted
@@ -117,6 +117,8 @@ export interface RibArbiterOptions<R extends ArbitratedRow> {
   maxPaths?: number;
   /** @since P2 [S6] Whether a candidate may share its key with equal-cost candidates (default: every candidate). */
   multipathEligible?: (row: R) => boolean;
+  /** Allow a candidate to join an installed path set despite a different metric (for example, pre-vetted EIGRP variance paths). */
+  multipathJoin?: (winner: R, candidate: R) => boolean;
   /** @since P2 [S6] The `cause` recorded on each path of a multipath row (default: none). */
   pathCause?: (row: R, owner: ProcessName) => string | undefined;
   /**
@@ -192,6 +194,7 @@ class RibArbiterImpl<R extends ArbitratedRow> implements RibArbiter<R> {
   /** [S6] 1 = the P1 single-winner path (`settle`); > 1 = `settleMulti`. */
   private readonly maxPaths: number;
   private readonly eligible: ((row: R) => boolean) | undefined;
+  private readonly mayJoin: ((winner: R, candidate: R) => boolean) | undefined;
   private readonly pathCause: ((row: R, owner: ProcessName) => string | undefined) | undefined;
   /** P3: the optional tie-break before the offer order (`RibArbiterOptions.pathOrder`). */
   private readonly order: (a: Entry<R>, b: Entry<R>) => number;
@@ -212,6 +215,7 @@ class RibArbiterImpl<R extends ArbitratedRow> implements RibArbiter<R> {
     if (!Number.isInteger(maxPaths) || maxPaths < 1) throw new RangeError(`maxPaths must be an integer >= 1 (got ${maxPaths})`);
     this.maxPaths = maxPaths;
     this.eligible = opts.multipathEligible;
+    this.mayJoin = opts.multipathJoin;
     this.pathCause = opts.pathCause;
     const pathOrder = opts.pathOrder;
     this.order = (a, b) => better(a, b, pathOrder);
@@ -344,7 +348,11 @@ class RibArbiterImpl<R extends ArbitratedRow> implements RibArbiter<R> {
     if (this.eligible !== undefined && !this.eligible(best.row)) return set;
     for (let i = 1; i < sorted.length && set.length < this.maxPaths; i++) {
       const e = sorted[i]!;
-      if (e.row.ad !== best.row.ad || e.row.metric !== best.row.metric) break;
+      if (e.row.ad !== best.row.ad) break;
+      if (e.row.metric !== best.row.metric && this.mayJoin?.(best.row, e.row) !== true) {
+        if (this.mayJoin === undefined) break;
+        continue;
+      }
       if (this.eligible === undefined || this.eligible(e.row)) set.push(e);
     }
     return set;

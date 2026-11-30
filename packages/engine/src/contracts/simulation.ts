@@ -12,6 +12,7 @@
  * the synced device clock, exactly like P0 `cli.exec`.
  */
 import type { CliRuntime, ConfigureOptions, ConfigureResult } from './cli.js';
+import type { IpAddress } from './addr.js';
 import type { DeviceCatalog, DeviceRuntime } from './device.js';
 import type { DeviceId, LinkId, PduId, PortId, PortRef, ProcessName } from './ids.js';
 import type { Impairments, MediaType, CableValidation, DropReason, LinkState } from './link.js';
@@ -23,8 +24,10 @@ import type { TraceEvent, TraceKind } from './trace.js';
 import type { SimEvent, FaultSpec } from './events.js';
 import type { TableName } from './tables.js';
 import type { DefaultsProfile, HardwareResult, ModuleInstall, ModuleType, SlotId } from './catalog.js';
-import type { FsmMachine, TrafficFlowSpec } from './process.js';
+import type { FsmMachine, HttpMethod, SnmpValue, SnmpV3User, TrafficFlowSpec } from './process.js';
 import type { FacadeCounters, JournalPosition, SimJournal } from './journal.js';
+import type {PersistedEndpoint,EndpointView,SecurityCommand,SecurityCommandResult} from './security.js';
+import type {RangeView,RangeDefinition} from './security-range.js';
 import type {
   CaptureExportOptions,
   CaptureId,
@@ -74,6 +77,8 @@ export interface AddDeviceSpec {
   macSalt?: number;
   /** @since P0.5 */
   ui?: TopologyDeviceUi;
+  /** P4: explicit fixture or validated checkpoint; absent on ordinary network devices. */
+  endpoint?: PersistedEndpoint;
 }
 
 export interface AddLinkSpec {
@@ -205,6 +210,12 @@ export interface SnapshotOptions {
  */
 export type HostAppRequest =
   | { app: 'http.get'; url: string }
+  /** @since P3c [S27] API client. Optional headers/body are absent when the request supplies none. */
+  | { app: 'http.request'; method: HttpMethod; url: string;
+      /** @since P3c (optional by meaning) [S27] Absent when no custom headers are supplied. */
+      headers?: readonly (readonly [string, string])[];
+      /** @since P3c (optional by meaning) [S27] Absent for a request without a body. */
+      body?: string }
   | { app: 'wifi.scan'; port?: PortId }
   | { app: 'dhcp.renew'; port: PortId }
   | { app: 'dhcp.release'; port: PortId }
@@ -214,10 +225,14 @@ export type HostAppRequest =
   | { app: 'traffic.stop'; id: string }
   /** @since P3 [S32] The automation workspace runs a script of `files:` (`script.run`; the ticket is the run's token). */
   | { app: 'script.run'; file: string; argv?: readonly string[] }
+  /** @since P3c [C22] Run an explicit playbook and inventory from this host's files. */
+  | { app: 'playbook.run'; file: string; inventory: string }
   /** @since P3 [S32] The automation workspace stops the run whose token is `run`. */
   | { app: 'script.stop'; run: string }
   /** @since P3 [S32] The automation workspace writes (`content` required) or deletes a file of `files:`. */
-  | { app: 'file.write' | 'file.delete'; path: string; content?: string };
+  | { app: 'file.write' | 'file.delete'; path: string; content?: string }
+  /** @since P3c [S33] SNMP manager operation. Optional fields have the same meaning as `snmp.op`. */
+  | { app: 'snmp'; op: 'get' | 'getnext' | 'getbulk' | 'walk' | 'set'; target: IpAddress; version: '2c' | '3'; community?: string; user?: SnmpV3User; oid: string; value?: SnmpValue; maxRepetitions?: number; nonRepeaters?: number };
 
 export interface HostAppTicket {
   /**
@@ -247,6 +262,10 @@ export class TopologyLoadError extends Error {
 }
 
 export interface Simulation {
+  endpointState(device:DeviceId):EndpointView|undefined;
+  rangeState(actor:string):RangeView|undefined;
+  securityScope():RangeDefinition|undefined;
+  securityCommand(request:SecurityCommand):SecurityCommandResult;
   readonly seed: number;
   readonly now: SimTime;
   readonly mode: FidelityMode;
@@ -352,7 +371,7 @@ export interface Simulation {
   // ── P3c ──────────────────────────────────────────────────────────────────
   /**
    * @since P3c (optional by meaning) [S10] The access lists of a device with their bindings, for the ACL workbench
-   * (display only: no event, no state). Absent until the W3b sim item implements it.
+   * (display only: no event, no state). Implemented by the simulation; optional for display-only adapters.
    */
   aclLists?(device: DeviceId): readonly AclListView[];
 }

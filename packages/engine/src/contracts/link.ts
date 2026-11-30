@@ -335,7 +335,11 @@ export type DropReason =
   /** @since P3c [S16] Storm control dropped a frame above the port's level in the current window. */
   | 'storm-control'
   /** @since P3c [S34] A SPAN destination port forwards nothing it receives. */
-  | 'span-destination';
+  | 'span-destination'
+  /** P4: first-hop IPv6 server announcements refused on an untrusted attachment. */
+  | 'ipv6-ra-guard'
+  | 'dhcpv6-guard'
+  | 'nd-inspection';
 
 /** @since P2 Frames queued on one P2P egress port before 'queue-full' (D23; memory bound, not an event-rate bound). */
 export const P2P_QUEUE_LIMIT = 256;

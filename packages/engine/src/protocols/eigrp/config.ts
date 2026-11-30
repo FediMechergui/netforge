@@ -19,6 +19,7 @@
  *    bandwidth <kbps>
  *    ip hello-interval eigrp <as> <1-65535>        only for this process's AS
  *    ip hold-time eigrp <as> <1-65535>
+ *    ip summary-address eigrp <as> <network> <mask> [<0-255>] (P5 manual IPv4 summary, local discard AD defaults to 5)
  *
  * An interface runs EIGRP when its primary address matches a `network` line (address AND NOT wildcard equal on both
  * sides); it sends hellos unless it is passive, and its connected network is advertised either way. Interface names are
@@ -30,7 +31,7 @@
  * Pure: no module state, no I/O.
  */
 import type { Ipv4Address } from '../../contracts/addr.js';
-import { ipv4ToU32, isIpv4, u32ToIpv4 } from '../../contracts/addr.js';
+import { ipv4ToU32, isIpv4, maskToPrefixLen, networkOf, u32ToIpv4 } from '../../contracts/addr.js';
 import type { ConfigNode } from '../../contracts/config.js';
 import type { PortId } from '../../contracts/ids.js';
 import { EIGRP_HELLO_S, EIGRP_HOLD_S } from '../../contracts/pdu.js';
@@ -41,6 +42,23 @@ import { EIGRP_DEFAULT_K_VALUES, type EigrpKValues } from './metric.js';
 export const EIGRP_DEFAULT_MAXIMUM_PATHS = 4;
 /** `maximum-paths` range. */
 export const EIGRP_MAXIMUM_PATHS_MAX = 4;
+/** `variance` when the line is absent. */
+export const EIGRP_DEFAULT_VARIANCE = 1;
+/** IOS-compatible upper bound for the unequal-cost multiplier. */
+export const EIGRP_VARIANCE_MAX = 128;
+/** Stub route types. Static and redistributed routes are represented for configuration interoperability. */
+export type EigrpStubRouteType = 'connected' | 'static' | 'summary' | 'redistributed';
+/** EIGRP stub route advertisement policy. `receiveOnly` means no route categories are advertised. */
+export interface EigrpStubConfig {
+  readonly receiveOnly: boolean;
+  readonly routeTypes: readonly EigrpStubRouteType[];
+}
+/** One interface-level EIGRP summary, with its local discard-route distance. */
+export interface EigrpSummaryAddress {
+  readonly network: Ipv4Address;
+  readonly prefixLen: number;
+  readonly adminDistance: number;
+}
 /** Autonomous system range. */
 export const EIGRP_AS_MIN = 1;
 export const EIGRP_AS_MAX = 65535;
@@ -65,6 +83,10 @@ export interface EigrpProcessConfig {
   readonly activeInterfaces: readonly string[];
   readonly kValues: EigrpKValues;
   readonly maximumPaths: number;
+  /** Unequal-cost successors must pass the feasibility condition and this metric multiplier. */
+  readonly variance?: number;
+  /** Advertise only configured stub route categories and signal query-boundary status to peers. */
+  readonly stub?: EigrpStubConfig;
 }
 
 /** EIGRP-relevant lines of one interface. */
@@ -77,6 +99,8 @@ export interface EigrpInterfaceConfig {
   readonly helloS: number;
   /** Effective hold time (s) for the process's AS; advertised in hellos. */
   readonly holdS: number;
+  /** Manual summaries advertised only to EIGRP peers on this interface. */
+  readonly summaryAddresses: readonly EigrpSummaryAddress[];
 }
 
 const intIn = (tok: string | undefined, lo: number, hi: number): number | undefined => {
@@ -149,6 +173,8 @@ export function readEigrpProcess(root: ConfigNode): EigrpProcessConfig | undefin
   const activeInterfaces: string[] = [];
   let kValues: EigrpKValues = EIGRP_DEFAULT_K_VALUES;
   let maximumPaths = EIGRP_DEFAULT_MAXIMUM_PATHS;
+  let variance = EIGRP_DEFAULT_VARIANCE;
+  let stub: EigrpStubConfig | undefined;
   for (const l of configTextLinesOf(root)) {
     const t = l.tokens;
     if (l.context.length === 0) {
@@ -169,6 +195,18 @@ export function readEigrpProcess(root: ConfigNode): EigrpProcessConfig | undefin
       }
       case 'eigrp':
         if (t[1] === 'router-id' && isIpv4(t[2] ?? '')) routerId = t[2]!;
+        if (t[1] === 'stub') {
+          const options = t.slice(2);
+          const allowed = new Set<EigrpStubRouteType>(['connected', 'static', 'summary', 'redistributed']);
+          const receiveOnly = options.includes('receive-only');
+          const selected = options.filter((option): option is EigrpStubRouteType => allowed.has(option as EigrpStubRouteType));
+          if (options.length === 0) stub = { receiveOnly: false, routeTypes: ['connected', 'summary'] };
+          else if (receiveOnly && options.length === 1) stub = { receiveOnly: true, routeTypes: [] };
+          else if (!receiveOnly && selected.length === options.length && new Set(selected).size === selected.length) {
+            const selectedTypes = new Set(selected);
+            stub = { receiveOnly: false, routeTypes: [...allowed].filter((routeType) => selectedTypes.has(routeType)) };
+          }
+        }
         break;
       case 'passive-interface':
         if (t[1] === 'default') passiveDefault = true;
@@ -185,24 +223,29 @@ export function readEigrpProcess(root: ConfigNode): EigrpProcessConfig | undefin
         if (m !== undefined) maximumPaths = m;
         break;
       }
+      case 'variance': {
+        const v = intIn(t[1], 1, EIGRP_VARIANCE_MAX);
+        if (v !== undefined) variance = v;
+        break;
+      }
       default:
         break;
     }
   }
   if (as === undefined) return undefined;
-  return { as, ...(routerId !== undefined ? { routerId } : {}), networks, passiveDefault, passiveInterfaces, activeInterfaces, kValues, maximumPaths };
+  return { as, ...(routerId !== undefined ? { routerId } : {}), networks, passiveDefault, passiveInterfaces, activeInterfaces, kValues, maximumPaths, ...(variance !== EIGRP_DEFAULT_VARIANCE ? { variance } : {}), ...(stub !== undefined ? { stub } : {}) };
 }
 
 /** The EIGRP lines of every interface section of `root`, for the process's AS (hello and hold defaults filled). */
 export function readEigrpInterfaces(root: ConfigNode, as: number): ReadonlyMap<PortId, EigrpInterfaceConfig> {
-  const acc = new Map<PortId, { delayTens?: number; bandwidthKbps?: number; helloS: number; holdS: number }>();
+  const acc = new Map<PortId, { delayTens?: number; bandwidthKbps?: number; helloS: number; holdS: number; summaryAddresses: EigrpSummaryAddress[] }>();
   for (const l of configTextLinesOf(root)) {
     const head = l.context[0];
     if (l.context.length !== 1 || head?.[0] !== 'interface' || head[1] === undefined || l.negate) continue;
     const port = head[1];
     let cur = acc.get(port);
     if (cur === undefined) {
-      cur = { helloS: EIGRP_HELLO_S, holdS: EIGRP_HOLD_S };
+      cur = { helloS: EIGRP_HELLO_S, holdS: EIGRP_HOLD_S, summaryAddresses: [] };
       acc.set(port, cur);
     }
     const t = l.tokens;
@@ -212,23 +255,35 @@ export function readEigrpInterfaces(root: ConfigNode, as: number): ReadonlyMap<P
     } else if (t[0] === 'bandwidth') {
       const b = intIn(t[1], 1, 10_000_000);
       if (b !== undefined) cur.bandwidthKbps = b;
-    } else if (t[0] === 'ip' && t[2] === 'eigrp' && intIn(t[3], EIGRP_AS_MIN, EIGRP_AS_MAX) === as) {
+    } else if (t[0] === 'ip' && (t[1] === 'hello-interval' || t[1] === 'hold-time') && t[2] === 'eigrp' && intIn(t[3], EIGRP_AS_MIN, EIGRP_AS_MAX) === as) {
       const s = intIn(t[4], 1, 65535);
       if (s === undefined) continue;
       if (t[1] === 'hello-interval') cur.helloS = s;
       else if (t[1] === 'hold-time') cur.holdS = s;
+    } else if (t[0] === 'ip' && t[1] === 'summary-address' && t[2] === 'eigrp' && intIn(t[3], EIGRP_AS_MIN, EIGRP_AS_MAX) === as) {
+      const address = t[4];
+      const mask = t[5];
+      if (address === undefined || mask === undefined || !isIpv4(address) || !isIpv4(mask)) continue;
+      const prefixLen = maskToPrefixLen(mask);
+      const adminDistance = t[6] === undefined ? 5 : intIn(t[6], 0, 255);
+      if (prefixLen === null || adminDistance === undefined) continue;
+      const network = networkOf(address, prefixLen);
+      const summary = { network, prefixLen, adminDistance };
+      const previous = cur.summaryAddresses.findIndex((item) => item.network === network && item.prefixLen === prefixLen);
+      if (previous === -1) cur.summaryAddresses.push(summary);
+      else cur.summaryAddresses[previous] = summary;
     }
   }
   const out = new Map<PortId, EigrpInterfaceConfig>();
   for (const [port, c] of acc) {
-    out.set(port, Object.freeze({ ...(c.delayTens !== undefined ? { delayTens: c.delayTens } : {}), ...(c.bandwidthKbps !== undefined ? { bandwidthKbps: c.bandwidthKbps } : {}), helloS: c.helloS, holdS: c.holdS }));
+    out.set(port, Object.freeze({ ...(c.delayTens !== undefined ? { delayTens: c.delayTens } : {}), ...(c.bandwidthKbps !== undefined ? { bandwidthKbps: c.bandwidthKbps } : {}), helloS: c.helloS, holdS: c.holdS, summaryAddresses: c.summaryAddresses }));
   }
   return out;
 }
 
 /** The EIGRP lines of one interface (defaults when the interface has none). */
 export function readEigrpInterface(root: ConfigNode, port: PortId, as: number): EigrpInterfaceConfig {
-  return readEigrpInterfaces(root, as).get(port) ?? { helloS: EIGRP_HELLO_S, holdS: EIGRP_HOLD_S };
+  return readEigrpInterfaces(root, as).get(port) ?? { helloS: EIGRP_HELLO_S, holdS: EIGRP_HOLD_S, summaryAddresses: [] };
 }
 
 /** A router-id candidate: an interface address with its kind and state. */

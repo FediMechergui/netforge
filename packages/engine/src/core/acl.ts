@@ -52,6 +52,7 @@ import { ipv4ToU32, parseIpv4, u32ToIpv4, type Ipv4Address } from '../contracts/
 import type { ConfigAst, ConfigNode } from '../contracts/config.js';
 import type { PduView } from '../contracts/pdu.js';
 import type { PacketTuple } from '../contracts/process.js';
+import { aclTimeActive, validAclDynamicName, type AclEvaluationContext } from './time-range.js';
 
 /** What an entry does with the addresses it matches. */
 export type AclAction = 'permit' | 'deny';
@@ -255,10 +256,21 @@ export interface AclExtendedEntry {
   readonly log?: true;
   /** @since P3c [S12] `log-input`: logged like `log`, with the input interface and source MAC. Never with `log`. */
   readonly logInput?: true;
+  /** P4: inactive or missing schedules skip this entry. */
+  readonly timeRange?: string;
+  /** P4: create or refresh a reverse-flow session after this permit entry matches. */
+  readonly reflect?: { readonly name: string; readonly timeoutSeconds?: number };
 }
 
-/** @since P3 A permit or deny entry of either list type. */
-export type AclEntry = AclStandardEntry | AclExtendedEntry;
+/** P4: ordered lookup of a temporary reverse-flow permit entry. */
+export interface AclEvaluateEntry {
+  readonly kind: 'evaluate';
+  readonly action: 'permit';
+  readonly name: string;
+}
+
+/** @since P3 A permit, deny or ordered evaluation entry of an IPv4 list. */
+export type AclEntry = AclStandardEntry | AclExtendedEntry | AclEvaluateEntry;
 
 /** @since P3 An entry of a list as `readAcls` returns it: its sequence number and canonical text (`aclEntryText`). */
 export interface AclListEntry {
@@ -467,6 +479,10 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
  * (`remark …` included).
  */
 export function parseAclEntry(type: AclListType, tokens: readonly string[]): AclEntry | undefined {
+  if (type === 'extended' && tokens[0] === 'evaluate') {
+    const name = tokens[1];
+    return tokens.length === 2 && name !== undefined && validAclDynamicName(name) ? { kind: 'evaluate', action: 'permit', name } : undefined;
+  }
   const action = tokens[0];
   if (action !== 'permit' && action !== 'deny') return undefined;
   if (type === 'standard') {
@@ -517,6 +533,11 @@ export function parseAclEntry(type: AclListType, tokens: readonly string[]): Acl
   }
   if (tail.log === 'log') entry.log = true;
   else if (tail.log === 'log-input') entry.logInput = true;
+  if (tail.timeRange !== undefined) entry.timeRange = tail.timeRange;
+  if (tail.reflect !== undefined) {
+    if (action !== 'permit' || (protocol !== IPPROTO_TCP && protocol !== IPPROTO_UDP)) return undefined;
+    entry.reflect = tail.reflect;
+  }
   return entry;
 }
 
@@ -526,6 +547,8 @@ interface ExtendedTail {
   precedence?: number;
   fragments: boolean;
   log?: 'log' | 'log-input';
+  timeRange?: string;
+  reflect?: { name: string; timeoutSeconds?: number };
 }
 
 function parseExtendedTail(body: readonly string[], start: number): ExtendedTail | undefined {
@@ -537,6 +560,22 @@ function parseExtendedTail(body: readonly string[], start: number): ExtendedTail
       if (out.log !== undefined) return undefined;
       out.log = t;
       i++;
+    } else if (t === 'time-range') {
+      const name = body[i + 1];
+      if (out.timeRange !== undefined || name === undefined || !validAclDynamicName(name)) return undefined;
+      out.timeRange = name;
+      i += 2;
+    } else if (t === 'reflect') {
+      const name = body[i + 1];
+      if (out.reflect !== undefined || name === undefined || !validAclDynamicName(name)) return undefined;
+      let timeoutSeconds: number | undefined;
+      i += 2;
+      if (body[i] === 'timeout') {
+        timeoutSeconds = decimal(body[i + 1], 2_147_483);
+        if (timeoutSeconds === undefined || timeoutSeconds < 1) return undefined;
+        i += 2;
+      }
+      out.reflect = timeoutSeconds === undefined ? { name } : { name, timeoutSeconds };
     } else if (t === 'fragments') {
       if (out.fragments) return undefined;
       out.fragments = true;
@@ -596,6 +635,7 @@ function icmpText(icmp: { type: number; code?: number }): string {
  * (a host as `host <a>`; protocols, ports and ICMP messages by name when they have one).
  */
 export function aclEntryText(e: AclEntry): string {
+  if (e.kind === 'evaluate') return `evaluate ${e.name}`;
   const parts: string[] = [e.action];
   if (e.kind === 'standard') {
     parts.push(standardAddressText(e.source));
@@ -609,6 +649,11 @@ export function aclEntryText(e: AclEntry): string {
     if (e.dscp !== undefined) parts.push('dscp', nameOf(ACL_DSCP_NAMES, e.dscp) ?? String(e.dscp));
     if (e.precedence !== undefined) parts.push('precedence', nameOf(ACL_PRECEDENCE_NAMES, e.precedence) ?? String(e.precedence));
     if (e.fragments === true) parts.push('fragments');
+    if (e.reflect !== undefined) {
+      parts.push('reflect', e.reflect.name);
+      if (e.reflect.timeoutSeconds !== undefined) parts.push('timeout', String(e.reflect.timeoutSeconds));
+    }
+    if (e.timeRange !== undefined) parts.push('time-range', e.timeRange);
     if (e.logInput === true) parts.push('log-input');
   }
   if (e.log === true) parts.push('log');
@@ -685,7 +730,7 @@ export function readAcls(config: Pick<ConfigAst, 'root'>): Map<string, AclList> 
     }
   }
   const out = new Map<string, AclList>();
-  for (const [name, d] of drafts) out.set(name, { name, type: d.type, ...sequenceList(d) });
+  for (const [name, d] of drafts) out.set(name, { name, type: d.type, ...sequenceList(d, !/^\d+$/.test(name)) });
   return out;
 }
 
@@ -701,7 +746,7 @@ function validSeq(seq: number | undefined): seq is number {
  * then ordered by number (the walk order among equal ones cannot occur: numbers are unique). A remark with a number
  * goes before the first entry above it; one without stays before the entry that followed it in the walk.
  */
-function sequenceList(d: ListDraft): { entries: AclListEntry[]; remarks: { before: number; text: string }[] } {
+function sequenceList(d: ListDraft, allowReflexive: boolean): { entries: AclListEntry[]; remarks: { before: number; text: string }[] } {
   const walked: AclListEntry[] = [];
   const pending: { text: string; seq?: number; next: number }[] = [];
   const used = new Set<number>();
@@ -720,6 +765,7 @@ function sequenceList(d: ListDraft): { entries: AclListEntry[]; remarks: { befor
     }
     const entry = parseAclEntry(d.type, tokens);
     if (entry === undefined) continue;
+    if (!allowReflexive && (entry.kind === 'evaluate' || (entry.kind === 'extended' && entry.reflect !== undefined))) continue;
     const n = validSeq(seq) && !used.has(seq) ? seq : highest + 10;
     used.add(n);
     if (n > highest) highest = n;
@@ -816,7 +862,7 @@ export function tupleOf(pdu: Pick<PduView, 'layers'>, opts?: TupleOfOptions): Pa
  */
 export type AclMatchField =
   | 'protocol' | 'source' | 'source-port' | 'destination' | 'destination-port' | 'established' | 'icmp'
-  | 'dscp' | 'precedence' | 'fragment';
+  | 'dscp' | 'precedence' | 'fragment' | 'time-range' | 'reflexive';
 
 /** @since P3 One entry examined by `evaluateAcl`, in order; the implicit entry has `seq: 'implicit'`. */
 export interface AclTrailStep {
@@ -863,8 +909,10 @@ function portMatches(m: AclPortMatch, port: number | undefined): boolean {
  * them matches on its L3 part when it permits and is skipped ('fragment') when it denies; a `fragments` entry misses
  * ('fragment') every packet that is not a non-initial fragment. A tuple without `dscp` has DSCP 0.
  */
-export function aclEntryMiss(e: AclEntry, t: PacketTuple): AclMatchField | undefined {
+export function aclEntryMiss(e: AclEntry, t: PacketTuple, context?: AclEvaluationContext): AclMatchField | undefined {
+  if (e.kind === 'evaluate') return context?.reflexiveMatch?.(e.name, t) === true ? undefined : 'reflexive';
   if (e.kind === 'standard') return wildcardMatches(t.src, e.source.address, e.source.wildcard) ? undefined : 'source';
+  if (e.timeRange !== undefined && !aclTimeActive(e.timeRange, context)) return 'time-range';
   const nonInitial = t.fragment === 'non-initial';
   if (e.protocol !== 'ip' && e.protocol !== t.proto) return 'protocol';
   if (!wildcardMatches(t.src, e.source.address, e.source.wildcard)) return 'source';
@@ -890,11 +938,11 @@ export function aclEntryMiss(e: AclEntry, t: PacketTuple): AclMatchField | undef
  * matches is denied by the implicit entry (D12). The trail lists every entry examined. (An undefined list bound to an
  * interface permits everything, and NAT's undefined list permits nothing: those rules belong to the callers.)
  */
-export function evaluateAcl(list: Pick<AclList, 'type' | 'entries'>, tuple: PacketTuple): AclDecision {
+export function evaluateAcl(list: Pick<AclList, 'type' | 'entries'>, tuple: PacketTuple, context?: AclEvaluationContext): AclDecision {
   const trail: AclTrailStep[] = [];
   for (let i = 0; i < list.entries.length; i++) {
     const { seq, entry, text } = list.entries[i]!;
-    const failed = aclEntryMiss(entry, tuple);
+    const failed = aclEntryMiss(entry, tuple, context);
     if (failed === undefined) {
       trail.push({ seq, text, result: 'match' });
       return { action: entry.action, seq, index: i, trail };
@@ -914,6 +962,7 @@ export interface AclTrailLike {
 }
 
 const TRAIL_MISS_TEXT: Readonly<Record<AclMatchField, string>> = Object.freeze({
+  'time-range': 'the time range is inactive, missing, invalid or has no device clock',
   protocol: 'the protocol differs',
   source: 'the source address is outside the entry',
   'source-port': 'the source port does not satisfy the entry',
@@ -924,6 +973,7 @@ const TRAIL_MISS_TEXT: Readonly<Record<AclMatchField, string>> = Object.freeze({
   dscp: 'the DSCP differs',
   precedence: 'the precedence differs',
   fragment: 'the fragment rule passes over this entry',
+  reflexive: 'no active reverse-flow session matches this evaluation point',
 });
 
 /**
@@ -936,7 +986,7 @@ export function aclTrailText(trail: readonly AclTrailLike[]): string[] {
   return trail.map((s) => {
     const where = typeof s.seq === 'number' ? `line ${s.seq} ${s.text}` : `implicit ${s.text}`;
     if (s.result === 'miss') return `${where}: no match, ${s.failed === undefined ? 'the entry does not apply' : TRAIL_MISS_TEXT[s.failed]}`;
-    return `${where}: match, ${s.text.startsWith('permit') ? 'permitted' : 'denied'}`;
+    return `${where}: match, ${s.text.startsWith('permit') || s.text.startsWith('evaluate') ? 'permitted' : 'denied'}`;
   });
 }
 
@@ -1030,6 +1080,8 @@ function portsCover(outer: AclPortMatch | undefined, inner: AclPortMatch | undef
 
 /** True when every packet `inner` matches is also matched by `outer`. */
 function entryCovers(outer: AclEntry, inner: AclEntry): boolean {
+  if (outer.kind === 'evaluate' || inner.kind === 'evaluate') return false;
+  if (outer.kind === 'extended' && outer.timeRange !== undefined && (inner.kind !== 'extended' || inner.timeRange !== outer.timeRange)) return false;
   if (outer.kind === 'standard' || inner.kind === 'standard') {
     return outer.kind === 'standard' && inner.kind === 'standard' && addressCovers(outer.source, inner.source);
   }
@@ -1087,6 +1139,7 @@ export function lintAcl(list: Pick<AclList, 'type' | 'entries'>): AclLintFinding
         break;
       }
     }
+    if (entry.kind === 'evaluate') continue;
     const wildcards = entry.kind === 'standard' ? [entry.source.wildcard] : [entry.source.wildcard, entry.destination.wildcard];
     for (const w of wildcards) {
       if (looksLikeMask(w)) {

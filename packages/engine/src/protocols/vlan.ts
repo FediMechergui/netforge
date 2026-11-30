@@ -26,6 +26,7 @@ import type { Action, DebugEvent, Process, ProcessCtx, StateView } from '../cont
 import { vlanKey } from '../contracts/tables.js';
 import type { VlanRow } from '../contracts/tables.js';
 import { isImplicitVlan } from './l2/membership.js';
+import { readPrivateVlans } from './l2/private-vlan.js';
 
 /** Process name registered by the catalog for managed switches and wireless controllers. */
 export const VLAN_PROCESS = 'vlan';
@@ -143,14 +144,19 @@ class VlanDaemon implements Process {
     const table = ctx.tables.get<VlanRow>('vlans');
     if (table === undefined) return [];
     const wanted = readConfiguredVlans(ctx.config);
+    const plan=readPrivateVlans(ctx.config);
     const actions: Action[] = [];
     const changed: number[] = [];
     const present = new Set<number>();
     for (const v of wanted) {
       present.add(v.vlan);
       const prev = table.get(vlanKey(v.vlan));
-      if (prev !== undefined && prev.name === v.name && prev.status === 'active' && prev.source === 'config') continue;
-      table.set({ key: vlanKey(v.vlan), vlan: v.vlan, name: v.name, status: 'active', source: 'config', updatedAt: ctx.now });
+      const role=plan.roles.get(v.vlan),parent=plan.parents.get(v.vlan),error=plan.invalid.get(v.vlan);
+      const privateVlan=role===undefined?undefined:{role,...(parent===undefined?{}:{primary:parent}),...(role==='primary'?{secondaries:plan.associations.get(v.vlan)??[]}:{}),...(error?{error}:{})};
+      const samePrivate=JSON.stringify(prev?.privateVlan)===JSON.stringify(privateVlan);
+      if (prev !== undefined && prev.name === v.name && prev.status === 'active' && prev.source === 'config' && samePrivate) continue;
+      table.set({ key: vlanKey(v.vlan), vlan: v.vlan, name: v.name, status: 'active', source: 'config', updatedAt: ctx.now, ...(privateVlan?{privateVlan}:{}) });
+      if(prev!==undefined&&!samePrivate)changed.push(v.vlan);
       if (prev === undefined) {
         this.emit(ctx, `VLAN ${v.vlan} (${v.name}) added`, { vlan: v.vlan, name: v.name });
         changed.push(v.vlan);

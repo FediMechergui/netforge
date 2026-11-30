@@ -71,6 +71,10 @@ import { createIke } from './ike.js';
 import { createRestconf } from './restconf.js';
 import { createTraffic } from './traffic.js';
 import { createScriptHost } from './script-host.js';
+import { createTftp } from './tftp.js';
+import { createSnmpAgent } from './snmp-agent.js';
+import { createSnmpManager } from './snmp-manager.js';
+import { createOspfv3 } from './ospfv3.js';
 
 export { createWlanAp } from './wlan-ap.js';
 export { createWlanClient } from './wlan-client.js';
@@ -119,6 +123,10 @@ export { createIke } from './ike.js';
 export { createRestconf } from './restconf.js';
 export { createTraffic } from './traffic.js';
 export { createScriptHost } from './script-host.js';
+export { createTftp } from './tftp.js';
+export { createSnmpAgent } from './snmp-agent.js';
+export { createSnmpManager } from './snmp-manager.js';
+export { createOspfv3 } from './ospfv3.js';
 
 /** Daemon name → factory, in canonical daemon order (`PROCESS_ORDER`). Frozen: the registry is static data. */
 export const PROCESS_FACTORIES: Readonly<Record<ProcessName, ProcessFactory>> = Object.freeze({
@@ -151,9 +159,13 @@ export const PROCESS_FACTORIES: Readonly<Record<ProcessName, ProcessFactory>> = 
   'vty-client': createVtyClient, // P3 [S13]
   logger: createLogger, // P3 [S24]
   ntp: createNtp, // P3
+  tftp: createTftp,
+  'snmp-agent': createSnmpAgent,
+  'snmp-manager': createSnmpManager,
   'syslog-server': createSyslogServer, // P3 [S25]
   hsrp: createHsrp,
   ospf: createOspf, // P3
+  ospfv3: createOspfv3,
   eigrp: createEigrp, // P3 [C1]
   ike: createIke, // P3 [C13]
   'dhcp-client': createDhcpClient,

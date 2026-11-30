@@ -115,9 +115,8 @@ export function lsaLength(lsa: LsaContent): number {
       return LSA_HEADER_BYTES + 16;
     case 3:
     case 4:
-      // ARCHITECTURE-P3C W0 compile stub: `OspfLsaType` gained the summary types 3 and 4 [S4]; nothing originates or
-      // decodes one before the W1a pdu and W2b ospf [S4] items, which write their body and length here.
-      throw new Error(`OSPF summary LSAs (type ${lsa.type}) are not available in this build`);
+      // @since P3c [S4] a summary body: mask, a zero byte, the 24-bit metric (RFC 2328 A.4.4)
+      return LSA_HEADER_BYTES + 8;
   }
 }
 
@@ -158,7 +157,8 @@ export function lsaChecksumOk(bytes: Uint8Array): boolean {
 /**
  * @since P3 The wire form of an LSA (RFC 2328 A.4), LS age `age` (default 0), with its length and checksum filled.
  * Router body: flags (V 4, E 2, B 1), 0, link count, then per link id, data, type (1 p2p, 2 transit, 3 stub), 0 TOS,
- * metric. Network body: mask, attached routers. AS-external body: mask, E bit (0x80) with the 24-bit metric,
+ * metric. Network body: mask, attached routers. Summary body (types 3 and 4, @since P3c [S4]): mask (0.0.0.0 in a
+ * type 4), 0, the 24-bit metric. AS-external body: mask, E bit (0x80) with the 24-bit metric,
  * forwarding address, route tag.
  */
 export function encodeLsaBytes(lsa: LsaContent, age = 0): Uint8Array {
@@ -193,6 +193,12 @@ export function encodeLsaBytes(lsa: LsaContent, age = 0): Uint8Array {
       putAddr(b, at, r);
       at += 4;
     }
+  } else if (lsa.type === 3 || lsa.type === 4) {
+    // @since P3c [S4] summary (3) and ASBR-summary (4): mask (0.0.0.0 in a type 4), 0, the 24-bit metric
+    putAddr(b, at, lsa.type === 4 ? '0.0.0.0' : (lsa.mask ?? '0.0.0.0'));
+    const metric = (lsa.metric ?? 0) & 0xffffff;
+    b[at + 5] = (metric >>> 16) & 0xff;
+    put16(b, at + 6, metric & 0xffff);
   } else {
     putAddr(b, at, lsa.mask ?? '0.0.0.0');
     const metric = (lsa.metric ?? 0) & 0xffffff;

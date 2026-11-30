@@ -46,6 +46,7 @@ import type {
 import { engine } from '../bridge/client';
 import { store, useStore } from '../store/store';
 import { CaptureControls, capturePointsOf } from './CaptureControls';
+import { spanCapturePoints } from './span-shortcut';
 import { DetailTree, frameNeedsMark, frameProtection, rangeOf, type HotField } from './DetailTree';
 import { FilterBar } from './FilterBar';
 import { FollowStream } from './FollowStream';
@@ -154,6 +155,7 @@ export function NetScope() {
   const snapshot = useStore((s) => s.snapshot);
   const epoch = useStore((s) => s.epoch);
   const points = useMemo(() => capturePointsOf(snapshot), [snapshot]);
+  const spanPoints = useMemo(() => spanCapturePoints(snapshot), [snapshot]);
 
   const [captures, setCaptures] = useState<CaptureInfo[]>([]);
   const [activeId, setActiveId] = useState<CaptureId | null>(null);
@@ -523,6 +525,7 @@ export function NetScope() {
             captures={known}
             activeId={activeId}
             points={points}
+            spanPoints={spanPoints}
             busy={busy}
             problem={problem}
             onSelect={(id) => {

@@ -197,7 +197,7 @@ describe('helpers', () => {
   it('membership lines are the §3.0 CAM-flush triggers and never a port-security line', () => {
     expect(SWITCHPORT_MEMBERSHIP_PREFIXES.map((p) => p.join(' '))).toEqual([
       'switchport mode', 'switchport access vlan', 'switchport trunk native vlan', 'switchport trunk allowed vlan',
-      'switchport voice vlan', 'switchport nonegotiate',
+      'switchport voice vlan', 'switchport nonegotiate', 'switchport private-vlan',
     ]);
     for (const l of [
       'switchport mode access', 'switchport mode dynamic desirable', 'switchport access vlan 10',

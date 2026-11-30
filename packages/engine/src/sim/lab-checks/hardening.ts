@@ -52,6 +52,7 @@ import { aclListName } from '../../protocols/acl.js';
 import { vtyLineRanges, type VtyLineRange } from '../../protocols/vty.js';
 import { arpInspectionActive, arpInspectionPort, readArpInspection } from '../../protocols/l2/arp-inspection.js';
 import { dhcpSnoopingActive, dhcpSnoopingPort, readDhcpSnooping } from '../../protocols/l2/dhcp-snooping.js';
+import { readSourceGuard } from '../../protocols/l2/source-guard.js';
 import { deviceNamed, noDevice, noPort, portNamed } from './core.js';
 import type { FactContext, FactReader, FactReading } from './facts.js';
 
@@ -196,6 +197,10 @@ function readVtyAccessClass(ctx: FactContext): FactReading {
 
 /** FACT_READERS entries of the l2 area. */
 export const HARDENING_FACT_READERS: Partial<Record<LabFactName, FactReader>> = {
+  'ipsg.enabled': { type: 'boolean', source: 'configuration: interface ip verify source', read(ctx) {
+    const at = subjectPort(ctx, 'ipsg.enabled');
+    return 'problem' in at ? at : { value: readSourceGuard(ctx.dev.running).has(at.port.id) };
+  } },
   'snooping.enabled': { type: 'boolean', source: 'configuration: ip dhcp snooping, ip dhcp snooping vlan', read: readSnoopingEnabled },
   'dai.enabled': { type: 'boolean', source: 'configuration: ip arp inspection vlan', read: readDaiEnabled },
   'dai.dropped': { type: 'number', source: 'arp-inspection.dropped', read: readDaiDropped },

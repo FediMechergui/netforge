@@ -98,6 +98,8 @@ describe('the named assertions name labs and tasks that exist', () => {
       'ccna3-secure-device-access',
       'ccna3-qos-voice-first',
       'ccna3-time-and-logs',
+      'ccna3-watch-the-network',
+      'ccna3-playbook-vlans',
       'ccna3-restconf-change',
       'ccna3-script-inventory',
     ]);

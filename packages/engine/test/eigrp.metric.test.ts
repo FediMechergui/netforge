@@ -244,23 +244,53 @@ describe('eigrp config reader (§5.1)', () => {
   it('reads the interface lines the metric uses, hello and hold for this AS only', () => {
     const root = parseConfigText(R1).root;
     const all = readEigrpInterfaces(root, 100);
-    expect(all.get('GigabitEthernet0/1')).toEqual({ delayTens: 10, bandwidthKbps: 100_000, helloS: 2, holdS: 6 });
-    expect(all.get('GigabitEthernet0/0')).toEqual({ helloS: EIGRP_HELLO_S, holdS: EIGRP_HOLD_S });
-    expect(readEigrpInterface(root, 'GigabitEthernet0/1', 200)).toEqual({ delayTens: 10, bandwidthKbps: 100_000, helloS: 1, holdS: 15 });
-    expect(readEigrpInterface(root, 'Serial0/0/0', 100)).toEqual({ helloS: 5, holdS: 15 });
+    expect(all.get('GigabitEthernet0/1')).toEqual({ delayTens: 10, bandwidthKbps: 100_000, helloS: 2, holdS: 6, summaryAddresses: [] });
+    expect(all.get('GigabitEthernet0/0')).toEqual({ helloS: EIGRP_HELLO_S, holdS: EIGRP_HOLD_S, summaryAddresses: [] });
+    expect(readEigrpInterface(root, 'GigabitEthernet0/1', 200)).toEqual({ delayTens: 10, bandwidthKbps: 100_000, helloS: 1, holdS: 15, summaryAddresses: [] });
+    expect(readEigrpInterface(root, 'Serial0/0/0', 100)).toEqual({ helloS: 5, holdS: 15, summaryAddresses: [] });
     // Fed to the metric, the Gi0/1 lines give the §3.12 link.
     const g = all.get('GigabitEthernet0/1')!;
     expect(link(GIG, g)).toEqual({ bwKbps: 100_000, delayUs: 100 });
+  });
+
+  it('reads EIGRP interface summaries with canonical prefixes and default or explicit discard distance', () => {
+    const root = parseConfigText([
+      'interface GigabitEthernet0/0',
+      ' ip summary-address eigrp 100 10.4.1.3 255.255.252.0',
+      ' ip summary-address eigrp 100 192.0.2.129 255.255.255.128 200',
+      ' ip summary-address eigrp 200 203.0.113.0 255.255.255.0',
+      '!',
+    ].join('\n')).root;
+    expect(readEigrpInterface(root, 'GigabitEthernet0/0', 100).summaryAddresses).toEqual([
+      { network: '10.4.0.0', prefixLen: 22, adminDistance: 5 },
+      { network: '192.0.2.128', prefixLen: 25, adminDistance: 200 },
+    ]);
   });
 
   it('defaults: K 1 0 1 0 0, maximum-paths 4, not passive; no process without `router eigrp`', () => {
     const cfg = readEigrpProcess(parseConfigText('router eigrp 7\n network 172.16.0.0\n!').root)!;
     expect(cfg.kValues).toEqual(EIGRP_DEFAULT_K_VALUES);
     expect(cfg.maximumPaths).toBe(EIGRP_DEFAULT_MAXIMUM_PATHS);
+    expect(cfg.variance).toBeUndefined();
     expect(cfg.networks).toEqual([{ address: '172.16.0.0', wildcard: '0.0.255.255', classful: true }]);
     expect(cfg.routerId).toBeUndefined();
     expect(readEigrpProcess(parseConfigText('hostname R9\nrouter ospf 1\n network 10.0.0.0 0.255.255.255 area 0\n!').root)).toBeUndefined();
     expect(readEigrpProcess(parseConfigText('router eigrp 0\n!').root)).toBeUndefined();
+  });
+
+  it('reads and bounds the configured unequal-cost variance without changing the default process shape', () => {
+    const cfg = readEigrpProcess(parseConfigText('router eigrp 7\n variance 9\n network 172.16.0.0\n!').root)!;
+    expect(cfg.variance).toBe(9);
+    expect(readEigrpProcess(parseConfigText('router eigrp 7\n variance 129\n!').root)?.variance).toBeUndefined();
+  });
+
+  it('reads default and selected EIGRP stub route categories and treats receive-only as a category-free policy', () => {
+    const readStub = (line: string) => readEigrpProcess(parseConfigText(`router eigrp 7\n ${line}\n!`).root)?.stub;
+    expect(readStub('eigrp stub')).toEqual({ receiveOnly: false, routeTypes: ['connected', 'summary'] });
+    expect(readStub('eigrp stub static connected')).toEqual({ receiveOnly: false, routeTypes: ['connected', 'static'] });
+    expect(readStub('eigrp stub receive-only')).toEqual({ receiveOnly: true, routeTypes: [] });
+    expect(readStub('eigrp stub receive-only connected')).toBeUndefined();
+    expect(readStub('eigrp stub connected connected')).toBeUndefined();
   });
 
   it('passive-interface default with an exemption stored as a negation', () => {

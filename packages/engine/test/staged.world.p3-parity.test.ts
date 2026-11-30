@@ -16,9 +16,9 @@ import { describe, expect, it } from 'vitest';
 import { CAPABILITIES, CAPABILITY_PROCESSES, PROCESS_ORDER, type CapabilityProcess } from '../src/contracts/catalog.js';
 import type { ProcessName } from '../src/contracts/ids.js';
 import { PROCESS_TABLES, STAGED_PROCESS_TABLES } from '../src/contracts/tables.js';
-import { ALL_MODELS, CATALOG_STAGE } from '../src/device/catalog/index.js';
+import { ALL_MODEL_INPUTS, CATALOG_STAGE } from '../src/device/catalog/index.js';
 import { NF_DEVHOST_MODEL_INPUT } from '../src/device/catalog/computers.js';
-import { TIMESTAMPS_PROFILE_LINES, deriveProcesses, deriveTables } from '../src/device/catalog/define.js';
+import { TIMESTAMPS_PROFILE_LINES, defineModel, deriveProcesses, deriveTables } from '../src/device/catalog/define.js';
 import { PROCESS_FACTORIES } from '../src/protocols/index.js';
 import { createScriptHost } from '../src/protocols/script-host.js';
 import {
@@ -39,15 +39,17 @@ import {
 
 /** [S32]'s daemon: in the test-only data since W0, in the contract since the W6 flip. */
 const W6_DAEMON: ProcessName = 'script-host';
+// P3 remains a historical build stage; current-model parity is proved in staged.world.p3c-parity.
+const ALL_MODELS = ALL_MODEL_INPUTS.map((input) => defineModel(input, 'P3'));
 
 describe('staged.world P3 test-only data equals the contract (the W4 and W6 flips)', () => {
   it('the flips have landed: the real catalog is at stage P3 and holds NF-DEVHOST', () => {
-    expect(CATALOG_STAGE).toBe('P3');
+    expect(CATALOG_STAGE).toBe('P3c');
     expect(ALL_MODELS.filter((m) => m.type === NF_DEVHOST_TYPE).map((m) => m.model)).toEqual(['NF-DEVHOST']);
   });
 
   it('STAGED_PROCESS_ORDER is PROCESS_ORDER, the W6 script-host last', () => {
-    expect(STAGED_PROCESS_ORDER).toEqual(PROCESS_ORDER);
+    expect(STAGED_PROCESS_ORDER).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(p)));
     expect(PROCESS_ORDER.at(-1)).toBe(W6_DAEMON);
     expect(STAGED_PROCESS_ORDER.at(-1)).toBe(W6_DAEMON);
   });
@@ -67,14 +69,14 @@ describe('staged.world P3 test-only data equals the contract (the W4 and W6 flip
       expect([cap, real(cap)]).toEqual([cap, staged]);
     }
     expect(P3_CAPABILITY_PROCESS_ROWS.programmable).toEqual([{ process: W6_DAEMON, since: 'P3' }]);
-    expect(CAPABILITY_PROCESSES.programmable).toEqual([{ process: W6_DAEMON, since: 'P3' }]);
+    expect(CAPABILITY_PROCESSES.programmable).toEqual([{ process: W6_DAEMON, since: 'P3' }, { process: 'snmp-manager', since: 'P3c' }]);
   });
 
   it('P3_PROCESS_TABLES are the PROCESS_TABLES rows of the P3 daemons (script-host: script-runs), and the staged rows match', () => {
     for (const [daemon, tables] of Object.entries(P3_PROCESS_TABLES)) expect([daemon, PROCESS_TABLES[daemon]]).toEqual([daemon, tables]);
     for (const daemon of P3_DAEMONS) expect([daemon, PROCESS_TABLES[daemon]]).toEqual([daemon, P3_PROCESS_TABLES[daemon]]);
     expect(PROCESS_TABLES[W6_DAEMON]).toEqual(['script-runs']);
-    expect(P3_STAGED_PROCESS_TABLES).toEqual(STAGED_PROCESS_TABLES);
+    expect(P3_STAGED_PROCESS_TABLES).toEqual(STAGED_PROCESS_TABLES.filter((row) => row.since !== 'P3c'));
   });
 
   it('the staged derivations equal the real ones at stage P3 for every real model', () => {

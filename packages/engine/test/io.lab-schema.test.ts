@@ -136,6 +136,7 @@ type Kind = LabAssertion['kind'];
 
 /** One assertion of every kind of §2.10 with EVERY member set (the compiler holds both lists complete). */
 const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind: K }>> } = {
+  expression: {kind:'expression',source:'devices.length > 0',feedback:'Inspect the network.',misconception:'topology.empty'},
   config: { kind: 'config', device: 'R1', path: 'interface GigabitEthernet0/0/ip address', equals: ['192.168.1.1 255.255.255.0'], exists: true, contains: '192.168', count: 1, feedback: 'Address the LAN side.', misconception: 'mask' },
   port: { kind: 'port', device: 'R1', port: 'Gi0/0', field: 'operUp', equals: true, feedback: 'f', misconception: 'm' },
   table: {
@@ -168,6 +169,7 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
       { config: { device: 'R2', lines: ['interface GigabitEthernet0/1', ' shutdown'] } },
     ],
     settleMs: 60000,
+    waitBeforeMs: 0,
     then: [{ kind: 'nat', device: 'R1', minCount: 1 }],
     proto: 'tcp',
     port: 80,
@@ -387,6 +389,11 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
     feedback: 'f',
     misconception: 'm',
   },
+  captureStream: {
+    kind: 'captureStream', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1',
+    url: 'http://10.0.0.254/incident', requestContains: 'GET /incident', responseContains: 'CASE-417',
+    runMs: 30000, minPayloadBytes: 80, maxRetransmissions: 8, feedback: 'f', misconception: 'm',
+  },
 };
 
 /** A device of the test topologies. */
@@ -442,9 +449,9 @@ function everyKindDoc(): LabDocument {
 }
 
 describe('every assertion kind of §2.10, each with every member', () => {
-  it('lists all 25 kinds', () => {
+  it('lists all 27 kinds', () => {
     // 23 at P3a; ARCHITECTURE-P3C §2.10 (W0) adds [S8] convergence and [S38] packetSeen
-    expect(Object.keys(EVERY_KIND)).toHaveLength(25);
+    expect(Object.keys(EVERY_KIND)).toHaveLength(27);
   });
 
   it('passes the schema unchanged, through JSON, and through scenarioOf', () => {
@@ -503,9 +510,9 @@ function errorsAfter(edit: (d: Json) => void): string[] {
 }
 
 const KIND_LIST =
-  'config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen';
+  'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen, captureStream';
 /** The kinds a follow-up check (`connectivity.then`) may be: no connectivity and no clone kind (W5 fix #26). */
-const FOLLOW_UP_KIND_LIST = 'config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision';
+const FOLLOW_UP_KIND_LIST = 'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision';
 const FOLLOW_UP_REFUSAL = `must be one of ${FOLLOW_UP_KIND_LIST} (a follow-up check reads state in the same clone, so it cannot be a connectivity, service, path or traffic check)`;
 
 describe('wrong documents are refused with readable messages', () => {
@@ -536,7 +543,7 @@ describe('wrong documents are refused with readable messages', () => {
     expect(errorsAfter((d) => (d.topology.links[0].a.device = 'zz'))).toEqual(['topology.links[0].a.device: unknown device "zz"']);
     expect(errorsAfter((d) => (d.topology.schema = 'netforge.topology/9'))).toEqual([
       // ARCHITECTURE-P3C §9.2 item 10 (W1a io): the message lists the five ids
-      'topology.schema: must be one of "netforge.topology/1.0", "netforge.topology/1.1", "netforge.topology/1.2", "netforge.topology/1.3", "netforge.topology/1.4"',
+      'topology.schema: must be one of "netforge.topology/1.0", "netforge.topology/1.1", "netforge.topology/1.2", "netforge.topology/1.3", "netforge.topology/1.4", "netforge.topology/1.5"',
     ]);
     // a topology refused together with a wrong reference: the structure is reported, nothing throws
     expect(
@@ -565,7 +572,7 @@ describe('wrong documents are refused with readable messages', () => {
     expect(errorsAfter((d) => (d.tasks[0].assertions[0] = { kind: 'fact', device: 'R1', fact: 'ospf.area' }))[0]).toMatch(
       new RegExp(`^${at.replace(/[[\]]/g, '\\$&')}\\.fact: must be one of ospf\\.routerId, .*, ipsec\\.sa, ospf\\.abr, ospf\\.asbr, ospfv3\\.routerId, ospfv3\\.ifaceArea, ospfv3\\.ifaceCost, ipsg\\.enabled, storage\\.file, device\\.imageVersion, device\\.configRegister$`),
     );
-    expect(errorsAfter((d) => (d.tasks[1].assertions[0].dropReason = 'firewall'))[0]).toMatch(/^tasks\[1\]\.assertions\[0\]\.dropReason: must be one of link-down, .*, ipsec-no-sa, ip-source-guard, storm-control, span-destination$/);
+    expect(errorsAfter((d) => (d.tasks[1].assertions[0].dropReason = 'firewall'))[0]).toMatch(/^tasks\[1\]\.assertions\[0\]\.dropReason: must be one of link-down, .*, ipsec-no-sa, ip-source-guard, storm-control, span-destination, ipv6-ra-guard, dhcpv6-guard, nd-inspection$/);
     expect(errorsAfter((d) => (d.tasks[1].assertions[0].family = 5))).toEqual(['tasks[1].assertions[0].family: must be 4 or 6']);
   });
 
@@ -583,7 +590,7 @@ describe('wrong documents are refused with readable messages', () => {
   });
 
   it('refuses a follow-up check that pings again, and a grader fault that is not exactly one fault', () => {
-    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen', '')).toBe(FOLLOW_UP_KIND_LIST);
+    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen, captureStream', '')).toBe(FOLLOW_UP_KIND_LIST);
     expect(errorsAfter((d) => (d.tasks[1].assertions[0].then = [{ kind: 'connectivity', from: 'PC1', to: 'R1', expect: 'success' }]))).toEqual([
       `tasks[1].assertions[0].then[0].kind: ${FOLLOW_UP_REFUSAL}`,
     ]);

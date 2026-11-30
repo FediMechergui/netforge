@@ -5,7 +5,8 @@
  * Every line is validated and stored as its canonical §5.2 line through `ctx.config`; the nat daemon is the consumer
  * (it derives rules, pools and static rows from the running config). Checks: a pool's addresses are ordered and
  * inside one network under the given mask or prefix length; a static translation maps two different addresses;
- * the access list of a `source list` rule is a standard number or a name; a port forward names a port on both sides.
+ * the access list of a `source list` rule is a standard or extended number ([S12]) or a name; a port forward names a
+ * port on both sides.
  * The `no` forms remove the line by its identity (`no ip nat pool <name>`, `no ip nat inside source list <acl>`,
  * `no ip nat inside source static …` with the full line).
  *
@@ -17,7 +18,7 @@ import type { CommandCtx, CommandHandler } from '../../contracts/cli.js';
 import type { ConfigNode } from '../../contracts/config.js';
 import type { PortId } from '../../contracts/ids.js';
 import type { NatRow } from '../../contracts/tables.js';
-import { isStandardAclNumber } from '../../core/acl.js';
+import { aclTypeOfNumber } from '../../core/acl.js';
 import { NAT_POOL_FORM_ARG, NAT_SHOW_VERBOSE_ARG, NAT_SOURCE_FORM_ARG, NAT_TIMEOUT_KINDS, P2_HANDLERS } from '../grammar/index.js';
 import { fmtDuration, table } from '../format.js';
 import { fillTemplate, interfaceSection, MSG_NO_INTERFACE_SELECTED, outcomeOf, selectedInterface } from './common.js';
@@ -31,8 +32,8 @@ export const MSG_POOL_INCOMPLETE = '% Give the pool a range and a mask: ip nat p
 export const MSG_SOURCE_LIST_INCOMPLETE = '% Say what to translate into: pool <name> [overload] or interface <if> overload.';
 /** A static translation with equal addresses. */
 export const MSG_STATIC_SAME = '% A static translation maps an inside address to a different public address.';
-/** An access-list reference that is neither a standard number nor a name. */
-export const MSG_BAD_ACL_REF = '% Name a standard access list: a number from 1-99 or 1300-1999, or a list name.';
+/** An access-list reference that is neither a list number (standard or extended, [S12]) nor a name. */
+export const MSG_BAD_ACL_REF = '% Give the access list by name, or by a number from 1-199 or 1300-2699.';
 /** `show ip nat translations` with no row. */
 export const MSG_NO_TRANSLATION = 'No translation is active.';
 
@@ -132,10 +133,10 @@ const pool: CommandHandler = (ctx, args, negate) => {
   return outcomeOf(ctx.config(['ip', 'nat', 'pool', name, u32ToIpv4(a), u32ToIpv4(b), ...tail], false, []));
 };
 
-/** True for an accepted access-list reference: a standard number or a name that is not a number. */
+/** True for an accepted access-list reference: a standard or extended number ([S12]) or a name that is not a number. */
 export function isAclReference(text: string): boolean {
   if (text === '') return false;
-  if (/^\d+$/.test(text)) return isStandardAclNumber(text);
+  if (/^\d+$/.test(text)) return aclTypeOfNumber(text) !== undefined;
   return /^[\x21-\x7e]+$/.test(text);
 }
 

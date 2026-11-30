@@ -1,3 +1,6 @@
+/** P3c W6: lessons 08, 09, 30, 31 and 39 replaced on 2026-11-24. Exact source titles retained under RC25;
+ * metadata, embed availability, duration and sponsor-segment lookup recorded in docs/p3c-video-verification.json.
+ * The historical selection notes below describe the original P3a entries. */
 /**
  * curriculum/ccna3/videos.ts — one verified video per CCNA 3 lesson, keyed by lesson id (ARCHITECTURE-P3 §11.3, the
  * video rule unchanged from P2).
@@ -105,18 +108,18 @@ export const CCNA3_VIDEOS: LessonVideoMap = {
     url: 'https://www.youtube.com/watch?v=cmAD1h1ySwQ',
   },
   'ccna3-08-more-than-one-area': {
-    youtubeId: 'CM9BlFHB3q4',
-    title: 'OSPF Areas and OSPF Types of Routers - Practical OSPF - Lesson 2',
-    channel: 'Practical Networking',
-    url: 'https://www.youtube.com/watch?v=CM9BlFHB3q4',
+    youtubeId: 'Q5I_uj4pO2M',
+    title: 'How to configure OSPF Multi-Area',
+    channel: 'networking with mani',
+    url: 'https://www.youtube.com/watch?v=Q5I_uj4pO2M',
   },
   // Lesson 09 is theory-only ([S6] not approved, §11.4); the video compares how the two versions describe routers,
   // links and prefixes in their advertisements, which is the lesson's comparison.
   'ccna3-09-ospf-for-ipv6': {
-    youtubeId: 'XeNCyPG9yQs',
-    title: 'OSPFv2 vs OSPFv3: How They Handle LSAs',
-    channel: 'CBT Nuggets',
-    url: 'https://www.youtube.com/watch?v=XeNCyPG9yQs',
+    youtubeId: 'FQhdg0sc2DI',
+    title: 'FREE CCNA Lab 057: OSPFv3 for IPv6',
+    channel: 'Jeremy\'s IT Lab',
+    url: 'https://www.youtube.com/watch?v=FQhdg0sc2DI',
   },
   'ccna3-10-eigrp-and-its-metric': {
     youtubeId: 'TOzB1qIjxKI',
@@ -243,18 +246,18 @@ export const CCNA3_VIDEOS: LessonVideoMap = {
     url: 'https://www.youtube.com/watch?v=BAo5C2qbLq8',
   },
   'ccna3-30-watching-the-network': {
-    youtubeId: 'vWZefoGNk5g',
-    title: 'How SNMP Works | Network Fundamentals Part 24',
-    channel: 'Network Direction',
-    url: 'https://www.youtube.com/watch?v=vWZefoGNk5g',
+    youtubeId: 'hP5yA3hJlAc',
+    title: 'Understanding and Configuring SNMPv3',
+    channel: 'CBT Nuggets',
+    url: 'https://www.youtube.com/watch?v=hP5yA3hJlAc',
   },
   // Lesson 31 is theory-only ([S29] not approved): nearly every candidate names a vendor in its title; this one
   // explains where the image and the two configurations live, the first part of the lesson.
   'ccna3-31-looking-after-files-and-images': {
-    youtubeId: 'pdMVoeGS6eY',
-    title: 'Inside the Brain of a Router: RAM, ROM, Flash & NVRAM Explained',
-    channel: 'Visual Net',
-    url: 'https://www.youtube.com/watch?v=pdMVoeGS6eY',
+    youtubeId: 'K5QizVTGMKA',
+    title: 'How to Backup Cisco IOS and Restore from TFTP Server in GNS3 || [ENGLISH]',
+    channel: 'PGR Spot',
+    url: 'https://www.youtube.com/watch?v=K5QizVTGMKA',
   },
   'ccna3-32-designing-networks-that-grow': {
     youtubeId: 'Xudj2So6XF4',
@@ -301,13 +304,12 @@ export const CCNA3_VIDEOS: LessonVideoMap = {
     channel: 'ByteByteGo',
     url: 'https://www.youtube.com/watch?v=-mN3VyJuCjM',
   },
-  // Lesson 39 is theory-only ([C22] not approved): playbooks, automation use cases and source control, the lesson's
-  // pieces, from a vendor-neutral certification course that names no tool in its title.
+  // P3c W6: an actual VLAN playbook demonstration; the lesson explains the simulator's nf.* subset.
   'ccna3-39-configuration-as-code': {
-    youtubeId: 'n6jIaKWixF4',
-    title: 'Infrastructure as Code - CompTIA Network+ N10-009 - 1.8',
-    channel: 'Professor Messer',
-    url: 'https://www.youtube.com/watch?v=n6jIaKWixF4',
+    youtubeId: 'AwbEWt5gRn0',
+    title: 'Ansible Network Automation | VLANS',
+    channel: 'Jonshua Guzman',
+    url: 'https://www.youtube.com/watch?v=AwbEWt5gRn0',
   },
   // Lesson 40: a Python script that calls a web API and reads its JSON as dictionaries; the lesson's script and lab
   // call a device's RESTCONF API the same way.

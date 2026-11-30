@@ -57,6 +57,9 @@
  *    one gets the clock the device would boot with (`bootClockBase`: true time on a host, unset on a network device);
  *  - [S32] `files(fs)` / `readFile(fs, path)`: the host's `files:` store (hosts only; empty elsewhere and on a
  *    hand-built host without a store).
+ * P3c (ARCHITECTURE-P3C §2.4; ruling RC8 (f); W2b device), optional by meaning:
+ *  - [S29] `hasFileStore(fs)`: the device's file-system rule (`DeviceRuntime.hasFileStore`), present exactly when the
+ *    host has it (the device runtime always does), so the tftp daemon keeps no copy of the rule.
  * The pure clock helpers live here too (`bootClockBase`, `clockViewAt`, `rebaseClockBase`, `clockTimezoneOf`), so the
  * runtime and the ctx compute one clock: integer nanoseconds and milliseconds only (no BigInt, no floating division
  * whose floor could round the wrong way), `base + (now − baseAt)` (D19).
@@ -128,6 +131,11 @@ export interface ProcessHost {
   files?(fs: FileSystemId): readonly StoredFileMeta[];
   /** @since P3 [S32] One file of the host's store, or undefined; absent = an empty store. */
   readFile?(fs: FileSystemId, path: string): StoredFile | undefined;
+  /** @since P3c [S29] (ruling RC8 (f)) The device's file-system rule (`DeviceRuntime.hasFileStore`); absent = none. */
+  hasFileStore?(fs: FileSystemId): boolean;
+  /** @since P3c The runtime's current boot image, when the device models image storage. */
+  runningImage?(): { readonly file: string; readonly version: string } | undefined;
+  ifIndexSource?(): { readonly physical: readonly PortId[]; readonly virtual: readonly PortId[] };
 }
 
 // ── the device clock (P3, ARCHITECTURE-P3 D19; W1 device) ──────────────────────
@@ -612,6 +620,8 @@ export function createProcessCtx(host: ProcessHost, name: ProcessName, rng: Rng)
   };
   const files = (fs: FileSystemId): readonly StoredFileMeta[] => host.files?.(fs) ?? [];
   const readFile = (fs: FileSystemId, path: string): StoredFile | undefined => host.readFile?.(fs, path);
+  // P3c [S29] (ruling RC8 (f)): the device's file-system rule, when the host has one (`?.()` keeps the host as `this`)
+  const hasFileStore = host.hasFileStore === undefined ? undefined : (fs: FileSystemId): boolean => host.hasFileStore?.(fs) ?? false;
 
   const ctx: ProcessCtx = {
     get now(): SimTime {
@@ -762,6 +772,9 @@ export function createProcessCtx(host: ProcessHost, name: ProcessName, rng: Rng)
     clock,
     files,
     readFile,
+    ...(hasFileStore !== undefined ? { hasFileStore } : {}),
+    ...(host.runningImage !== undefined ? { runningImage: () => host.runningImage?.() } : {}),
+    ...(host.ifIndexSource !== undefined ? { ifIndexSource: () => host.ifIndexSource!() } : {}),
   };
   return ctx;
 }

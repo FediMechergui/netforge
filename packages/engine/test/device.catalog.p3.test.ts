@@ -53,7 +53,7 @@ const P3_ORDER: readonly ProcessName[] = [
   'wlan-ap', 'wlan-client', 'capwap-wtp', 'cell-client', 'hdlc', 'ppp',
   'eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp',
   'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp',
-  'vty', 'vty-client', 'logger', 'ntp', 'syslog-server', 'hsrp', 'ospf', 'eigrp', 'ike',
+  'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'snmp-manager', 'syslog-server', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike',
   'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server',
   'http-client', 'http-server', 'restconf', 'traceroute', 'traffic', 'capwap-ac', 'script-host',
 ];
@@ -83,12 +83,12 @@ const NF_WLC_9800 = byType('wlc.nfwlc9800');
 
 describe('the P3 catalog flip: stage, order, registry and contract rows', () => {
   it('CATALOG_STAGE is P3, LATEST_DEFAULTS_PROFILE is P3 since the W7 course flip, and the built-in catalog validates against the registry', () => {
-    expect(CATALOG_STAGE).toBe('P3');
+    expect(CATALOG_STAGE).toBe('P3c');
     // §7 W4: the defaults profile flipped with the course in W7, not at the W4 catalog flip
     expect(LATEST_DEFAULTS_PROFILE).toBe('P3');
     expect(builtInCatalogIssues()).toEqual([]);
-    expect(validateCatalog(ALL_MODELS, ALL_MODULES, { stage: 'P3', processNames: REGISTERED_PROCESSES })).toEqual([]);
-    ALL_MODELS.forEach((m, i) => expect(m).toEqual(defineModel(ALL_MODEL_INPUTS[i]!, 'P3')));
+    expect(validateCatalog(ALL_MODELS, ALL_MODULES, { stage: 'P3c', processNames: REGISTERED_PROCESSES })).toEqual([]);
+    ALL_MODELS.forEach((m, i) => expect(m).toEqual(defineModel(ALL_MODEL_INPUTS[i]!, 'P3c')));
   });
 
   it('PROCESS_ORDER is the §2.1 final order of the approved names, the flips inserting their sixteen daemons only', () => {
@@ -97,7 +97,8 @@ describe('the P3 catalog flip: stage, order, registry and contract rows', () => 
     expect(Object.isFrozen(PROCESS_ORDER)).toBe(true);
     for (const n of [...FLIP_DAEMONS, ...W6_FLIP_DAEMONS]) expect(PROCESS_ORDER, n).toContain(n);
     // never inserted in P3a: the unapproved items' daemons; §9.2 W6 item 40b: [S32] script-host is in, last
-    for (const n of ['ospfv3', 'tftp', 'snmp-agent', 'snmp-manager']) expect(PROCESS_ORDER).not.toContain(n);
+    expect(PROCESS_ORDER.slice(PROCESS_ORDER.indexOf('ntp'), PROCESS_ORDER.indexOf('ntp') + 5)).toEqual(['ntp', 'tftp', 'snmp-agent', 'snmp-manager', 'syslog-server']);
+    expect(PROCESS_ORDER.slice(PROCESS_ORDER.indexOf('ospf'), PROCESS_ORDER.indexOf('ospf') + 3)).toEqual(['ospf', 'ospfv3', 'eigrp']);
     expect(PROCESS_ORDER.at(-1)).toBe('script-host');
     // the constraints §2.1 relies upon
     const at = (n: ProcessName): number => PROCESS_ORDER.indexOf(n);
@@ -134,13 +135,13 @@ describe('the P3 catalog flip: stage, order, registry and contract rows', () => 
     expect(p3Rows('host')).toEqual([p3('vty-client'), p3('traffic')]);
     // §9.2 W6 item 40b: [S32] programmable's one row, script-host (the W6 flip; no tftp, which is [S29])
     expect(p3Rows('programmable')).toEqual([p3('script-host')]);
-    expect(CAPABILITY_PROCESSES.programmable).toEqual([p3('script-host')]);
+    expect(CAPABILITY_PROCESSES.programmable).toEqual([p3('script-host'), { process: 'snmp-manager', since: 'P3c' }]);
     // every other capability has no P3 row: the lightweight AP none (no receive path, D2, D18)
     const withRows: readonly Capability[] = ['host', 'server', 'routing', 'managed-switch', 'wireless-controller', 'programmable'];
     for (const cap of CAPABILITIES) if (!withRows.includes(cap)) expect([cap, p3Rows(cap)]).toEqual([cap, []]);
     // every row naming a flip daemon is since P3, so no P1/P2-stage model derives one
     for (const cap of CAPABILITIES) {
-      for (const row of CAPABILITY_PROCESSES[cap]) if ([...FLIP_DAEMONS, ...W6_FLIP_DAEMONS].includes(row.process)) expect([cap, row.process, row.since]).toEqual([cap, row.process, 'P3']);
+      for (const row of CAPABILITY_PROCESSES[cap]) if (row.since !== 'P3c' && [...FLIP_DAEMONS, ...W6_FLIP_DAEMONS].includes(row.process)) expect([cap, row.process, row.since]).toEqual([cap, row.process, 'P3']);
     }
   });
 
@@ -167,7 +168,7 @@ describe('the P3 catalog flip: stage, order, registry and contract rows', () => 
     expect(PROCESS_TABLES['script-host']).toEqual(['script-runs']);
     // the P2 vlan row is unchanged: the snooping tables are never plain vlan rows
     expect(PROCESS_TABLES.vlan).toEqual(['vlans', 'port-security']);
-    expect(STAGED_PROCESS_TABLES).toEqual([{ process: 'vlan', tables: ['dhcp-snooping', 'arp-inspection'], since: 'P3', requires: 'managed-switch' }]);
+    expect(STAGED_PROCESS_TABLES).toEqual([{ process: 'vlan', tables: ['dhcp-snooping', 'arp-inspection'], since: 'P3', requires: 'managed-switch' }, { process: 'eth-switch', tables: ['storm-control'], since: 'P3c', requires: 'managed-switch' }]);
     expect(Object.isFrozen(STAGED_PROCESS_TABLES)).toBe(true);
   });
 });
@@ -250,11 +251,11 @@ describe('the P3 catalog flip: derived summaries', () => {
     expect(NF_C2960.capabilities).toEqual(['switching', 'managed-switch']);
     expect(NF_C2960.processes).toEqual([
       'eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'acl', 'icmpv4', 'host',
-      'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'restconf',
+      'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'restconf',
     ]);
     expect(isVlanAware(NF_C2960)).toBe(true);
     expect(NF_C2960.tables).toEqual([
-      'cam', 'arp', 'rib', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp', 'stp-bridge',
+      'cam', 'arp', 'rib', 'storm-control', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp', 'stp-bridge',
       'cdp-neighbours', 'lldp-neighbours', 'acl', 'sockets', 'vty-logins', 'ntp-peers', 'clock', 'restconf-log',
     ]);
     expect(NF_C2960.virtualFamilies).toEqual([MANAGED_SWITCH_VLAN_FAMILY, PORT_CHANNEL_FAMILY]);
@@ -270,14 +271,14 @@ describe('the P3 catalog flip: derived summaries', () => {
     expect(NF_C3650.capabilities).toEqual(['switching', 'routing', 'layer3-switch', 'managed-switch']);
     expect(NF_C3650.processes).toEqual([
       'hdlc', 'ppp', 'eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre',
-      'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'hsrp', 'ospf', 'eigrp',
+      'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp',
       'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server',
       'restconf', 'traceroute',
     ]);
     expect(NF_C3650.tables).toEqual([
-      'cam', 'arp', 'rib', 'ppp', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp',
+      'cam', 'arp', 'rib', 'ppp', 'storm-control', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp',
       'stp-bridge', 'cdp-neighbours', 'lldp-neighbours', 'nat', 'acl', 'tunnels', 'rib6', 'nd', 'sockets', 'vty-logins',
-      'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'eigrp-neighbors', 'eigrp-topology',
+      'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'ospf6-interfaces', 'ospf6-neighbors', 'ospf6-lsdb', 'eigrp-neighbors', 'eigrp-topology',
       'ipsec-sa', 'dhcp-bindings', 'dhcpv6-bindings', 'dns-cache', 'restconf-log',
     ]);
     expect(NF_C3650.virtualFamilies?.map((f) => f.family)).toEqual(['Vlan', 'Port-channel', 'Loopback', 'Tunnel']);
@@ -292,13 +293,13 @@ describe('the P3 catalog flip: derived summaries', () => {
     expect(NF_2911.capabilities).toEqual(['routing']);
     expect(NF_2911.processes).toEqual([
       'hdlc', 'ppp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty',
-      'vty-client', 'logger', 'ntp', 'hsrp', 'ospf', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client',
+      'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client',
       'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute',
     ]);
     expect(isVlanAware(NF_2911)).toBe(false);
     expect(NF_2911.tables).toEqual([
       'cam', 'arp', 'rib', 'ppp', 'cdp-neighbours', 'lldp-neighbours', 'nat', 'acl', 'tunnels', 'rib6', 'nd', 'sockets',
-      'vty-logins', 'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'eigrp-neighbors',
+      'vty-logins', 'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'ospf6-interfaces', 'ospf6-neighbors', 'ospf6-lsdb', 'eigrp-neighbors',
       'eigrp-topology', 'ipsec-sa', 'dhcp-bindings', 'dhcpv6-bindings', 'dns-cache', 'restconf-log',
     ]);
     expect(NF_2911.virtualFamilies).toEqual([LOOPBACK_FAMILY, TUNNEL_FAMILY]);

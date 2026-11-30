@@ -18,6 +18,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import type {
   DeviceId,
   DeviceSnapshot,
+  DropRule,
   LinkId,
   Mutation,
   MutationReason,
@@ -125,9 +126,9 @@ const reasonKey = (r: string): MutationReason => (r in REASON_ICON ? (r as Mutat
 
 // ── hop model ───────────────────────────────────────────────────────────────
 
-type ItemKind = 'origin' | 'rx' | 'mut' | 'tx' | 'drop' | 'consumed';
+type ItemKind = 'origin' | 'rx' | 'mut' | 'permit' | 'tx' | 'drop' | 'consumed';
 
-const RANK: Record<ItemKind, number> = { origin: 0, rx: 1, mut: 2, tx: 3, drop: 4, consumed: 5 };
+const RANK: Record<ItemKind, number> = { origin: 0, rx: 1, mut: 2, permit: 2, tx: 3, drop: 4, consumed: 5 };
 
 interface Item {
   t: SimTime;
@@ -148,7 +149,8 @@ export interface Hop {
   inPorts: PortId[];
   outPorts: PortId[];
   mutations: Mutation[];
-  drop?: { reason: string; detail?: string };
+  drop?: { reason: string; detail?: string; rule?: DropRule };
+  permits?: { list: string; family: 4 | 6; seq: string; text: string; iface: string; dir: string }[];
   consumedBy?: string;
   /** Wire time of the frame leaving this hop. */
   wire?: { link: LinkId; ns: SimTime };
@@ -167,6 +169,11 @@ export function buildHops(pdu: PduJson, events: readonly TraceEvent[]): Hop[] {
   items.push({ t: originT, kind: 'origin', order: 0, device: pdu.meta.origin });
 
   events.forEach((ev, i) => {
+    if (ev.kind === 'tableWrite' && ev.table === 'acl' && ev.row['lastPdu'] === pdu.id && ev.row['action'] === 'permit'
+      && typeof ev.row['matches'] === 'number' && ev.row['matches'] !== ev.previous?.['matches'] && ev.row['lastAt'] === ev.t) {
+      items.push({ t: ev.t, kind: 'permit', order: i + 1, device: ev.device, ev });
+      return;
+    }
     if (pduIdOf(ev) !== pdu.id) return;
     const order = i + 1;
     switch (ev.kind) {
@@ -227,7 +234,18 @@ export function buildHops(pdu: PduJson, events: readonly TraceEvent[]): Hop[] {
       case 'drop':
         if (ev?.kind === 'drop') {
           cur.drop = ev.detail !== undefined ? { reason: ev.reason, detail: ev.detail } : { reason: ev.reason };
+          if (ev.rule !== undefined) cur.drop.rule = ev.rule;
           if (ev.port !== undefined) pushUnique(cur.inPorts, ev.port);
+        }
+        break;
+      case 'permit':
+        if (ev?.kind === 'tableWrite') {
+          const row = ev.row;
+          if (typeof row['list'] === 'string' && typeof row['entry'] === 'string') {
+            (cur.permits ??= []).push({ list: row['list'], family: row['family'] === 6 ? 6 : 4,
+              seq: String(row['seq'] ?? row['implicit'] ?? 'implicit'), text: row['entry'],
+              iface: String(row['lastIface'] ?? ''), dir: String(row['lastDir'] ?? '') });
+          }
         }
         break;
       case 'consumed':
@@ -349,7 +367,7 @@ export function Provenance({ pduId, following = false }: ProvenanceProps) {
 
   const focusId = following ? pduId : (override ?? pduId);
   const { pdu, missing } = usePduJson(focusId);
-  const events = useStore((s) => s.events);
+  const events = useStore((s) => s.timeline?.review != null ? s.timeline.reviewEvents : s.events);
   const pduCount = useStore((s) => s.snapshot?.pduCount ?? 0);
   const devices = useDeviceIndex();
   const family = useFamily(pdu, pduCount);
@@ -537,12 +555,27 @@ const HopColumn = memo(function HopColumn({ hop, devices }: { hop: Hop; devices:
         <>
           <div className="prov-drop-reason">✗ {DROP_LABEL[hop.drop.reason] ?? hop.drop.reason}</div>
           {hop.drop.detail !== undefined && <div className="prov-drop-detail">{hop.drop.detail}</div>}
+          {hop.drop.rule !== undefined && <PolicyStop rule={hop.drop.rule} device={device} />}
         </>
       )}
+      {hop.permits?.map((permit, i) => <button type="button" className="chip tiny" key={i} title={`${permit.text}; ${permit.iface} ${permit.dir}`} onClick={() => {
+        if (device !== undefined) { store.getState().select({ kind: 'device', id: device }); openDeviceTab('tables', `${permit.family}:${permit.list}`); }
+      }}>Permit · IPv{permit.family} ACL {permit.list} · {permit.seq}</button>)}
       {hop.consumedBy !== undefined && <div className="prov-drop-detail">✓ accepted by {hop.consumedBy}</div>}
     </div>
   );
 });
+
+export function PolicyStop({ rule, device }: { rule: DropRule; device: DeviceId | undefined }) {
+  return <div className="prov-policy-stop">
+    <strong>Why it stopped here</strong>
+    <p>{rule.text}</p>
+    {device !== undefined && <button type="button" className="link-btn" onClick={() => {
+      store.getState().select({ kind: 'device', id: device });
+      openDeviceTab(rule.kind === 'acl' ? 'tables' : 'config', rule.kind === 'acl' && rule.list !== undefined ? `${rule.family ?? 4}:${rule.list}` : rule.config?.line.join(' '));
+    }}>{rule.kind === 'acl' ? 'Open access lists' : 'Open policy configuration'}</button>}
+  </div>;
+}
 
 /** @since P3 (R57(b)) Open the Packet inspector on the packet as this stop sent it. */
 function InspectLegButton({ leg }: { leg: EventOf<'frameTx'> }) {

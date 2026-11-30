@@ -71,10 +71,11 @@ const CCNA1_ORDER = [
 ];
 
 describe('curriculum catalogue', () => {
-  // P3 W7 (ARCHITECTURE-P3 §9.2 item 43): CCNA 3 is attached and available; the planned card is now the next level,
-  // the security track (§8.5 P11), so the planned-course pins below hold for it.
-  it('lists CCNA 1, CCNA 2 and CCNA 3 as available with modules, and the next level as planned with none', () => {
-    expect(COURSES.map((c) => c.id)).toEqual(['ccna1', 'ccna2', 'ccna3', 'security']);
+  // P3 W7 keeps the CCNA courses stable; the approved P4/P5 roadmap is appended after them.
+  it('lists the three CCNA courses before the in-progress and planned roadmap courses', () => {
+    expect(COURSES.map((c) => c.id)).toEqual([
+      'ccna1', 'ccna2', 'ccna3', 'security-foundations', 'cyberops', 'network-security', 'ethical-hacker', 'encor', 'enarsi',
+    ]);
     for (const course of COURSES) {
       expect(course.level.length).toBeGreaterThan(0);
       expect(course.title.length).toBeGreaterThan(0);
@@ -90,7 +91,9 @@ describe('curriculum catalogue', () => {
     expect(ccna1().status).toBe('available');
     expect(courseById('ccna2')?.status).toBe('available');
     expect(courseById('ccna3')?.status).toBe('available');
-    expect(courseById('security')?.status).toBe('planned');
+    expect(courseById('security')?.id).toBe('security-foundations');
+    expect(courseById('security')?.status).toBe('in-progress');
+    expect(courseById('enarsi')?.status).toBe('in-progress');
   });
 
   it('keeps ids unique and kebab-case', () => {
@@ -157,8 +160,8 @@ describe('curriculum catalogue', () => {
  * these run over `COURSES` rather than over any map.
  */
 describe('assembled courses carry their content', () => {
-  it('gives every lesson of an available course a written body', () => {
-    for (const course of COURSES.filter((c) => c.status === 'available')) {
+  it('gives every lesson that is exposed to learners a written body', () => {
+    for (const course of COURSES.filter((c) => c.status !== 'planned')) {
       const empty = lessonsOf(course)
         .filter((l) => l.theory.trim() === '')
         .map((l) => l.id);
@@ -167,7 +170,7 @@ describe('assembled courses carry their content', () => {
   });
 
   it('announces no lessons on a course that is only planned', () => {
-    for (const course of COURSES.filter((c) => c.status !== 'available')) {
+    for (const course of COURSES.filter((c) => c.status === 'planned')) {
       expect(lessonsOf(course), `${course.id} is planned but ships lessons`).toEqual([]);
     }
   });

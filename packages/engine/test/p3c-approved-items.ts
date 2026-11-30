@@ -29,21 +29,11 @@ export const P3C_WAVES = ['W0', 'W0h', 'W1a', 'W1b', 'W1c', 'W2a', 'W2b', 'W3a',
 export type P3cWave = (typeof P3C_WAVES)[number];
 
 /** @since P3c The wave the build has reached (advanced by the lead in each wave's integrate run). */
-export const P3C_CURRENT_WAVE: P3cWave = 'W0';
+export const P3C_CURRENT_WAVE: P3cWave = 'W7';
 
 /**
  * The P3c fact and neighbour entries that stay undefined until their adapter item lands (ARCHITECTURE-P3C RC1 (i)).
  * The item that fills one removes it from these lists in the same change.
  */
-export const P3C_PENDING_PROTOCOLS: readonly NeighborProtocol[] = ['ospfv3'];
-export const P3C_PENDING_FACTS: readonly LabFactName[] = [
-  'ospf.abr',
-  'ospf.asbr',
-  'ospfv3.routerId',
-  'ospfv3.ifaceArea',
-  'ospfv3.ifaceCost',
-  'ipsg.enabled',
-  'storage.file',
-  'device.imageVersion',
-  'device.configRegister',
-];
+export const P3C_PENDING_PROTOCOLS: readonly NeighborProtocol[] = [];
+export const P3C_PENDING_FACTS: readonly LabFactName[] = [];

@@ -178,7 +178,7 @@ describe('the adjacency underlay', () => {
     // The passive LAN has one OSPF end (R1) and no neighbour: listed, nothing drawn.
     expect(buildOspfOverlay(snap, { now: U }).links.find((l) => l.link === 'lan1')).toMatchObject({ state: 'down', weight: 'none', ends: ['a'] });
     const plain = snapshot([device('pc1', 0, 0, [routed('Gi0', 'x')]), device('pc2', 0, 0, [routed('Gi0', 'x')])], [link('x', ['pc1', 'Gi0'], ['pc2', 'Gi0'])]);
-    expect(buildOspfOverlay(plain, { now: 0 })).toEqual({ area: null, areas: [], zones: [], ports: [], links: [] });
+    expect(buildOspfOverlay(plain, { now: 0 })).toEqual({ family: 4, abrs: [], area: null, areas: [], zones: [], ports: [], links: [] });
   });
 
   it('on a LAN, shows the router’s most advanced neighbour on the switch cable, and 2W between two DROthers', () => {

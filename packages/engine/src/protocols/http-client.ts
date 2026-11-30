@@ -225,6 +225,8 @@ interface ApiCall {
   buf: Uint8Array;
   status?: number;
   error?: string;
+  /** [S27] Only GUI API calls retain the response; other owners receive it as before. */
+  response?: { reason: string; headers: readonly (readonly [string, string])[]; body: string };
 }
 
 const apiSocketOf = (c: ApiCall): SocketId => (c.serial === 0 ? `${NAME}#api:${c.token}` : `${NAME}#api:${c.token}.${c.serial}`);
@@ -347,6 +349,7 @@ export function createHttpClient(): Process {
 
   /** The owner's answer: text to the CLI session (owner 'cli'), else `http.result` to the owning process. */
   function callAnswer(c: ApiCall, text: string, ev: HttpResultEvent): Action[] {
+    if (c.owner === 'gui') return [];
     if (c.owner === CLI_OWNER) {
       return c.session === undefined ? [] : [{ type: 'cliOutput', session: c.session, text }, { type: 'cliDone', session: c.session }];
     }
@@ -363,6 +366,7 @@ export function createHttpClient(): Process {
     const status = m.status ?? 0;
     const reason = m.reason ?? '';
     c.status = status;
+    if (c.owner === 'gui') c.response = { reason, headers: httpHeaderPairs(m.headers), body: m.body };
     const body = UTF8_ENCODER.encode(m.body);
     debug(ctx, `${c.token}: ${c.method} ${c.url}: ${status} ${reason} from ${c.address ?? '?'}, ${body.length} bytes`, { token: c.token, status, bytes: body.length });
     return callFinish(
@@ -520,6 +524,7 @@ export function createHttpClient(): Process {
         ...(c.address !== undefined ? { address: c.address } : {}),
         ...(c.status !== undefined ? { status: c.status } : {}),
         ...(c.error !== undefined ? { error: c.error } : {}),
+        ...(c.response !== undefined ? { reason: c.response.reason, headers: c.response.headers.map(([name, value]) => [name, value]), body: c.response.body } : {}),
       };
     }
     return view;
