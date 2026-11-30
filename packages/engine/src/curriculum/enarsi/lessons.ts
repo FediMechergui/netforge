@@ -44,4 +44,11 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
       },
     ],
   },
+  {
+    id: 'enarsi-route-selection', title: 'Route selection and recursion',
+    summary: 'Trace the selected route to an outgoing link and diagnose how its next hop changes during an outage.',
+    lessons: [{ id: 'enarsi-rib', title: 'Repair a recursive route to headquarters',
+      outcome: 'Distinguish candidates from installed routes, fix a self-referencing next hop and verify withdrawal after the last resolver disappears.',
+      theory: '', lab: 'enarsi-rib', estimatedMinutes: 28, topic: 'Route selection and recursion' }],
+  },
 ];

@@ -8,9 +8,13 @@ The product owner requested completion of all planned features, courses and labs
 
 ## Latest continuation — 2026-11-30
 
+The fifth ENARSI exercise, `enarsi-rib`, starts with a self-referencing service route and reversed circuit preference. Learners use `show ip route ADDRESS` to look up the installed prefix and resolved outgoing link. The grader tests the primary and standby circuits, removal of the last resolver, return traffic and a working shortcut that bypasses the required next hop.
+
 CyberOps now includes `soc-log-query` and `soc-correlate`. The Endpoint workspace reads identity, process, DNS and flow records from a school log archive. An analyst can filter by event time, save a query, rerun it and investigate the difference between a recorded join and an inferred network relationship. The grader checks the analyst’s observed results and handoff against the original evidence.
 
 Older EIGRP neighbor snapshots retain their original columns until a stub peer appears. HSRP retains the original priority event for groups without interface tracking. The exact-replay suite now runs the published CyberOps, Network Defense, Security Foundations, Ethical Assessment, ENCOR and ENARSI topologies alongside the original CCNA worlds.
+
+The school’s isolated Docker grader replayed the submitted journals for `soc-log-query`, `soc-correlate` and `enarsi-rib`. Each untouched attempt earned 0/100 and each solved attempt earned 100/100. The browser also completed all three exercises on the Compose site. The routing exercise rejects a direct static shortcut that still allows a successful ping.
 
 Security Operations now includes `soc-evidence`. The analyst computes the SHA-256 of the original UTF-8 log, checks the owner’s receipt, annotates provenance and hands custody to a second account. The archivist exports a downloadable JSON package containing the source and ordered custody entries. Verification checks the byte count and digests, custody order and exporting account. The grader compares the verified manifest with the recorded export. Security Foundations also includes two actual files for learners to hash in its integrity lesson.
 
@@ -25,6 +29,19 @@ SEC-07 now has an IPFIX format/collector slice and a first real simulated networ
 Network Defense has nine registered lessons. In `def-rspan`, learners carry a branch conversation across two tagged trunks to an untagged analyzer port. The grader checks a working service, the source and destination sessions, both observation directions and isolation from an ordinary workstation. The shipping catalog now makes IPFIX available on managed switching and routed NFOS devices. Both the browser worker and the school grader use this catalog. An unconfigured IP stack sends no samples to the telemetry process. The five focused engine files pass 51 tests. On the built web app, both lessons graded 0/100 from a fresh world and 100/100 after configuration through the interactive consoles.
 
 P3b, P4 and P5 have requirements in `netforge-spec.md` and the deferred lists of the P3/P3C briefs. `ARCHITECTURE-P3B.md` defines the school deployment and its delivery gates. `ARCHITECTURE-P4.md` and `ARCHITECTURE-P5.md` define implementation units and lesson/exercise inventories. The platform foundation, studio, assessment, live classroom and LTI services are implemented and locally verified. CSV roster reconciliation and hosted SCORM 1.2 export are implemented and locally verified; optional school identity/SAML brokering is implemented and locally verified; analytics, pilot calibration, account export/deletion and retention are implemented and locally released; cybersecurity endpoint/range foundations and the desktop are integrated and locally verified. Security Foundations now has twelve in-progress lessons and graded labs; other cybersecurity and CCNP course content and labs remain unfinished. Completion requires working features, authored instruction, solved and wrong-answer lab verification, objective coverage and release checks.
+
+## Cybersecurity and CCNP course coverage
+
+The catalog includes 42 exercises across these six courses. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
+
+| Course | Published exercises | Registered roadmap IDs / planned |
+|---|---:|---:|
+| Security Foundations | 12 | 12 / 12 |
+| Security Operations | 9 | 7 / 16 |
+| Network Defense | 9 | 8 / 16 |
+| Ethical Assessment | 3 | 3 / 12 |
+| Enterprise Core | 4 | 1 / 26 |
+| Advanced Routing and Services | 5 | 2 / 24 |
 
 ## Delivery sequence
 
@@ -44,7 +61,7 @@ P3b, P4 and P5 have requirements in `netforge-spec.md` and the deferred lists of
 | P4 courses | Security foundations/Junior Analyst, security operations, network defense and ethical assessment: objective maps, lessons, graded exercises, solutions and negative tests | Security Foundations has 12 lessons and labs, Security Operations has 9, Network Defense has 9 and Ethical Assessment has 3. The remaining inventories and P4 exit gate are open. |
 | P5 routing | Route policy, redistribution, BGP, advanced OSPF/EIGRP, IPv6 variants, PBR, IP SLA, tracking, VRF | HSRP line-protocol tracking, EIGRP variance and partial stub query-boundary behavior are implemented; other routing inventory remains pending |
 | P5 enterprise | Multicast/RPF, redundancy, advanced VPN, DMVPN, campus and conceptual overlays, QoS, NAT64/DNS64, NETCONF, controller automation | HSRP tracking is locally simulated; other enterprise feature units remain pending |
-| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has four lessons/labs and 13 task-mapped objectives. Advanced Routing and Services has four lessons/labs and 12 task-mapped objectives covering DUAL recovery, variance, stub boundaries and summarization. The remaining inventories and P5 exit gate are open. |
+| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has four lessons/labs and 13 task-mapped objectives. Advanced Routing and Services has five lessons/labs and 15 task-mapped objectives covering recursive route selection and withdrawal, DUAL recovery, variance, stub boundaries and summarization. The remaining inventories and P5 exit gate are open. |
 
 P6 ecosystem work (marketplace, SDK, imports, mobile and deeper internationalization) is tracked separately from the clarified scope through CCNP. Explicitly conceptual topics in the specification remain conceptual; they must have complete interactive teaching tools, not unsupported emulation claims.
 

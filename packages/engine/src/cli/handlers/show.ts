@@ -41,6 +41,7 @@ import type { EgressQueueView } from '../../contracts/link.js';
 import type { PortKind, PortView } from '../../contracts/port.js';
 import type { ArpRow, CamRow, Dot11AssocRow, PppFsmState, PppRow, RouteRow, TunnelDownReason, TunnelRow } from '../../contracts/tables.js';
 import { ipv4ToU32, isIpv4, macToDotted } from '../../contracts/addr.js';
+import { lpmRows, routeEgress } from '../../core/lpm.js';
 import { KIND_CONNECTOR, ROLE_TRAITS, type SlotType } from '../../contracts/catalog.js';
 import { radioModeOf, type RadioMode, type RadioPortView } from '../../contracts/rf.js';
 import { MODULE_MODELS } from '../../device/catalog/modules.js';
@@ -606,6 +607,18 @@ export const ROUTE_SOURCE_EMPTY_TEXT: Readonly<Record<string, string>> = Object.
 /** `show ip route [static]` (the `static` filter since P2, ARCHITECTURE-P2 §5.4, keeps the legend and default line). */
 const showIpRoute: CommandHandler = (ctx, args) => {
   const all = sortedRouteRows(ctx);
+  const destination = args.destination;
+  if (destination !== undefined) {
+    const route = lpmRows(all, destination).winner;
+    if (route === undefined) return { output: `No installed route matches ${destination}.` };
+    const lines = [`Longest match for ${destination}`, renderRoute(route), ...renderRoutePaths(route)];
+    if (route.discard) lines.push('Forwarding action: discard');
+    else if (route.nextHop !== undefined && (route.paths?.length ?? 0) < 2) {
+      const egress = routeEgress(all, destination);
+      if (egress !== undefined) lines.push('Resolved outgoing interface: ' + egress);
+    }
+    return { output: lines.join('\n') };
+  }
   const source = args[ROUTE_SOURCE_ARG];
   const rows = source === undefined ? all : all.filter((r) => r.source === source);
   // P3 (D11): the second legend line only when a routing process is configured

@@ -1,6 +1,15 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENARSI_THEORY: LessonTheoryMap = {
+  'enarsi-rib': [
+    '## Start with the missing destination', '',
+    'A configured route is a candidate for the routing information base (RIB). To install a next-hop static, the router needs a way to reach the next hop. If the only matching route is the entry being resolved, following it would return to the same lookup. Check the configured line, then look up its next hop separately.',
+    '', '## Make two routing decisions', '',
+    'Suppose a service prefix points to a remote loopback. The first lookup selects the service prefix. The second resolves the loopback to a reachable link. Two candidates for the same loopback prefix can have different administrative distances. The lower distance is preferred while usable. A longer matching prefix still wins over a shorter one when forwarding a packet.',
+    'For example, if the Ethernet candidate has distance 10 and a serial candidate has distance 80, loss of Ethernet can install the serial candidate. The service route can retain its logical next hop while forwarding changes links. Withdraw the final resolver and the dependent route should leave the RIB.',
+    '', '## Verify the outage boundaries', '',
+    'Compare the service and loopback lookups before each failure. Check the route owner, prefix length, distance and next hop. Test a return packet too. A single successful ping can conceal a wrong distance, an overly broad default or a shortcut around the loopback. This lab checks each of those details on the branch and repeats the traffic test after outages.',
+  ].join('\n'),
   'enarsi-eigrp-dual': [
     '## Read the topology before the maintenance window', '',
     'A route can carry traffic through its primary link while its backup circuit is unusable. Begin with the peer table. A passive interface advertises its network through other neighbors, but suppresses the hellos needed to form an adjacency on that link. Restore peering before trusting any advertised backup metric.',

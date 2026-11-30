@@ -4,6 +4,7 @@ import type { TopologyDevice } from '../../contracts/topology.js';
 import { pcConfig } from './templates.js';
 import { PC, device, link, section } from './kit.js';
 import { ccna3EigrpFeasibleSuccessor } from './ccna3/eigrp.js';
+import { enarsiRib } from './enarsi-rib.js';
 
 const baseSolution = ccna3EigrpFeasibleSuccessor.solution ?? {};
 const EIGRP_STUB_LAN = '10.4.0.0/24';
@@ -363,4 +364,4 @@ export const enarsiEigrpDual: ScenarioInfo = {
   solution: { R3: ['router eigrp 100', 'no passive-interface GigabitEthernet0/0', 'exit', 'interface GigabitEthernet0/1', 'no delay', 'exit'] },
 };
 
-export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual];
+export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual, enarsiRib];

@@ -10,6 +10,12 @@ export interface EnarsiObjective {
 }
 
 export const ENARSI_OBJECTIVES: readonly EnarsiObjective[] = [
+  { id: 'P5.ENARSI.rib.resolver', text: 'Select the intended loopback route by distance and outgoing link.',
+    course: 'enarsi', lesson: 'enarsi-rib', lab: 'enarsi-rib', task: 'resolver', prerequisites: [], fidelity: 'simulated' },
+  { id: 'P5.ENARSI.rib.service', text: 'Resolve the service prefix through the loopback and verify return traffic.',
+    course: 'enarsi', lesson: 'enarsi-rib', lab: 'enarsi-rib', task: 'service', prerequisites: ['P5.ENARSI.rib.resolver'], fidelity: 'simulated' },
+  { id: 'P5.ENARSI.rib.withdraw', text: 'Verify the alternate candidate and withdrawal of the dependent route.',
+    course: 'enarsi', lesson: 'enarsi-rib', lab: 'enarsi-rib', task: 'withdraw', prerequisites: ['P5.ENARSI.rib.service'], fidelity: 'simulated' },
   {
     id: 'P5.ENARSI.dual.repair-peer', text: 'Restore the missing EIGRP adjacency without disturbing the working primary route.',
     course: 'enarsi', lesson: 'enarsi-eigrp-dual', lab: 'enarsi-eigrp-dual', task: 'repair-peer', prerequisites: [], fidelity: 'simulated',
