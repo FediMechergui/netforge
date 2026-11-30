@@ -3,7 +3,7 @@ services:
     name: netforge-learning
     runtime: static
     branch: p3c
-    buildCommand: npm run build -w @netforge/web
+    buildCommand: npm ci --include=dev && npm run build -w @netforge/web
     staticPublishPath: apps/web/dist
     autoDeployTrigger: commit
     routes:

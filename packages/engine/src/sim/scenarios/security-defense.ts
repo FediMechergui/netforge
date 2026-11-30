@@ -226,7 +226,7 @@ function ipv6GuardSwitchConfig(): string {
 function ipv6RouterConfig(hostname: string, linkLocal: string, address: string, prefix: string, pool: string): string {
   return configText([
     [`hostname ${hostname}`, 'ipv6 unicast-routing'],
-    [`ipv6 dhcp pool ${pool}`, `address prefix ${prefix} lifetime 86400 3600`, `dns-server ${address}`],
+    section(`ipv6 dhcp pool ${pool}`, [`address prefix ${prefix} lifetime 86400 3600`, `dns-server ${address}`]),
     section('interface GigabitEthernet0/0', [
       `ipv6 address ${linkLocal} link-local`,
       `ipv6 address ${address}/64`,

@@ -54,7 +54,7 @@ describe('[C1] EIGRP', () => {
   it('router eigrp is its own identity-2 slot beside router ospf, and renders its children in EIGRP_CHILD_ORDER', () => {
     expect(shape(GLOBAL, 'router eigrp 100')).toBe('2/single/section:config-router-eigrp');
     expect(modeForContext(EIGRP)).toBe('config-router-eigrp');
-    expect(EIGRP_CHILD_ORDER).toEqual(['eigrp', 'metric', 'network', 'passive-interface', 'no passive-interface', 'maximum-paths']);
+    expect(EIGRP_CHILD_ORDER).toEqual(['eigrp', 'metric', 'network', 'passive-interface', 'no passive-interface', 'maximum-paths', 'variance']);
     const ast = createConfigAst();
     ast.set(GLOBAL, t('router ospf 1'));
     ast.set([['router', 'ospf', '1']], t('network 10.0.0.0 0.0.0.255 area 0'));

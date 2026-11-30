@@ -281,7 +281,7 @@ describe('inventory and status tables', () => {
     // the P0 show list plus (ARCHITECTURE-P2 §9.2 W4 item 18) `access-lists` and `standby`, and (ARCHITECTURE-P3 §9.2 W2
     // item 21b, the W2 subset of item 21's priv-exec show list) `class-map`, `clock` and `policy-map`, and (W3 item 30e)
     // item 21's final list, and (W6a integration, item 40h: ruling R56) the bare `show controllers` form
-    expect(tokens(r1, 'show ')).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'users', 'version']);
+    expect(tokens(r1, 'show ')).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version']);
     expect(ok(r1, 'show interfaces serial0/0/0').args.iface).toBe('Serial0/0/0');
   });
 

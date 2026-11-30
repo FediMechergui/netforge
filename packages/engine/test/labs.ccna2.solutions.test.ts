@@ -191,11 +191,11 @@ describe('CCNA2 labs: the catalogue', () => {
     const t = TEMPLATES.length;
     const c1 = CCNA1_LABS.length;
     // P3 §9.2 W5 item 38: the CCNA 3 labs follow, pinned by reference to the arrays
-    expect(SCENARIOS.length).toBe(t + c1 + CCNA2_LABS.length + CCNA3_LABS.length);
+    expect(SCENARIOS.slice(t + c1 + CCNA2_LABS.length + CCNA3_LABS.length).every(lab => lab.category === 'ccnp-lab' || lab.category === 'security-lab')).toBe(true);
     expect(SCENARIOS.slice(0, t)).toEqual(TEMPLATES);
     expect(SCENARIOS.slice(t, t + c1)).toEqual(CCNA1_LABS);
     expect(SCENARIOS.slice(t + c1, t + c1 + CCNA2_LABS.length)).toEqual(CCNA2_LABS);
-    expect(SCENARIOS.slice(t + c1 + CCNA2_LABS.length)).toEqual(CCNA3_LABS);
+    expect(SCENARIOS.slice(t + c1 + CCNA2_LABS.length, t + c1 + CCNA2_LABS.length + CCNA3_LABS.length)).toEqual(CCNA3_LABS);
     expect(new Set(SCENARIOS.map((s) => s.name)).size).toBe(SCENARIOS.length);
   });
 

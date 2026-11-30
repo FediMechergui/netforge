@@ -11,7 +11,7 @@ function clock(sim: Simulation, time: string) {
 }
 describe('Time-based filtering on real routed packets', () => {
   it('replays clock changes and scheduled packet decisions with exact trace and snapshots', () => {
-    const sim = createStagedSimulation({ seed: 501, stage: 'P3c' });
+    const sim = createStagedSimulation({ seed: 501, stage: 'P4' });
     sim.addDevice({ id: 'r', type: 'router.nf2911', name: 'R1' });
     sim.addDevice({ id: 'pc', type: 'pc.nfpc', name: 'PC' });
     sim.addLink({ id: 'wire', a: { device: 'r', port: ACL_IN }, b: { device: 'pc', port: 'GigabitEthernet0' } }); sim.runFor(100 * SEC);
@@ -19,7 +19,7 @@ describe('Time-based filtering on real routed packets', () => {
     expect(sim.configure('pc', ['ip address 10.0.0.2 255.255.255.0']).ok).toBe(true);
     clock(sim, '08:00:00'); expect(ping(sim, 'pc', '10.0.0.1').text).toContain('received 5');
     clock(sim, '09:00:00'); expect(ping(sim, 'pc', '10.0.0.1').text).toContain('received 0');
-    const replay = createReplay(sim.journal()); expect(replay.advance(sim.position()).reached).toBe(true);
+    const replay = createReplay(sim.journal(), { traceCapacity: 10_000 }); expect(replay.advance(sim.position()).reached).toBe(true);
     expect(replay.sim.snapshot()).toEqual(sim.snapshot()); expect(replay.sim.trace(0).events).toEqual(sim.trace(0).events);
   });
   it('changes IPv4 and IPv6 filtering at the device clock boundary with matching grading evidence', () => {

@@ -75,7 +75,7 @@ const p3TableNames = (): Set<string> => new Set(Object.values(TABLE_DESCRIPTORS)
  */
 function p3OnlyProcess(capabilities: readonly string[], process: string): boolean {
   const rows = capabilities.flatMap((c) => (CAPABILITY_PROCESSES[c as Capability] ?? []).filter((r) => r.process === process));
-  return rows.length > 0 && rows.every((r) => (r.since === 'P3' || r.since === 'P3c'));
+  return rows.length > 0 && rows.every((r) => (r.since === 'P3' || r.since === 'P3c' || (r.since === 'P4' && r.process === 'ipfix')));
 }
 
 /**
@@ -182,7 +182,7 @@ describe('eth-switch P0 parity on p2.world (VLAN-aware path, P1 profile)', () =>
       const managedSwitch = (r: string): boolean => p2.snapshot.devices.find((d) => r.startsWith(`${d.id}: `))?.capabilities.includes('managed-switch') === true;
       for (const r of removed) {
         if (managedSwitch(r) && /: (process (udp|tcp)|table sockets)$/.test(r)) continue;
-        expect(r, r).toMatch(new RegExp(`: (process (vlan|${p3Processes})|table (vlans|port-security|${p3Tables})|capability managed-switch|panel .+|role .+)$`));
+        expect(r, r).toMatch(new RegExp(`: (process (vlan|ipfix|${p3Processes})|table (vlans|port-security|${p3Tables})|capability managed-switch|panel .+|role .+)$`));
       }
 
       // and the P0 golden is contained in the p2.world run exactly as accept.p05.determinism checks it

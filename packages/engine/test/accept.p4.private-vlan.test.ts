@@ -9,7 +9,7 @@ const config=(sim:Simulation,id:string,lines:string[])=>{const r=sim.configure(i
 const domain=['vlan 101','private-vlan isolated','exit','vlan 102,103','private-vlan community','exit','vlan 100','private-vlan primary','private-vlan association 101-103','exit'];
 const members=[['a',101],['b',101],['c',102],['d',102],['e',103],['gateway',0]] as const;
 function world(two=false,svi=false){
-  const sim=createStagedSimulation({stage:'P3c',seed:455});
+  const sim=createStagedSimulation({stage:'P4',seed:455});
   sim.addDevice({id:'sw',type:svi?'mlswitch.nfc3650-24':'switch.nfc2960',name:'SW'});
   if(two){sim.addDevice({id:'remote',type:'switch.nfc2960',name:'REMOTE'});sim.addLink({id:'trunk',a:{device:'sw',port:'GigabitEthernet0/1'},b:{device:'remote',port:'GigabitEthernet0/1'}});}
   members.forEach(([id],i)=>{sim.addDevice({id,type:'pc.nfpc',name:id.toUpperCase()});sim.addLink({id,a:{device:id,port:'GigabitEthernet0'},b:{device:two&&['b','d','e'].includes(id)?'remote':'sw',port:`${svi?'GigabitEthernet1/0/':'FastEthernet0/'}${i+1}`}});});

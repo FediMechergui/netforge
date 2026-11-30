@@ -12,8 +12,8 @@ type Node=
   | {kind:'lambda';parameters:string[];body:Node};
 
 const forbidden=new Set(['__proto__','prototype','constructor','eval','Function','globalThis','window','document','process','require','import','new','this','super','class','function','async','await','yield','delete','while','for','do','try','throw']);
-const roots=new Set(['devices','links','now','device','endpoint','config','table','Math','Number','String','Boolean','undefined']);
-const helpers=new Set(['device','endpoint','config','table','Number','String','Boolean']);
+const roots=new Set(['devices','links','now','device','endpoint','range','config','table','Math','Number','String','Boolean','undefined']);
+const helpers=new Set(['device','endpoint','range','config','table','Number','String','Boolean']);
 const math=new Set(['abs','floor','ceil','round','min','max','sqrt','trunc']);
 const precedence:Record<string,number>={'??':1,'||':2,'&&':3,'===':4,'!==':4,'<':5,'<=':5,'>':5,'>=':5,'+':6,'-':6,'*':7,'/':7,'%':7};
 function fail(message:string):never{throw new Error('Expression: '+message);}
@@ -111,7 +111,7 @@ function children(value:Node):Node[]{
 export function validateExpression(source:string):void{compile(source);}
 /** Snapshot/table observations need recorded state; configuration-only predicates can grade a saved topology. */
 export function expressionNeedsEvidence(source:string):boolean{
-  const pending=[compile(source)];while(pending.length){const node=pending.pop()!;if(node.kind==='name'&&['devices','links','now','device','endpoint','table'].includes(node.name))return true;pending.push(...children(node));}return false;
+  const pending=[compile(source)];while(pending.length){const node=pending.pop()!;if(node.kind==='name'&&['devices','links','now','device','endpoint','range','table'].includes(node.name))return true;pending.push(...children(node));}return false;
 }
 export interface ExpressionContext {
   readonly devices:readonly unknown[];
@@ -119,6 +119,8 @@ export interface ExpressionContext {
   readonly now:number;
   readonly device:(name:string)=>unknown;
   readonly endpoint?:(name:string)=>unknown;
+  /** Range evidence visible to the assigned learner. */
+  readonly range?:()=>unknown;
   readonly config:(name:string,path:string)=>readonly string[];
   readonly table:(name:string,table:string)=>readonly unknown[];
 }
@@ -164,8 +166,12 @@ export function evaluateExpression(source:string,context:ExpressionContext):bool
             if(args.length!==1||args[0]!==null&&typeof args[0]==='object')fail('conversion needs one primitive value.');
             return callee.name==='Number'?numeric(Number(args[0])):callee.name==='String'?string(String(args[0])):Boolean(args[0]);
           }
-          const count=['device','endpoint'].includes(callee.name)?1:2;if(args.length!==count)fail(callee.name+' needs '+count+' arguments.');
           if(++helperCalls>128)throw new ExpressionLimitError('evaluation exceeded 128 state reads.');
+          if(callee.name==='range'){
+            if(args.length!==0 || !context.range) return fail('range() requires a range context and takes no arguments.');
+            return context.range();
+          }
+          const count=['device','endpoint'].includes(callee.name)?1:2;if(args.length!==count)fail(callee.name+' needs '+count+' arguments.');
           if(callee.name==='device')return context.device(string(args[0]));
           if(callee.name==='endpoint'){
             if(context.endpoint===undefined)fail('the endpoint helper is unavailable in this context.');

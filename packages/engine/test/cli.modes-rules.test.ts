@@ -71,7 +71,7 @@ describe('modes', () => {
       'config', 'config-if', 'config-line', 'dhcp-config', 'config-router', 'config-subif', 'config-vlan', 'config-if-range',
       'config-dhcpv6', 'config-std-nacl', 'config-wlan', 'config-wlc-if', 'config-ext-nacl', 'config-cmap', 'config-pmap',
       'config-pmap-c', 'config-router-eigrp', 'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile',
-      'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection',
+      'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-time-range',
     ]);
     expect(modesOfClass('exec', { grammar: 'host' })).toEqual(['user-exec']);
   });

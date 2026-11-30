@@ -23,6 +23,7 @@ import { CCNA3_LABS } from './ccna3/index.js';
 import { SECURITY_FOUNDATIONS_LABS } from './security-foundations.js';
 import { SECURITY_OPERATIONS_LABS } from './security-operations.js';
 import { NETWORK_DEFENSE_LABS } from './security-defense.js';
+import { ETHICAL_ASSESSMENT_LABS } from './ethical-assessment.js';
 import { ENCOR_LABS } from './ccnp.js';
 import { ENARSI_LABS } from './enarsi.js';
 
@@ -33,6 +34,7 @@ export { CCNA3_LABS } from './ccna3/index.js';
 export { SECURITY_FOUNDATIONS_LABS } from './security-foundations.js';
 export { SECURITY_OPERATIONS_LABS } from './security-operations.js';
 export { NETWORK_DEFENSE_LABS } from './security-defense.js';
+export { ETHICAL_ASSESSMENT_LABS } from './ethical-assessment.js';
 export { ENCOR_LABS } from './ccnp.js';
 export { ENARSI_LABS } from './enarsi.js';
 
@@ -50,4 +52,5 @@ export const SCENARIOS: readonly ScenarioInfo[] = [
   ...NETWORK_DEFENSE_LABS,
   ...ENCOR_LABS,
   ...ENARSI_LABS,
+  ...ETHICAL_ASSESSMENT_LABS,
 ];

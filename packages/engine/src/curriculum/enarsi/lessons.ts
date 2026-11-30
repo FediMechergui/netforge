@@ -7,6 +7,15 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
     summary: 'Apply DUAL feasibility, unequal-cost sharing, query boundaries and route summarization.',
     lessons: [
       {
+        id: 'enarsi-eigrp-dual',
+        title: 'Recover two routes after a core link fails',
+        outcome: 'Diagnose a missing peer and an inflated reported distance, then distinguish immediate promotion from query-based recovery on a working network.',
+        theory: '',
+        lab: 'enarsi-eigrp-dual',
+        estimatedMinutes: 30,
+        topic: 'Advanced EIGRP',
+      },
+      {
         id: 'enarsi-eigrp-variance',
         title: 'Bound unequal-cost load sharing',
         outcome: 'Measure a feasible EIGRP alternate, select the minimum variance that admits it, and verify the installed paths and destination reachability.',

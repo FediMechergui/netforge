@@ -434,7 +434,7 @@ describe('the W3 fragments, folded into the table by W4 (ARCHITECTURE-P2 §7 W3 
       'vlan', 'switchport-p2', 'subif', 'routing', ...W3, 'wlc',
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh', 'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan', 'acl-dynamic', 'telemetry', 'rspan',
     ]);
     for (const id of Object.values(P2_HANDLERS)) expect(Object.values(HANDLERS), id).toContain(id);
     const p2End = GRAMMAR.length - P3_GRAMMAR.length - P4_GRAMMAR.length;
@@ -445,7 +445,7 @@ describe('the W3 fragments, folded into the table by W4 (ARCHITECTURE-P2 §7 W3 
       for (const s of P2_GRAMMAR_FRAGMENTS[name] ?? []) {
         expect(P2_HANDLER_REGISTRY[s.handler], `${name}: ${s.path.join(' ')}`).toBeDefined();
         expect(HANDLER_REGISTRY[s.handler]).toBe(P2_HANDLER_REGISTRY[s.handler]);
-        expect(s.since).toBe('P2');
+        expect(s.since).toBe(['config.track-object', 'if.standby-track', 'show.track'].includes(s.handler) ? 'P4' : 'P2');
       }
     }
   });

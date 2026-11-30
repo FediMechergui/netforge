@@ -285,7 +285,7 @@ describe('grammar and scope', () => {
     // ARCHITECTURE-P3 §9.2 W2 items 22 and 21b: the P3 modes follow them, in MODES declaration order
     expect(modesOfClass('config').slice(10)).toEqual([
       'config-wlan', 'config-wlc-if', 'config-ext-nacl', 'config-cmap', 'config-pmap', 'config-pmap-c', 'config-router-eigrp',
-      'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection',
+      'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-time-range',
     ]);
     expect(modeForContext([['wlan', '1', 'STAFF', 'LabNet']])).toBe('config-wlan');
     expect(modeForContext([['wlc-interface', 'management']])).toBe('config-wlc-if');
@@ -306,7 +306,7 @@ describe('grammar and scope', () => {
     expect(Object.keys(GRAMMAR_FRAGMENTS).slice(Object.keys(P2_GRAMMAR_FRAGMENTS).length + 16)).toEqual([
       'wlc', 'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh', 'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan', 'acl-dynamic', 'telemetry', 'rspan',
     ]);
     expect(GRAMMAR_FRAGMENTS['wlc']).toBe(WLC_GRAMMAR);
     const wlcEnd = GRAMMAR.length - P3_GRAMMAR.length - P4_GRAMMAR.length;

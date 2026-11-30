@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { preview } from 'vite';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.NETFORGE_PLAYWRIGHT_MODULE ?? 'playwright');
+export async function checkConsoleLabs(labs) {
+  let server, browser;
+  try {
+    let url = process.env.NETFORGE_QA_URL;
+    if (!url) {
+      server = await preview({ root: fileURLToPath(new URL('../../', import.meta.url)), configFile: false,
+        logLevel: 'warn', preview: { host: '127.0.0.1', port: 4193, strictPort: true } });
+      url = 'http://127.0.0.1:4193';
+    }
+    browser = await chromium.launch({ channel: process.env.NETFORGE_BROWSER_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : undefined),
+      headless: true, args: ['--enable-unsafe-swiftshader'] });
+    for (const lab of labs) {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      page.setDefaultTimeout(45_000);
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
+      await page.goto(url);
+      await page.getByRole('button', { name: `Start ${lab.course}`, exact: true }).click();
+      await page.getByRole('button', { name: new RegExp(lab.title, 'i') }).click();
+      await page.getByRole('button', { name: 'Open the lab', exact: true }).click();
+      const check = page.getByRole('button', { name: 'Check my work', exact: true });
+      await check.click();
+      await page.getByText('Checked: 0 of 100 points.', { exact: true }).waitFor();
+      const idle = page.getByRole('group', { name: 'Playback', exact: true }).getByRole('button', { name: 'Run to idle' });
+      if (await idle.isEnabled()) await idle.click();
+      for (const [name, commands] of Object.entries(lab.commands)) {
+        const tree = page.locator(`[role=treeitem][data-key="d:${name.toLowerCase()}"]`);
+        await tree.focus();
+        await tree.press('Enter');
+        await page.getByTitle('Open a console session', { exact: true }).click();
+        const terminal = page.getByRole('tabpanel', { name: `Console on ${name}`, exact: true });
+        const input = terminal.locator('.xterm-helper-textarea');
+        const [show, confirmation] = lab.confirmations[name];
+        async function send(command) {
+          await input.focus();
+          await page.keyboard.type(command);
+          await page.keyboard.press('Enter');
+        }
+        for (const command of ['enable', 'configure terminal', ...commands, 'end']) await send(command);
+        if (lab.settleBeforeConfirmation) {
+          await send('show clock');
+          await terminal.getByText(name + '#show clock', { exact: false }).first().waitFor();
+          await idle.click();
+        }
+        await send(show);
+        await terminal.getByText(confirmation, { exact: false }).first().waitFor({ timeout: 20_000 })
+          .catch(async () => { throw new Error(`${name} did not confirm its configuration: ${await terminal.innerText()}`); });
+      }
+      await page.getByRole('tab', { name: 'Labs', exact: true }).click();
+      if (await idle.isEnabled()) await idle.click();
+      await check.click();
+      await page.getByText(/^Checked: \d+ of 100 points\.$/).waitFor();
+      assert.match(await page.locator('.dock-panel').filter({ has: check }).innerText(), /Checked: 100 of 100 points\./);
+      assert.deepEqual(errors, []);
+      console.log(`${lab.title}: 0/100 at entry, 100/100 after console configuration.`);
+      await page.close();
+    }
+  } finally {
+    await browser?.close();
+    await server?.httpServer.close();
+  }
+}

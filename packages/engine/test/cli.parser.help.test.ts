@@ -62,7 +62,7 @@ describe('help lists', () => {
     // `access-list`, its routed Ethernet port `encapsulation` and `standby`
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:61 and :60): the router's config and routed Ethernet lists of the W2 fold
     const t = tokens(help(GRAMMAR, conf, ''));
-    expect(t).toEqual(['access-list', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'hostname', 'interface', 'ip', 'ipv6', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'restconf', 'router', 'service', 'snmp-server', 'tftp-server', 'username']);
+    expect(t).toEqual(['access-list', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'restconf', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username']);
     const tIf = tokens(help(GRAMMAR, confIf, ''));
     expect(tIf).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby']);
   });
@@ -78,7 +78,7 @@ describe('help lists', () => {
     // ARCHITECTURE-P3 §9.2 W2 item 21b (the W2 subset of item 21's show list): `class-map`, `clock` and `policy-map`
     // ARCHITECTURE-P3 §9.2 W3 item 30e: item 21's final router show list (the W3 shows join)
     // ARCHITECTURE-P3 §9.2 W6 item 40h (ruling R56): the bare `show controllers` form is listed
-    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'users', 'version']);
+    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['access-lists', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version']);
     expect(tokens(help(GRAMMAR, sw, 'show '))).toContain('mac');
     // ARCHITECTURE-P3 §9.2 ruling R58 (d) (W6b cli, item 40n): the bare `show controllers` is listed only on models with
     // the routing capability and on the Internet cloud, so the layer-2 switch does not offer it (it still runs there,

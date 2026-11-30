@@ -418,7 +418,7 @@ export function createEigrp(): Process {
       address: n.address,
       as: cfg!.as,
       state: n.state,
-      stub: n.stub,
+      ...(n.stub ? { stub: true } : {}),
       holdS: n.holdS,
       srttMs: n.srttMs,
       rtoMs: n.rtoMs,
@@ -1230,7 +1230,7 @@ export function createEigrp(): Process {
     stateSnapshot(): StateView {
       const state: EigrpStateView = {
         ...(cfg !== undefined ? { process: { as: cfg.as, routerId: routerId ?? '0.0.0.0', kValues: [...cfg.kValues], maximumPaths: cfg.maximumPaths, ...(cfg.variance !== undefined ? { variance: cfg.variance } : {}), ...(cfg.stub !== undefined ? { stub: { receiveOnly: cfg.stub.receiveOnly, routeTypes: [...cfg.stub.routeTypes] } } : {}) } } : {}),
-        neighbors: byNeighborOrder([...nbrs.values()], lastPortOrder).map((n) => ({ iface: n.iface, address: n.address, stub: n.stub, holdUntil: n.holdUntil, queue: n.queue.length, lastSeq: n.lastSeqIn })),
+        neighbors: byNeighborOrder([...nbrs.values()], lastPortOrder).map((n) => ({ iface: n.iface, address: n.address, ...(n.stub ? { stub: true } : {}), holdUntil: n.holdUntil, queue: n.queue.length, lastSeq: n.lastSeqIn })),
         active: [...activeSince.keys()].sort(eigrpPrefixOrder).map((prefix) => ({
           prefix,
           since: activeSince.get(prefix)!,

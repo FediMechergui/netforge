@@ -51,7 +51,7 @@ describe('P1 acceptance: the CCNA1 labs grade themselves', () => {
     expect(SCENARIOS.slice(0, TEMPLATES.length)).toEqual(TEMPLATES);
     expect(SCENARIOS.slice(TEMPLATES.length, TEMPLATES.length + CCNA1_LABS.length)).toEqual(CCNA1_LABS);
     expect(SCENARIOS.slice(TEMPLATES.length + CCNA1_LABS.length, TEMPLATES.length + CCNA1_LABS.length + CCNA2_LABS.length)).toEqual(CCNA2_LABS);
-    expect(SCENARIOS.slice(TEMPLATES.length + CCNA1_LABS.length + CCNA2_LABS.length)).toEqual(CCNA3_LABS);
+    expect(SCENARIOS.slice(TEMPLATES.length + CCNA1_LABS.length + CCNA2_LABS.length, TEMPLATES.length + CCNA1_LABS.length + CCNA2_LABS.length + CCNA3_LABS.length)).toEqual(CCNA3_LABS);
     for (const lab of CCNA1_LABS) {
       expect(lab.category, lab.name).toBe('ccna1-lab');
       expect((lab.tasks ?? []).length, lab.name).toBeGreaterThan(1);

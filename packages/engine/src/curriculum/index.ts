@@ -10,8 +10,7 @@
  * also the profile flip (§8.5 P15): `LATEST_DEFAULTS_PROFILE` became 'P3' with it, and the web's `profileForCourse`
  * reads `Course.profile` from then on. P4 and P5 roadmap courses follow the same plain-data contract: a course stays
  * planned until its first coherent slice is authored, becomes in progress during delivery, and becomes available only
- * after its release gate passes. Security Foundations now has twelve lessons and graded labs, Security Operations has
- * six lessons on endpoint, session and flow evidence, Network defense has nine, and Enterprise core has four while the remaining scope is authored.
+ * after its release gate passes. Each in-progress course exposes only the lessons and labs registered below.
  *
  * `COURSES` is plain data all the way down and can be posted from the worker as is.
  *
@@ -42,6 +41,8 @@ import { ENARSI_MODULES } from './enarsi/lessons.js';
 import { ENARSI_THEORY } from './enarsi/theory.js';
 import { ENCOR_MODULES } from './encor/lessons.js';
 import { ENCOR_THEORY } from './encor/theory.js';
+import { ETHICAL_ASSESSMENT } from './ethical-assessment.js';
+export { ETHICAL_ASSESSMENT_OBJECTIVES } from './ethical-assessment.js';
 export { SECURITY_FOUNDATIONS_OBJECTIVES } from './security-foundations/objectives.js';
 export { SECURITY_OPERATIONS_OBJECTIVES } from './security-operations/objectives.js';
 export type { SecurityOperationsObjective } from './security-operations/objectives.js';
@@ -163,21 +164,17 @@ const ENARSI: Course = {
   level: 'CCNP · routing',
   title: 'Advanced routing and services',
   subtitle: 'Advanced enterprise routing and troubleshooting',
-  description: 'Diagnose route selection, OSPF, EIGRP, BGP, VPN, VRF, multicast, services and automation. The course is in progress with three assessed EIGRP lessons on variance, stub boundaries and route summarization.',
+  description: 'Diagnose route selection, OSPF, EIGRP, BGP, VPN, VRF, multicast, services and automation. Four assessed EIGRP lessons cover DUAL recovery, variance, stub boundaries and route summarization.',
   status: 'in-progress',
   modules: withContent(ENARSI_MODULES, ENARSI_THEORY, {}),
   profile: 'P3',
 };
 
-function plannedCourse(id: string, level: string, title: string, subtitle: string, description: string): Course {
-  return { id, level, title, subtitle, description, status: 'planned', modules: [], profile: 'P3' };
-}
-
 const ROADMAP_COURSES: readonly Course[] = [
   SECURITY_FOUNDATIONS,
   SECURITY_OPERATIONS,
   NETWORK_DEFENSE,
-  plannedCourse('ethical-hacker', 'P4 · assessment', 'Ethical assessment', 'Authorized, contained security testing', 'Define scope, assess simulated targets, preserve evidence, and communicate findings and remediation.'),
+  ETHICAL_ASSESSMENT,
   ENCOR,
   ENARSI,
 ];

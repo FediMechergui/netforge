@@ -335,7 +335,8 @@ const showIpEigrpNeighbors: CommandHandler = (ctx, args) => {
   }
   const header = `EIGRP neighbours, AS ${as}`;
   if (rows.length === 0) return { output: `${header}\n${MSG_NO_EIGRP_NEIGHBOR}` };
-  const out: string[][] = [['H', 'Address', 'Interface', 'Hold (s)', 'Up for', 'SRTT (ms)', 'RTO (ms)', 'Queue', 'Seq', 'Stub']];
+  const showStub = rows.some(row => row.stub === true);
+  const out: string[][] = [['H', 'Address', 'Interface', 'Hold (s)', 'Up for', 'SRTT (ms)', 'RTO (ms)', 'Queue', 'Seq', ...(showStub ? ['Stub'] : [])]];
   rows.forEach((r, i) => {
     const live = sv?.neighbors.find((n) => n.iface === r.iface && n.address === r.address);
     const hold = live !== undefined ? Math.max(0, Math.floor((live.holdUntil - ctx.now) / SEC)) : r.holdS;
@@ -349,7 +350,7 @@ const showIpEigrpNeighbors: CommandHandler = (ctx, args) => {
       String(r.rtoMs),
       String(live?.queue ?? 0),
       String(live?.lastSeq ?? 0),
-      r.stub === true ? 'yes' : 'no',
+      ...(showStub ? [r.stub ? 'yes' : 'no'] : []),
     ]);
   });
   return { output: `${header}\n${table(out)}` };

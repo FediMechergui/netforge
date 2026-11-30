@@ -74,7 +74,7 @@ describe('p2.world data', () => {
     for (const rows of Object.values(CAPABILITY_PROCESSES)) for (const p of rows.filter((r) => r.since === 'P2').map((r) => r.process)) expect(PROCESS_ORDER).toContain(p);
     // since the W6 catalog item registered capwap-wtp and capwap-ac, the contract order IS the final order the helper
     // derives in (staged.world's order, restricted to the contract's names)
-    expect(STAGED_PROCESS_ORDER.filter((p) => PROCESS_ORDER.includes(p))).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(p)));
+    expect(STAGED_PROCESS_ORDER.filter((p) => PROCESS_ORDER.includes(p))).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(p)));
   });
 
   it('the W4 deltas make exactly the nine managed switches managed, and are idempotent', () => {

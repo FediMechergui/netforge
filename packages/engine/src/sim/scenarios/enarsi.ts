@@ -2,7 +2,7 @@
 import type { ScenarioInfo } from '../../contracts/scenario.js';
 import type { TopologyDevice } from '../../contracts/topology.js';
 import { pcConfig } from './templates.js';
-import { PC, device, link } from './kit.js';
+import { PC, device, link, section } from './kit.js';
 import { ccna3EigrpFeasibleSuccessor } from './ccna3/eigrp.js';
 
 const baseSolution = ccna3EigrpFeasibleSuccessor.solution ?? {};
@@ -26,8 +26,6 @@ export const enarsiEigrpVariance: ScenarioInfo = {
   ],
   instructions: [
     '## Situation',
-    '',
-    'PC6 is an isolated probe host in unused `10.4.2.0/24`. R4 also has a default route toward the core. The summary discard must stop this unused aggregate space from looping upstream while the two connected LANs remain reachable.',
     '',
     'R1 reaches R4’s LAN through R2 over gigabit links or through R3 over a slower 100 Mb/s circuit. Both routers advertise the same destination. The R3 path is slower, but its reported distance is below R1’s feasible distance, so it is a feasible successor.',
     '',
@@ -213,6 +211,8 @@ export const enarsiEigrpSummary: ScenarioInfo = {
     '',
     'R4 owns two connected LANs: `10.4.0.0/24` with PC4 and `10.4.1.0/24` with PC5. R1 should learn one aggregate route, `10.4.0.0/22`, across either core uplink. The component `/24` routes should not appear in R1’s EIGRP table.',
     '',
+    'PC6 is an isolated probe host in unused `10.4.2.0/24`. R4 also has a default route toward the core. The summary discard must stop this unused aggregate space from looping upstream while the two connected LANs remain reachable.',
+    '',
     '## Configure both boundaries',
     '',
     '1. Configure EIGRP AS 100 on R1–R4 with `router eigrp 100` and `network 10.0.0.0`.',
@@ -295,4 +295,72 @@ export const enarsiEigrpSummary: ScenarioInfo = {
   seed: 512,
 };
 
-export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary];
+const primaryFailure = [{ cut: { a: 'R1', b: 'R2', aPort: 'GigabitEthernet0/0' } }] as const;
+const dualObjectives = ['Restore the backup adjacency', 'Recover the feasible successor', 'Verify bounded query recovery'];
+
+export const enarsiEigrpDual: ScenarioInfo = {
+  ...ccna3EigrpFeasibleSuccessor,
+  name: 'enarsi-eigrp-dual', category: 'ccnp-lab', labType: 'troubleshoot', course: 'Advanced routing and services',
+  title: 'Recover two routes after a core link fails', topic: 'Advanced EIGRP',
+  description: 'Restore a missing adjacency and correct a circuit metric. Prove why one destination can fail over immediately while another needs a query.',
+  version: 1, seed: 513, estimatedMinutes: 30, difficulty: 3, objectives: dualObjectives,
+  instructions: [
+    '## Handover', '',
+    'R1 reaches the branch through R2 today. A maintenance window will remove the R1–R2 link. The backup circuit between R1 and R3 is 100 Mb/s with 100 µs delay. The R3–R4 link is gigabit with 10 µs delay. The change record says that neither the leased circuit nor the R2 path should be altered.',
+    '', '## Reconstruct the failure', '',
+    '1. On R1 inspect `show ip eigrp neighbors`. Trace the missing peer to R3. Check which R3 interface suppresses hellos and restore peering on that circuit in AS 100.',
+    '2. Use `show ip eigrp topology all-links` on R1. Compare the reported distance from R3 with the feasible distance for 10.4.0.0/24. Use the circuit record to find the incorrect delay on R3 and restore the metric of its gigabit uplink.',
+    '3. Compare 10.0.24.0/24 with 10.4.0.0/24. Record which prefix has a feasible successor and which requires neighbor replies. An equal reported distance fails the strict feasibility condition.',
+    '4. Enable `debug eigrp fsm` on R1. Shut its Gi0/0 and observe the route transitions, then restore the interface and end debugging with `undebug all`. Leave both circuits up for grading. The checker repeats the cut on a copy and verifies forwarding within half a simulated second.',
+  ].join('\n'),
+  build() {
+    const world = ccna3EigrpFeasibleSuccessor.build();
+    world.seed = 513;
+    world.objectives = [...dualObjectives];
+    world.notes = 'The primary path is in service. Use the as-built circuit record to diagnose two discrepancies on R3.';
+    for (const router of world.devices) {
+      if (router.type === PC) continue;
+      const lines = router.config!.trimEnd().split(/\r?\n/);
+      const configured = lines.slice(0, -1).flatMap(line => {
+        if (router.name === 'R1' && line === 'interface GigabitEthernet0/1' ||
+            router.name === 'R3' && line === 'interface GigabitEthernet0/0') return [line, ' bandwidth 100000', ' delay 10'];
+        if (router.name === 'R3' && line === 'interface GigabitEthernet0/1') return [line, ' delay 20'];
+        return [line];
+      });
+      const eigrp = ['network 10.0.0.0'];
+      if (router.name === 'R3') eigrp.push('passive-interface GigabitEthernet0/0');
+      router.config = [...configured, ...section('router eigrp 100', eigrp), '!', 'end', ''].join('\n');
+    }
+    return world;
+  },
+  tasks: [
+    { id: 'repair-peer', title: 'Restore the backup circuit adjacency', points: 25,
+      description: 'Both ends of the R1–R3 circuit exchange hellos while the existing primary route stays in service.',
+      assertions: [
+        { kind: 'neighbor', device: 'R1', protocol: 'eigrp', neighbor: 'R3', state: 'up' },
+        { kind: 'neighbor', device: 'R3', protocol: 'eigrp', neighbor: 'R1', state: 'up' },
+        { kind: 'route', device: 'R1', destination: '10.4.0.10', source: 'EIGRP', nextHop: '10.0.12.2', metric: 3328 },
+      ] },
+    { id: 'promote-alternate', title: 'Recover the immediate LAN alternate', points: 40, dependsOn: ['repair-peer'],
+      description: 'R3 reports 3072 for the branch LAN. R1 can promote this feasible successor and still reach PC4 after the cut.',
+      assertions: [
+        { kind: 'fact', device: 'R1', fact: 'eigrp.feasibleSuccessor', subject: EIGRP_STUB_LAN, equals: 'R3' },
+        { kind: 'expression', source: "table('R1','eigrp-topology').some(r => r.prefix === '10.4.0.0/24' && r.fd === 3328 && r.feasible.some(p => p.nextHop === '10.0.13.3' && p.rd === 3072 && p.metric === 28672))" },
+        { kind: 'connectivity', from: 'R1', to: 'PC4', expect: 'success', after: primaryFailure, settleMs: 500,
+          then: [{ kind: 'route', device: 'R1', destination: '10.4.0.10', source: 'EIGRP', iface: 'GigabitEthernet0/1', nextHop: '10.0.13.3', metric: 28672 }] },
+      ] },
+    { id: 'recover-by-query', title: 'Recover the transit prefix through a query', points: 35, dependsOn: ['repair-peer'],
+      description: 'The transit alternate initially has RD equal to FD. After the cut the prefix returns to passive through R3 and the R4 transit address answers.',
+      assertions: [
+        { kind: 'expression', source: "table('R1','eigrp-topology').some(r => r.prefix === '10.0.24.0/24' && r.fd === 3072 && r.feasible.length === 0 && r.others.some(p => p.nextHop === '10.0.13.3' && p.rd === 3072))" },
+        { kind: 'connectivity', from: 'R1', to: 'R4', toAddress: '10.0.24.4', expect: 'success', after: primaryFailure, settleMs: 500,
+          then: [
+            { kind: 'table', device: 'R1', table: 'eigrp-topology', where: { prefix: '10.0.24.0/24', state: 'passive' }, exists: true },
+            { kind: 'route', device: 'R1', destination: '10.0.24.4', network: '10.0.24.0/24', source: 'EIGRP', nextHop: '10.0.13.3', metric: 28672 },
+          ] },
+      ] },
+  ],
+  solution: { R3: ['router eigrp 100', 'no passive-interface GigabitEthernet0/0', 'exit', 'interface GigabitEthernet0/1', 'no delay', 'exit'] },
+};
+
+export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual];

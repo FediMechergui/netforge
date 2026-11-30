@@ -1,6 +1,15 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENARSI_THEORY: LessonTheoryMap = {
+  'enarsi-eigrp-dual': [
+    '## Read the topology before the maintenance window', '',
+    'A route can carry traffic through its primary link while its backup circuit is unusable. Begin with the peer table. A passive interface advertises its network through other neighbors, but suppresses the hellos needed to form an adjacency on that link. Restore peering before trusting any advertised backup metric.',
+    '', '## Compare two distances for each prefix', '',
+    'A neighbor reports its own distance to a destination. The local feasible distance is the lowest distance recorded since the route last became passive. DUAL can immediately promote a neighbor whose reported distance is strictly smaller than the feasible distance. Two prefixes learned from the same neighbor can therefore recover differently.',
+    '', 'For the branch LAN, R1 has a feasible distance of 3328. Once the circuits match the handover record, R3 reports 3072. Even though reaching the LAN through R3 costs R1 28672, the advertisement satisfies the loop-free condition. For the transit network, R1 has a feasible distance of 3072 and R3 reports exactly 3072. R1 must query before selecting that alternate.',
+    '', '## Observe the restoration', '',
+    'Inspect `show ip eigrp topology all-links` before a controlled shutdown of the primary interface. With `debug eigrp fsm` enabled, the branch LAN stays passive as R1 promotes its alternate. The transit prefix goes active while R1 awaits a reply and returns to passive after the reply. A successful ping after convergence alone cannot distinguish those two paths to recovery. Restore the interface and verify both adjacencies.',
+  ].join('\n'),
   'enarsi-eigrp-variance': [
     '## Feasibility comes before variance',
     '',

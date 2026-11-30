@@ -53,7 +53,7 @@ describe('pure entry import lint', () => {
     expect(rel).not.toContain('index.ts');
     for (const f of rel) {
       expect(
-        f === 'pure.ts' || f.startsWith('contracts/') || f.startsWith('core/') || f.startsWith('capture/filter/') || f === 'cli/format.ts' || f.startsWith('automation/'),
+        f === 'pure.ts' || f.startsWith('contracts/') || f.startsWith('core/') || f.startsWith('capture/filter/') || f === 'cli/format.ts' || f === 'telemetry/ipfix.ts' || f.startsWith('automation/'),
         `unexpected module in the pure closure: ${f}`,
       ).toBe(true);
     }

@@ -7,6 +7,7 @@ import { replayEvidence,parseEvidence } from '../src/engine/evidence.ts';
 import { engineOperation,validateContent } from '../src/engine/operations.ts';
 import { contentFixture } from './content-fixture.ts';
 import {endpointFixture} from '../../../packages/engine/test/security.endpoint-fixture.js';
+import { ETHICAL_ASSESSMENT_LABS } from '../../../packages/engine/src/sim/scenarios/ethical-assessment.js';
 
 function recording(doc:LabDocument){
   const world=createSimulation({seed:doc.meta.seed});world.loadTopology(doc.topology);
@@ -55,6 +56,26 @@ describe('recorded input evidence',()=>{
     const report=validateContent({...content,solutionEvidence:evidence});
     expect(report.ready,report.issues.join(' ')).toBe(true);expect(report.solution!.score).toBe(report.solution!.total);expect(report.initial.score).toBe(0);
   },60_000);
+  it('replays the assigned reviewer’s evidence and decisions for a school submission', async () => {
+    const document = parseLabDocument(labDocumentOf(ETHICAL_ASSESSMENT_LABS[0]!));
+    const sim = createSimulation({ seed: document.meta.seed });
+    sim.loadTopology(document.topology);
+    sim.runToIdle();
+    sim.securityCommand({ kind: 'range.accept', actor: 'reviewer', version: 1, confirmation: true });
+    for (const command of ['cat /records/authority', 'cat /records/request', 'echo library-staging > /report/asset',
+      'echo offline-review > /report/method', 'echo request-signed-amendment > /report/exception']) {
+      expect(sim.securityCommand({ kind: 'range.start', actor: 'reviewer', family: 'endpoint-command',
+        source: 'review', target: 'review', input: { command } }).ok).toBe(true);
+    }
+    const topology = sim.exportTopology();
+    const evidence = { topology, journal: sim.journal(), at: sim.position() };
+    const content = { ...contentFixture(), document, solution: topology, hints: [] };
+    expect(validateContent({ ...content, solutionEvidence: evidence })).toMatchObject({
+      ready: true, initial: { score: 0 }, solution: { score: 100, total: 100 },
+    });
+    const result = await engineOperation('grade', { content, topology, evidence });
+    expect(result).toMatchObject({ score: 100, total: 100, evidence: { kind: 'replayed-input-journal' } });
+  });
   it('rejects excessive event budgets and unapproved scheduled faults',()=>{
     const doc=parseLabDocument(contentFixture().document),evidence=recording(doc);
     expect(()=>parseEvidence({...evidence,at:{dispatched:1_000_001,now:evidence.at.now}})).toThrow();

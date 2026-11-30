@@ -11,7 +11,7 @@ import {ofKind,ping} from './sim.harness.js';
 const port='GigabitEthernet0',evil='FastEthernet0/1',host='FastEthernet0/2',uplink='GigabitEthernet0/1',evilMac='02:00:00:00:00:aa',gateway='2001:db8:6::1';
 const config=(sim:Simulation,device:string,lines:string[])=>{const result=sim.configure(device,lines);expect(result.ok,JSON.stringify(result.lines.filter(line=>!line.ok))).toBe(true);};
 function world(inspect=true,attacker=true){
-  const sim=createStagedSimulation({stage:'P3c',seed:166,...(attacker?{factories:withInjector()}:{})});
+  const sim=createStagedSimulation({stage:'P4',seed:166,...(attacker?{factories:withInjector()}:{})});
   sim.addDevice({id:'sw',type:'switch.nfc2960',name:'SW'});
   sim.addDevice({id:'pc',type:'pc.nfpc',name:'PC'});
   sim.addDevice({id:'r',type:'router.nf2911',name:'R'});

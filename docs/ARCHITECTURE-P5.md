@@ -117,3 +117,7 @@ Focused evidence (2026-11-27): the EIGRP stub/variance/summary/DUAL/CLI/codec/co
 No P5 release gate is claimed. The remaining ENCOR inventory, most ENARSI lessons, and all other P5 feature units remain pending.
 
 No P5 gate is currently passed. Course availability and completion language change only with the recorded exit evidence. The complete roadmap is fulfilled only after the platform, P4 and P5 gates as well as P3c are complete.
+
+### ENARSI DUAL troubleshooting exercise
+
+`enarsi-eigrp-dual` starts with four configured routers. The primary path works, a passive interface prevents the alternate adjacency and an incorrect delay invalidates a feasible successor. After repair, R3 reports 3072 for two prefixes. R1’s feasible distances of 3328 and 3072 lead to immediate promotion for the branch LAN and a query for the transit network. Checks include the pre-failure feasibility classifications and forwarding after removing the primary circuit. Three task-mapped objectives bring the ENARSI inventory to four EIGRP lessons and twelve objectives.

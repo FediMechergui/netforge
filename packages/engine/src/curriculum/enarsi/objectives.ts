@@ -11,6 +11,18 @@ export interface EnarsiObjective {
 
 export const ENARSI_OBJECTIVES: readonly EnarsiObjective[] = [
   {
+    id: 'P5.ENARSI.dual.repair-peer', text: 'Restore the missing EIGRP adjacency without disturbing the working primary route.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-dual', lab: 'enarsi-eigrp-dual', task: 'repair-peer', prerequisites: [], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.dual.promote', text: 'Restore the circuit metric that makes a neighbor feasible and verify promotion under a primary failure.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-dual', lab: 'enarsi-eigrp-dual', task: 'promote-alternate', prerequisites: ['P5.ENARSI.dual.repair-peer'], fidelity: 'simulated',
+  },
+  {
+    id: 'P5.ENARSI.dual.query', text: 'Recognize a reported distance equal to the feasible distance and verify the prefix recovers through a query.',
+    course: 'enarsi', lesson: 'enarsi-eigrp-dual', lab: 'enarsi-eigrp-dual', task: 'recover-by-query', prerequisites: ['P5.ENARSI.dual.repair-peer'], fidelity: 'simulated',
+  },
+  {
     id: 'P5.ENARSI.eigrp.path-metrics',
     text: 'Measure the base successor and feasible alternate metrics from configured interface bandwidth and delay.',
     course: 'enarsi', lesson: 'enarsi-eigrp-variance', lab: 'enarsi-eigrp-variance', task: 'path-metrics', prerequisites: [], fidelity: 'simulated',
