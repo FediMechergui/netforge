@@ -803,7 +803,19 @@ function buildLabSchemas() {
     maxDirectionalFlows: integer(2, 256).optional(),
     ...notes,
   });
-  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream, captureFlow };
+  const captureIpfix = obj({
+    kind: z.literal('captureIpfix'),
+    at: obj({ device, port: port.optional() }),
+    from: device,
+    url: line.min(8).max(2048).refine((value) => /^http:\/\//i.test(value), 'must be an http:// URL'),
+    responseContains: line.min(1).max(512),
+    observationDomainId: integer(0, 0xffff_ffff),
+    runMs: finite().positive().max(300_000).optional(),
+    minRecords: integer(2, 1024).optional(),
+    maxRecords: integer(2, 1024).optional(),
+    ...notes,
+  });
+  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream, captureFlow, captureIpfix };
   const KINDS = Object.keys(kinds).join(', ');
   const assertion = z.discriminatedUnion(
     'kind',
@@ -835,6 +847,7 @@ function buildLabSchemas() {
       kinds.packetSeen,
       kinds.captureStream,
       kinds.captureFlow,
+      kinds.captureIpfix,
       kinds.expression,
     ],
     {

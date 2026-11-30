@@ -3,6 +3,14 @@ import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 const md = (...lines: string[]): string => lines.join('\n');
 
 export const SECURITY_OPERATIONS_THEORY: LessonTheoryMap = {
+  'security-operations-ipfix-template': md(
+    '## Templates give flow records their meaning', '',
+    'IPFIX version 10 messages have a 16-byte header followed by Sets. A Template Set (Set ID 2) announces a Template ID and an ordered list of information-element IDs and field lengths. A Data Set uses that Template ID as its Set ID, so a collector can decode each fixed-width record without guessing field order. Templates belong to an observation domain and must be received before the corresponding Data Set.', '',
+    'This lesson uses IANA information elements for source and destination IPv4/IPv6 addresses, protocol number, transport ports, packet delta count, and IP octet delta count. The octet counter counts IP headers and payload, not Ethernet headers. The local capture view still shows captured frame-byte totals; those values are not substituted for IP octets. This profile does not include flow timestamps or payload.', '',
+    'The sequence number is the number of Data Records sent before the message. A Template-only message does not advance it. A gap can indicate missing export records; it is evidence of a discontinuity, not proof of which flow was lost. A collector also needs bounded template expiry and record retention so stale schemas and unbounded data do not accumulate.', '',
+    '## Practise it', '',
+    'In **Read an IPFIX template and data record**, capture the controlled `/baseline` HTTP exchange at PC1 and open **Statistics → Flows → Open IPFIX template / collector lab**. Encode the rows under observation domain 42007. Confirm that template 256 precedes its Data Set, identify the source/destination and counter elements, and inspect the decoded forward and reverse records. This is an offline browser protocol exercise: it does not configure a router exporter, sampling policy, UDP transport, or a network collector.',
+  ),
   'security-operations-linux-processes': md(
     '## Read the process tree as evidence', '',
     'A process list is a point-in-time view. The parent PID links a child to the process that started it; it does not, by itself, prove the parent owner intended the child. Compare the executable path, account, start event, scheduled task, and the service that must remain healthy.', '',
@@ -37,7 +45,7 @@ export const SECURITY_OPERATIONS_THEORY: LessonTheoryMap = {
     'The summary records packet count, captured frame bytes, and first/last simulated time. These byte totals include the link headers that were captured. The summary contains no payload, so it can support volume and timing questions without exposing message contents.', '',
     '## Treat the observation window carefully', '',
     'A capture-derived summary describes only the frames retained at the selected interface during that capture. A short window, ring-buffer overflow, or sampling can omit packets and change the apparent baseline. A missing row is not proof that a host never communicated.', '',
-    'An exporter and collector are a separate telemetry path. IPFIX uses templates to define the meaning of exported records; template and data messages must be interpreted together. This lesson uses local NetScope summaries only. It does not configure an IPFIX exporter, sampling policy, or collector, and those remain separate P4 work.', '',
+    'An exporter and collector are a separate telemetry path. IPFIX uses templates to define the meaning of exported records; template and data messages must be interpreted together. This lesson uses local NetScope summaries only. The next lesson demonstrates their offline IPFIX encoding and collector decoding; router-side exporter configuration, sampling and network transport remain separate P4 work.', '',
     '## Practise it', '',
     'In **Establish a directional flow baseline**, enable the controlled R1 `/baseline` page and start a capture on PC1 GigabitEthernet0. Request the page and open Statistics → Flows. Match the PC1-to-R1 TCP tuple with its reverse, compare packet and frame-byte counts, and note the simulated time range. The grader independently drives the same simulated exchange and requires both directions in the captured summary.',
   ),

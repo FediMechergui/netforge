@@ -37,6 +37,12 @@ export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
         outcome: 'Capture a real simulated web exchange, compare both directional five-tuples and counters, and distinguish local capture summaries from exported telemetry.',
         theory: '', lab: 'soc-flow-baseline', estimatedMinutes: 24, topic: 'Flow-based traffic baselines',
       },
+      {
+        id: 'security-operations-ipfix-template',
+        title: 'Read an IPFIX template and data record',
+        outcome: 'Encode captured IPv4 TCP flow counters as IPFIX v10 Template and Data messages, validate the observation domain and sequence, and inspect the collector’s decoded records.',
+        theory: '', lab: 'soc-ipfix-template', estimatedMinutes: 28, topic: 'IPFIX templates and collection',
+      },
     ],
   },
 ];

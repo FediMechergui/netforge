@@ -6,6 +6,7 @@ import type { LabAssertion } from '../../contracts/scenario.js';
 import type { Simulation } from '../../contracts/simulation.js';
 import type { DeviceRuntime } from '../../contracts/device.js';
 import type { TrafficFlowSpec } from '../../contracts/process.js';
+import { buildIpfixExport, IpfixCollector } from '../../telemetry/ipfix.js';
 import { MS, SEC } from '../../contracts/time.js';
 import type { TraceEvent } from '../../contracts/trace.js';
 import { decodeTrafficHeader, planTrafficFlow } from '../../protocols/traffic.js';
@@ -18,7 +19,8 @@ export const LAB_CAPTURE_MAX_EVENTS = 200_000;
 type Assertion = Extract<LabAssertion, { kind: 'packetSeen' }>;
 type StreamAssertion = Extract<LabAssertion, { kind: 'captureStream' }>;
 type FlowAssertion = Extract<LabAssertion, { kind: 'captureFlow' }>;
-type CaptureLocation = Assertion['at'] | StreamAssertion['at'] | FlowAssertion['at'];
+type IpfixAssertion = Extract<LabAssertion, { kind: 'captureIpfix' }>;
+type CaptureLocation = Assertion['at'] | StreamAssertion['at'] | FlowAssertion['at'] | IpfixAssertion['at'];
 const duration = (ms: number) => Number.isFinite(ms) && ms >= 0 && ms <= LAB_CAPTURE_MAX_MS;
 
 function capturePoint(sim: Simulation, at: CaptureLocation): CaptureSpec | Check {
@@ -273,6 +275,85 @@ export function checkCaptureFlow(sim: Simulation, host: CloneHost, a: FlowAssert
       const packets = selected.request.packets + selected.response.packets;
       const durationNs = Math.max(selected.request.lastNs, selected.response.lastNs) - Math.min(selected.request.firstNs, selected.response.firstNs);
       return { pass: true, detail: `Captured ${packets} TCP frames and ${bytes} frame bytes across both directions in ${durationNs} ns; the summary retained addresses, ports, counters and times without payload.` };
+    } finally {
+      clone.stopCapture(capture);
+      clone.removeCapture(capture);
+    }
+  }, { isolated: true });
+}
+
+/** Grade the template/data path for flow records from one bounded simulated HTTP capture. */
+export function checkCaptureIpfix(sim: Simulation, host: CloneHost, a: IpfixAssertion): Check {
+  const runMs = a.runMs ?? 30_000;
+  const minRecords = a.minRecords ?? 2;
+  const maxRecords = a.maxRecords ?? 1_024;
+  if (!Number.isInteger(runMs) || !duration(runMs) || runMs === 0) return fail('An IPFIX capture window must be between 1 and 300000 ms.');
+  if (!Number.isInteger(a.observationDomainId) || a.observationDomainId < 0 || a.observationDomainId > 0xffff_ffff) return fail('The IPFIX observation domain ID is invalid.');
+  if (!Number.isInteger(minRecords) || minRecords < 2 || minRecords > 1_024 || !Number.isInteger(maxRecords) || maxRecords < minRecords || maxRecords > 1_024) return fail('The IPFIX record limits are invalid.');
+  if (a.url.trim() === '' || !/^http:\/\//i.test(a.url)) return fail('An IPFIX flow exercise needs an http:// URL.');
+  if (a.responseContains.trim() === '') return fail('An IPFIX flow exercise must identify its authorized HTTP response fixture.');
+  const points = capturePoint(sim, a.at);
+  if ('pass' in points) return points;
+  const from = deviceNamed(sim, a.from);
+  if (from === undefined) return noDevice(a.from);
+  if (a.at.device !== a.from) return fail('The IPFIX capture point must be the HTTP client named by from.');
+  let target: string;
+  let port: number;
+  try {
+    const url = new URL(a.url);
+    target = url.hostname;
+    port = url.port === '' ? 80 : Number(url.port);
+  } catch {
+    return fail('The IPFIX URL is malformed.');
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) return fail('The IPFIX URL has an invalid destination port.');
+  const faults = resolveFaults(sim, []);
+  if (!faults.ok) return fail(faults.detail);
+  return host.run(faults.faults, 0, canonicalJson(a), (entry) => {
+    const clone = entry.clone;
+    if (clone === undefined) return fail(entry.error ?? 'This world could not be copied for an IPFIX capture.');
+    const client = deviceNamed(clone, a.from);
+    if (client === undefined) return noDevice(a.from);
+    const source = pingAddressOf(client, 4);
+    if (source === undefined) return fail(`${a.from} has no IPv4 address for the IPFIX flow.`);
+    const capture = clone.startCapture({ ...points, maxRecords: LAB_CAPTURE_MAX_RECORDS });
+    try {
+      clone.hostRequest(client.id, { app: 'http.get', url: a.url });
+      const run = clone.runFor(runMs * MS, { maxEvents: LAB_CAPTURE_MAX_EVENTS });
+      clone.stopCapture(capture);
+      if (run.stopped === 'maxEvents') return fail('The simulated HTTP exchange reached its event limit before the IPFIX capture window ended.');
+      const info = clone.captures().find((current) => current.id === capture);
+      if (info === undefined || info.dropped > 0) return fail('The IPFIX capture exceeded its retained record bound.');
+      const rows = clone.queryCapture(capture, { filter: 'tcp', from: 0, limit: LAB_CAPTURE_MAX_RECORDS });
+      if (rows.filterError !== undefined || rows.next < info.head) return fail('The IPFIX source TCP capture could not be read completely.');
+      const streams = [...new Set(rows.rows.flatMap((row) => row.stream === undefined ? [] : [row.stream]))]
+        .map((key) => clone.followStream(capture, key));
+      const fixtureResponse = streams.some((stream) => (stream.http ?? []).some((message) =>
+        message.kind === 'response' && /^HTTP\/\d(?:\.\d)? 200\b/.test(message.startLine) && message.body.includes(a.responseContains)));
+      if (!fixtureResponse) return fail('No successful captured HTTP response contained the authorized fixture "' + a.responseContains + '".');
+      const stats = clone.captureStats(capture, 'tcp');
+      if (stats.flowsTruncated) return fail('The IPFIX source summary reached its unique-flow limit.');
+      const exported = buildIpfixExport(stats.flows, {
+        exportTimeSeconds: 0,
+        observationDomainId: a.observationDomainId,
+        sequenceNumber: 0,
+        maxRecords,
+      });
+      if (exported.omittedFlows > 0) return fail(`${exported.omittedFlows} flow rows did not have complete supported IP tuple and counter fields.`);
+      const collector = new IpfixCollector({ templateTtlSeconds: 600, maxRecords, maxTemplates: 16 });
+      const messages = exported.messages.map((message, index) => collector.receive(message.bytes, index));
+      if (messages.some((message) => message.observationDomainId !== a.observationDomainId)) return fail('The collector decoded a different observation domain.');
+      if (collector.records.length < minRecords) return fail(`The collector retained ${collector.records.length} flow records; at least ${minRecords} are required.`);
+      const request = collector.records.find((record) => record.source === source && record.destination === target && record.destinationPort === port && record.protocol === 6);
+      const response = collector.records.find((record) => record.source === target && record.destination === source && record.sourcePort === port && record.protocol === 6);
+      if (request === undefined || response === undefined) return fail('The decoded IPFIX records do not contain both directions of the simulated TCP exchange.');
+      if (request.packets < 1 || response.packets < 1 || request.ipOctets < request.packets * 20 || response.ipOctets < response.packets * 20) return fail('The decoded flow counters are incomplete or smaller than the captured IP headers.');
+      if (exported.templateIds.length !== 1 || exported.templateIds[0] !== 256 || messages.filter((message) => message.templateIds.includes(256)).length !== 1) return fail('The IPv4 TCP template was not learned before its Data Set.');
+      if (collector.droppedRecords > 0) return fail('Collector retention discarded flow records.');
+      return {
+        pass: true,
+        detail: `Encoded ${exported.exportedRecords} IPv4 flow records in ${messages.length} IPFIX v10 messages for observation domain ${a.observationDomainId}. The collector learned template 256 before the Data Set, decoded both TCP directions, and retained ${collector.records.length} records with packet and IP-octet counters. This lab uses an offline in-browser collector; it does not configure a router exporter or transmit UDP.`,
+      };
     } finally {
       clone.stopCapture(capture);
       clone.removeCapture(capture);

@@ -85,6 +85,7 @@ export function computeCaptureStatistics(frames: readonly StatsFrame[]): Capture
   const root = newNode();
   const conv = new Map<string, CaptureStatistics['conversations'][number]>();
   const flows = new Map<string, CaptureStatistics['flows'][number]>();
+  const flowIpBytes = new Map<string, { bytes: number; complete: boolean }>();
   let flowsTruncated = false;
   const ends = new Map<string, CaptureStatistics['endpoints'][number]>();
   const lengths = CAPTURE_LENGTH_BUCKETS.map(([bucket]) => ({ bucket, frames: 0 }));
@@ -118,6 +119,16 @@ export function computeCaptureStatistics(frames: readonly StatsFrame[]): Capture
   };
   const addFlow = (proto: CaptureStatistics['flows'][number]['proto'], src: string, dst: string, f: StatsFrame, srcPort?: number, dstPort?: number, ipProtocol?: number): void => {
     const key = `${f.interface}|${proto}|${ipProtocol ?? ''}|${src}|${srcPort ?? ''}|${dst}|${dstPort ?? ''}`;
+    const networkIndex = networkLayerIndex(f.layers);
+    const network = networkIndex < 0 ? undefined : f.layers[networkIndex];
+    const declaredIpBytes = network?.proto === 'ipv4'
+      ? network.fields.totalLength
+      : network?.proto === 'ipv6' && typeof network.fields.payloadLength === 'number'
+        ? network.fields.payloadLength + 40
+        : undefined;
+    const ipBytes = typeof declaredIpBytes === 'number' && Number.isInteger(declaredIpBytes) && declaredIpBytes > 0
+      ? declaredIpBytes
+      : undefined;
     const current = flows.get(key);
     if (current === undefined) {
       if (flows.size >= CAPTURE_FLOW_STATS_MAX) {
@@ -125,10 +136,14 @@ export function computeCaptureStatistics(frames: readonly StatsFrame[]): Capture
         return;
       }
       flows.set(key, { interface: f.interface, proto, src, dst, ...(ipProtocol === undefined ? {} : { ipProtocol }), ...(srcPort === undefined ? {} : { srcPort }), ...(dstPort === undefined ? {} : { dstPort }), packets: 1, bytes: f.len, firstNs: f.t, lastNs: f.t });
+      flowIpBytes.set(key, { bytes: ipBytes ?? 0, complete: ipBytes !== undefined });
       return;
     }
     current.packets++;
     current.bytes += f.len;
+    const ipTotal = flowIpBytes.get(key)!;
+    if (ipBytes === undefined) ipTotal.complete = false;
+    else ipTotal.bytes += ipBytes;
     if (f.t < current.firstNs) current.firstNs = f.t;
     if (f.t > current.lastNs) current.lastNs = f.t;
   };
@@ -185,6 +200,11 @@ export function computeCaptureStatistics(frames: readonly StatsFrame[]): Capture
     .sort((x, y) => CONV_ORDER.indexOf(x.c.proto) - CONV_ORDER.indexOf(y.c.proto) || x.c.firstNs - y.c.firstNs || x.order - y.order)
     .map((x) => x.c);
   const endpoints = [...ends.values()].sort((x, y) => END_ORDER.indexOf(x.proto) - END_ORDER.indexOf(y.proto) || compareAddresses(x.address, y.address));
+
+  for (const [key, flow] of flows) {
+    const ipTotal = flowIpBytes.get(key);
+    if (ipTotal?.complete === true) flow.ipBytes = ipTotal.bytes;
+  }
 
   return {
     total: frames.length,

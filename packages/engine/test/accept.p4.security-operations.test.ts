@@ -51,19 +51,20 @@ function solve(sim: ReturnType<typeof bootAndSettle>, lab: ScenarioInfo): void {
 }
 
 describe('P4 Security Operations: endpoint process triage', () => {
-  it('registers Linux and Windows lessons, labs, and stable task objectives', () => {
+  it('registers the authored process, session, flow and IPFIX lessons, labs, and stable task objectives', () => {
     const course = courseById('cyberops');
     expect(COURSES).toContain(course);
     expect(course).toMatchObject({ id: 'cyberops', status: 'in-progress' });
     const lessons = course?.modules.flatMap((module) => module.lessons) ?? [];
     expect(lessons.map((lesson) => lesson.id)).toEqual([
       'security-operations-linux-processes', 'security-operations-windows-events', 'security-operations-session-reconstruction',
+      'security-operations-flow-baseline', 'security-operations-ipfix-template',
     ]);
     expect(lessons.every((lesson) => lesson.theory.trim().length > 0 && lesson.lab !== undefined)).toBe(true);
     expect(SECURITY_OPERATIONS_LABS.map((lab) => lab.name)).toEqual(lessons.map((lesson) => lesson.lab));
     expect(SCENARIOS.filter((scenario) => scenario.course === 'Security operations')).toEqual(SECURITY_OPERATIONS_LABS);
-    expect(SECURITY_OPERATIONS_OBJECTIVES).toHaveLength(11);
-    expect(new Set(SECURITY_OPERATIONS_OBJECTIVES.map((objective) => objective.id)).size).toBe(11);
+    expect(SECURITY_OPERATIONS_OBJECTIVES).toHaveLength(16);
+    expect(new Set(SECURITY_OPERATIONS_OBJECTIVES.map((objective) => objective.id)).size).toBe(16);
     for (const objective of SECURITY_OPERATIONS_OBJECTIVES) {
       const lesson = lessons.find((candidate) => candidate.id === objective.lesson);
       const lab = SECURITY_OPERATIONS_LABS.find((candidate) => candidate.name === objective.lab);
@@ -72,7 +73,7 @@ describe('P4 Security Operations: endpoint process triage', () => {
     }
   });
 
-  for (const lab of SECURITY_OPERATIONS_LABS.filter((candidate) => candidate.name !== 'soc-session-reconstruction')) {
+  for (const lab of SECURITY_OPERATIONS_LABS.filter((candidate) => candidate.name === 'soc-linux-processes' || candidate.name === 'soc-windows-events')) {
     it(`${lab.name}: solve a bounded process investigation and reject incomplete containment`, () => {
       const unsolved = bootAndSettle(lab);
       const before = evaluateLab(unsolved, lab);
@@ -121,5 +122,34 @@ describe('P4 Security Operations: endpoint process triage', () => {
     expect(complete, JSON.stringify(complete.results)).toMatchObject({ score: 100, total: 100 });
     expect(complete.results.find((result) => result.task === 'reconstruct-session')?.assertions[0]?.detail).toContain('GET /incident HTTP/1.1');
     expect(complete.results.find((result) => result.task === 'interpret-capture-limits')?.assertions[0]?.detail).toContain('0 internal capture gaps');
+  });
+
+  it('encodes and collects IPFIX template/data messages and rejects an unavailable fixture', () => {
+    const lab = SECURITY_OPERATIONS_LABS.find((candidate) => candidate.name === 'soc-ipfix-template')!;
+    const untouched = bootAndSettle(lab);
+    const empty = evaluateLab(untouched, lab);
+    expect(empty.score).toBeLessThan(empty.total);
+    expect(empty.results.find((result) => result.task === 'inspect-template')?.assertions[0]?.detail).toContain('No successful captured HTTP response');
+
+    const solved = bootAndSettle(lab);
+    expect(solved.configure('r1', [
+      'ip http server',
+      'ip http page /baseline CASE-OPS-72: approved inventory heartbeat; workstation PC1',
+    ]).ok).toBe(true);
+    const complete = evaluateLab(solved, lab);
+    expect(complete, JSON.stringify(complete.results)).toMatchObject({ score: 100, total: 100 });
+    expect(complete.results.find((result) => result.task === 'inspect-template')?.assertions[0]?.detail).toContain('IPFIX v10 messages');
+    expect(complete.results.find((result) => result.task === 'inspect-template')?.assertions[0]?.detail).toContain('template 256');
+  });
+
+  it('grades a bidirectional flow baseline from the actual HTTP capture', () => {
+    const lab = SECURITY_OPERATIONS_LABS.find((candidate) => candidate.name === 'soc-flow-baseline')!;
+    const solved = bootAndSettle(lab);
+    expect(solved.configure('r1', [
+      'ip http server',
+      'ip http page /baseline CASE-OPS-72: approved inventory heartbeat; workstation PC1',
+    ]).ok).toBe(true);
+    const complete = evaluateLab(solved, lab);
+    expect(complete, JSON.stringify(complete.results)).toMatchObject({ score: 100, total: 100 });
   });
 });

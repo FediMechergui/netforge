@@ -20,6 +20,7 @@ export * from './capture/filter/parser.js';
 export * from './capture/filter/fields.js';
 export * from './capture/filter/eval.js';
 export * from './capture/filter/complete.js';
+export * from './telemetry/ipfix.js';
 export type {
   DisplayFieldDef,
   DisplayFilterAst,

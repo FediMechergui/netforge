@@ -201,6 +201,8 @@ export interface CaptureFlowRecord {
   packets: number;
   /** Sum of original captured frame lengths, including link headers. */
   bytes: number;
+  /** Sum of decoded IPv4 total lengths or IPv6 base header plus payload lengths; omitted for incomplete IP headers. */
+  ipBytes?: number;
   firstNs: SimTime;
   lastNs: SimTime;
 }

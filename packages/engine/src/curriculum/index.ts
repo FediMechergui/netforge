@@ -11,7 +11,7 @@
  * reads `Course.profile` from then on. P4 and P5 roadmap courses follow the same plain-data contract: a course stays
  * planned until its first coherent slice is authored, becomes in progress during delivery, and becomes available only
  * after its release gate passes. Security Foundations now has twelve lessons and graded labs, Security Operations has
- * three endpoint/process and capture-analysis lessons, Network defense has eight, and Enterprise core has four while the remaining scope is authored.
+ * five process, session-reconstruction, flow-baseline and IPFIX-format lessons, Network defense has eight, and Enterprise core has four while the remaining scope is authored.
  *
  * `COURSES` is plain data all the way down and can be posted from the worker as is.
  *

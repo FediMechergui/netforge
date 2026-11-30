@@ -283,7 +283,7 @@ describe('statistics and follow stream', () => {
   it('writes every share as blocks and as a percentage', () => {
     const stats = {
       ...filledStore(4).stats(),
-      flows: [{ interface: 0, proto: 'tcp' as const, src: '192.168.1.10', dst: '192.168.1.80', srcPort: 50123, dstPort: 443, packets: 3, bytes: 321, firstNs: 100, lastNs: 400 }],
+      flows: [{ interface: 0, proto: 'tcp' as const, ipProtocol: 6, src: '192.168.1.10', dst: '192.168.1.80', srcPort: 50123, dstPort: 443, packets: 3, bytes: 321, ipBytes: 279, firstNs: 100, lastNs: 400 }],
     };
     const html = render(createElement(Statistics, { stats, filter: '', note: 'none', onClose: () => undefined }));
     const body = text(html);
@@ -291,6 +291,9 @@ describe('statistics and follow stream', () => {
     expect(body).toContain('Protocol hierarchy');
     expect(body).toContain('Directional flow summaries');
     expect(body).toContain('not IPFIX exports');
+    expect(body).toContain('Open IPFIX template / collector lab');
+    expect(body).toContain('no UDP message leaves this browser');
+    expect(body).toContain('Encode templates and collect flows');
     expect(body).toContain('192.168.1.10:50123');
     expect(body).toContain('192.168.1.80:443');
     expect(body).toContain('321 bytes');

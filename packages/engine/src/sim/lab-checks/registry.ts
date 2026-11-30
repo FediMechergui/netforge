@@ -47,7 +47,7 @@ import { checkService } from './service.js';
 import { checkEtherchannel, checkPortSecurity, checkStp, checkSwitchport, checkVlan } from './switching.js';
 import { checkTraffic } from './traffic.js';
 import { checkConvergence } from './convergence.js';
-import { checkCaptureFlow, checkCaptureStream, checkPacketSeen } from './capture.js';
+import { checkCaptureFlow, checkCaptureIpfix, checkCaptureStream, checkPacketSeen } from './capture.js';
 import { checkExpression } from './expression.js';
 import { ExpressionLimitError } from '../../core/expression.js';
 
@@ -121,6 +121,7 @@ export const CHECKERS = {
   packetSeen: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture new traffic.') : checkPacketSeen(ctx.sim, ctx.host, a),
   captureStream: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture and reconstruct a new stream.') : checkCaptureStream(ctx.sim, ctx.host, a),
   captureFlow: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture a new flow.') : checkCaptureFlow(ctx.sim, ctx.host, a),
+  captureIpfix: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture and export a new IPFIX flow.') : checkCaptureIpfix(ctx.sim, ctx.host, a),
 } satisfies CheckerTable;
 
 /** The checker of `kind`, or undefined for a kind this grader does not know (an untyped lab). */

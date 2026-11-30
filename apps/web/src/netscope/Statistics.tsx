@@ -10,6 +10,7 @@ import { fmtBytes, formatSimTime } from '@netforge/engine/pure';
 import type { CaptureStatistics } from '@netforge/engine';
 import { protocolLabel } from '../vocab/protocols';
 import { hierarchyTree, shareBar } from './netscope-client';
+import { IpfixExportPanel } from './IpfixExportPanel';
 import './netscope.css';
 
 export interface StatisticsProps {
@@ -128,6 +129,7 @@ export function Statistics({ stats, loading, error, filter, note, onClose }: Sta
             <section>
               <h5>Directional flow summaries</h5>
               <p className="ns-note">Derived from captured frames by interface and IP endpoints/ports. Byte totals include link headers. These local summaries contain counters, not payload, and are not IPFIX exports.</p>
+              <IpfixExportPanel stats={stats} />
               {stats.flowsTruncated && <div className="ns-note" role="status">The flow list reached its 10,000-record limit. Narrow the capture filter to inspect a smaller set.</div>}
               {stats.flows.length === 0 ? (
                 <div className="ns-note">No IP flows matched this capture filter.</div>

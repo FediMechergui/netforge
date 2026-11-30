@@ -511,6 +511,18 @@ export type LabAssertion = (
       minBytes?: number;
       maxDirectionalFlows?: number;
     }
+  /** Capture a real simulated HTTP exchange, encode IPFIX v10 templates/data, and decode them with a bounded collector. */
+  | {
+      kind: 'captureIpfix';
+      at: { device: string; port?: string };
+      from: string;
+      url: string;
+      responseContains: string;
+      observationDomainId: number;
+      runMs?: number;
+      minRecords?: number;
+      maxRecords?: number;
+    }
 ) & LabAssertionNotes;
 
 export interface LabTask extends LabTaskMeta {

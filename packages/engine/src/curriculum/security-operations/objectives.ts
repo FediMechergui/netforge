@@ -27,4 +27,7 @@ export const SECURITY_OPERATIONS_OBJECTIVES: readonly SecurityOperationsObjectiv
   objective('P4.SOC.capture.limits', 'Identify internal sequence gaps and explain limits on claims about capture completeness.', 'security-operations-session-reconstruction', 'soc-session-reconstruction', 'interpret-capture-limits', ['P4.SOC.capture.reconstruct']),
   objective('P4.SOC.flow.service', 'Prepare an authorized simulated web service as a repeatable baseline workload.', 'security-operations-flow-baseline', 'soc-flow-baseline', 'enable-fixture-service'),
   objective('P4.SOC.flow.directional-counters', 'Compare captured forward and reverse flow tuples, packet counts, bytes and time boundaries.', 'security-operations-flow-baseline', 'soc-flow-baseline', 'compare-directions', ['P4.SOC.flow.service']),
+  objective('P4.SOC.ipfix.template', 'Read the IPv4 TCP template fields and verify that template 256 arrives before its data set.', 'security-operations-ipfix-template', 'soc-ipfix-template', 'inspect-template'),
+  objective('P4.SOC.ipfix.records', 'Decode forward and reverse TCP IPFIX records with the expected observation domain and counters.', 'security-operations-ipfix-template', 'soc-ipfix-template', 'inspect-template', ['P4.SOC.ipfix.template']),
+  objective('P4.SOC.ipfix.octets', 'Distinguish IP octet counters from captured frame bytes and explain which data the export omits.', 'security-operations-ipfix-template', 'soc-ipfix-template', 'inspect-template', ['P4.SOC.ipfix.records']),
 ];

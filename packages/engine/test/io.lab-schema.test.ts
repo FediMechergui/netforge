@@ -399,6 +399,11 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
     url: 'http://10.0.0.254/baseline', runMs: 30000, minPackets: 4, minBytes: 240, maxDirectionalFlows: 8,
     feedback: 'f', misconception: 'm',
   },
+  captureIpfix: {
+    kind: 'captureIpfix', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1',
+    url: 'http://10.0.0.254/baseline', responseContains: 'CASE-OPS-72', observationDomainId: 42007, runMs: 30000, minRecords: 2, maxRecords: 32,
+    feedback: 'f', misconception: 'm',
+  },
 };
 
 /** A device of the test topologies. */
@@ -454,9 +459,9 @@ function everyKindDoc(): LabDocument {
 }
 
 describe('every assertion kind of §2.10, each with every member', () => {
-  it('lists all 27 kinds', () => {
-    // 23 at P3a; ARCHITECTURE-P3C §2.10 (W0) adds [S8] convergence and [S38] packetSeen
-    expect(Object.keys(EVERY_KIND)).toHaveLength(27);
+  it('lists all 29 kinds', () => {
+    // Later roadmap additions include capture reassembly, flow summaries and bounded IPFIX collection.
+    expect(Object.keys(EVERY_KIND)).toHaveLength(29);
   });
 
   it('passes the schema unchanged, through JSON, and through scenarioOf', () => {
@@ -515,7 +520,7 @@ function errorsAfter(edit: (d: Json) => void): string[] {
 }
 
 const KIND_LIST =
-  'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen, captureStream, captureFlow';
+  'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen, captureStream, captureFlow, captureIpfix';
 /** The kinds a follow-up check (`connectivity.then`) may be: no connectivity and no clone kind (W5 fix #26). */
 const FOLLOW_UP_KIND_LIST = 'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision';
 const FOLLOW_UP_REFUSAL = `must be one of ${FOLLOW_UP_KIND_LIST} (a follow-up check reads state in the same clone, so it cannot be a connectivity, service, path or traffic check)`;
@@ -595,7 +600,7 @@ describe('wrong documents are refused with readable messages', () => {
   });
 
   it('refuses a follow-up check that pings again, and a grader fault that is not exactly one fault', () => {
-    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen, captureStream, captureFlow', '')).toBe(FOLLOW_UP_KIND_LIST);
+    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen, captureStream, captureFlow, captureIpfix', '')).toBe(FOLLOW_UP_KIND_LIST);
     expect(errorsAfter((d) => (d.tasks[1].assertions[0].then = [{ kind: 'connectivity', from: 'PC1', to: 'R1', expect: 'success' }]))).toEqual([
       `tasks[1].assertions[0].then[0].kind: ${FOLLOW_UP_REFUSAL}`,
     ]);

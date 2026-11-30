@@ -233,4 +233,60 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
       },
     ],
   },
+  {
+    name: 'soc-ipfix-template',
+    title: 'Read an IPFIX template and data record',
+    description: 'Build IPFIX v10 template/data messages from a bounded simulated capture and decode them with an offline collector.',
+    category: 'security-lab', labType: 'build', course: 'Security operations',
+    topic: 'IPFIX templates and collection', version: 1, difficulty: 2, estimatedMinutes: 28, seed: 42005,
+    tags: ['security-operations', 'ipfix', 'flow-export', 'collector', 'template-lifecycle', 'evidence-quality'],
+    objectives: [
+      'Identify the ordered IANA information elements in an IPFIX template and matching data record.',
+      'Decode both directions of a simulated HTTP exchange and distinguish IP octets from link-layer frame bytes.',
+    ],
+    instructions: [
+      '## Situation', '',
+      'R1 serves an authorized inventory-baseline page. You will capture the simulated exchange, make IPFIX v10 messages from the retained directional flows, and deliver the messages to an in-browser collector.',
+      '', '## Prepare the fixture', '',
+      '1. On R1, enable `ip http server` and add the `/baseline` response shown in the task hint.',
+      '2. Start a NetScope capture on PC1 GigabitEthernet0 and request `http://10.0.0.254/baseline` from the PC1 browser.',
+      '', '## Encode and inspect', '',
+      '3. Open Statistics → Flows → Open IPFIX template / collector lab. Keep observation domain ID `42007` and encode the retained rows.',
+      '4. Verify Template ID 256 arrives in a Template Set before its Data Set. Read the address, protocol, port, packet-count and IP-octet elements in their announced order.',
+      '5. Confirm the collector decoded the forward request and reverse response records. IP octet counters include IP headers and payload; the local frame-byte totals include link headers and are a different measure.',
+      '6. Inspect the sequence number and raw message prefix. A template-only message does not advance the record sequence; the Data Set follows the learned template.',
+      '', '## Assessment', '',
+      'The grader independently captures the real HTTP exchange, encodes an IPFIX v10 template and data record using the same ordered field profile, and sends them to a bounded collector. It checks the observation domain, template-before-data order, both TCP directions, packet and IP-octet counters, and retained records.',
+      '', '> Fidelity limit: this is an offline IPFIX format and collector exercise over captured flow summaries. It does not configure a router exporter, sampling, UDP transport, or remote collector.',
+    ].join('\n'),
+    build: () => {
+      const world = pcRouterPc();
+      const router = world.devices.find((d) => d.id === 'r1')!;
+      router.config = configText([
+        ['hostname R1'],
+        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
+        section('interface GigabitEthernet0/1', ['ip address 10.0.1.254 255.255.255.0', 'no shutdown']),
+      ]);
+      return world;
+    },
+    tasks: [
+      {
+        id: 'prepare-service', title: 'Prepare the inventory baseline page', description: 'Enable R1 HTTP and publish the authored fixture response.', points: 25,
+        hint: 'Configure `ip http server` and add `ip http page /baseline CASE-OPS-72: approved inventory heartbeat; workstation PC1`.',
+        assertions: [
+          { kind: 'config', device: 'R1', path: 'ip.http.server', exists: true },
+          { kind: 'config', device: 'R1', path: 'ip.http.page', contains: 'CASE-OPS-72: approved inventory heartbeat' },
+        ],
+      },
+      {
+        id: 'inspect-template', title: 'Encode and inspect the IPFIX records', description: 'Collect template 256 and decode both directions of the simulated TCP exchange.', points: 75,
+        hint: 'Run the HTTP fixture, capture PC1 GigabitEthernet0, then encode the selected flow rows in Statistics → Flows using domain 42007.',
+        assertions: [{
+          kind: 'captureIpfix', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1', url: 'http://10.0.0.254/baseline',
+          responseContains: 'CASE-OPS-72: approved inventory heartbeat',
+          observationDomainId: 42007, runMs: 30_000, minRecords: 2, maxRecords: 32,
+        }],
+      },
+    ],
+  },
 ];

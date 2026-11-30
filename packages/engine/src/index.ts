@@ -288,6 +288,7 @@ export * from './capture/stats.js';
 export * from './capture/store.js';
 export * from './capture/stream.js';
 export * from './capture/tap.js';
+export * from './telemetry/ipfix.js';
 
 // sim
 export * from './sim/configure.js';
