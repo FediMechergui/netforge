@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: netforge-learning
+    runtime: static
+    buildCommand: npm run build -w @netforge/web
+    staticPublishPath: apps/web/dist
+    autoDeployTrigger: commit
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
