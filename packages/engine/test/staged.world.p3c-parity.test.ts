@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CAPABILITIES, CAPABILITY_PROCESSES, PROCESS_ORDER } from '../src/contracts/catalog.js';
 import { STAGED_PROCESS_TABLES } from '../src/contracts/tables.js';
-import { ALL_MODELS, CATALOG_STAGE } from '../src/device/catalog.js';
+import { ALL_MODEL_INPUTS, ALL_MODELS, CATALOG_STAGE } from '../src/device/catalog.js';
+import { defineModel } from '../src/device/catalog/define.js';
 import { PROCESS_FACTORIES } from '../src/protocols/index.js';
 import {
   createStagedCatalog, P3C_CAPABILITY_PROCESS_ROWS, P3C_DAEMONS,
@@ -10,12 +11,15 @@ import {
 
 describe('P3c staged acceptance is the activated catalog', () => {
   it('matches every model, process position, table, GUI panel and storage capacity', () => {
-    expect(CATALOG_STAGE).toBe('P3c');
-    expect(PROCESS_ORDER).toEqual(P3C_PROCESS_ORDER);
+    expect(CATALOG_STAGE).toBe('P4');
+    expect(PROCESS_ORDER).toEqual([...P3C_PROCESS_ORDER, 'ipfix']);
     const staged = createStagedCatalog({ stage: 'P3c' });
-    expect(staged.list()).toEqual(ALL_MODELS);
+    const historical = ALL_MODEL_INPUTS.map((input) => defineModel(input, 'P3c'));
+    expect(staged.list()).toEqual(historical);
     for (const model of ALL_MODELS) {
-      expect(staged.get(model.type), model.type).toEqual(model);
+      const previous = staged.get(model.type)!;
+      const eligible = model.cli.shell !== 'none' && (model.capabilities.includes('routing') || model.capabilities.includes('managed-switch'));
+      expect(model, model.type).toEqual({ ...previous, processes: eligible ? [...previous.processes, 'ipfix'] : previous.processes });
       expect(model.storage, model.type).toEqual(P3C_STORAGE[model.type]);
       if (model.cli.shell === 'none') expect(model.processes.filter((p) => P3C_DAEMONS.includes(p)), model.type).toEqual([]);
     }

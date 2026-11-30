@@ -19,11 +19,12 @@
  */
 import type { DeviceModel } from '../../contracts/device.js';
 import { SPEED_100M, SPEED_10G, SPEED_10M, SPEED_1G } from '../../contracts/port.js';
-import type { BuildStage, PoeSpec, VirtualFamilySpec } from '../../contracts/catalog.js';
+import { CATALOG_STAGE } from './stage.js';
+import type { PoeSpec, VirtualFamilySpec } from '../../contracts/catalog.js';
 import { defineModel, MANAGEMENT_VLAN_FAMILY, type ModelInput, type PortInput, type SlotInput } from './define.js';
 
 /** Build stage the exported `SWITCH_MODELS` are defined for (device/catalog/index.ts re-defines SWITCH_INPUTS for its own stage when it differs). */
-export const SWITCH_DATA_STAGE: BuildStage = 'P3c'; // ARCHITECTURE-P3 §7 W4 catalog flip (with CATALOG_STAGE)
+export const SWITCH_DATA_STAGE = CATALOG_STAGE;
 
 /**
  * Management SVI family of an L2 access switch (P1 W5): the auto `Vlan1` carries the switch's management address

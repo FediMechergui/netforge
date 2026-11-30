@@ -15,11 +15,11 @@
  */
 import type { DeviceModel } from '../../contracts/device.js';
 import { JUMBO_MTU, SPEED_100M, SPEED_10G, SPEED_1G, SPEED_40G } from '../../contracts/port.js';
-import type { BuildStage } from '../../contracts/catalog.js';
+import { CATALOG_STAGE } from './stage.js';
 import { defineModel, type ModelInput, type PortInput } from './define.js';
 
 /** Build stage the exported `DATACENTRE_MODELS` are defined for (device/catalog/index.ts re-defines DATACENTRE_INPUTS for its own stage when it differs). */
-export const DATACENTRE_DATA_STAGE: BuildStage = 'P3c'; // ARCHITECTURE-P3 §7 W4 catalog flip (with CATALOG_STAGE)
+export const DATACENTRE_DATA_STAGE = CATALOG_STAGE;
 
 /** `count` ports `${family}1/${first + i}` built by `make`. */
 function range(make: (name: string) => PortInput, family: string, first: number, count: number): PortInput[] {

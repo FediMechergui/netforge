@@ -33,7 +33,7 @@ function typed(sim: Simulation, device: string, lines: readonly string[]): [stri
 describe('[S18] interface Tunnel<n> on the real catalog (W4b fix step, finding 0)', () => {
   it('the shipped catalog is the flipped one and the NF-2911 carries the Tunnel family', () => {
     const sim = booted('P3');
-    expect(CATALOG_STAGE).toBe('P3c');
+    expect(CATALOG_STAGE).toBe('P4');
     expect(sim.device('r1')!.model.virtualFamilies?.map((f) => [f.family, f.role])).toContainEqual(['Tunnel', 'tunnel']);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NF_2911, NF_C2960 } from '../src/device/catalog.js';
+import { CATALOG_STAGE, NF_2911, NF_C2960 } from '../src/device/catalog.js';
 import { defineModel, modulePortSpecs, type ModelInput } from '../src/device/catalog/define.js';
 import { validateCatalog, findBannedWords, formatCatalogIssues } from '../src/device/catalog/validate.js';
 import { ROUTER_INPUTS, ROUTER_MODELS } from '../src/device/catalog/routers.js';
@@ -40,7 +40,7 @@ describe('network catalog data (routers, switches, multilayer, data centre, lega
     expect(formatCatalogIssues(validateCatalog(p1, MODULE_MODELS, { stage: 'P1' }))).toBe('');
     const p2 = GROUPS.flatMap(([, inputs]) => inputs.map((i) => defineModel(i, 'P2')));
     expect(formatCatalogIssues(validateCatalog(p2, MODULE_MODELS, { stage: 'P2' }))).toBe('');
-    expect(formatCatalogIssues(validateCatalog(MODELS, MODULE_MODELS, { stage: 'P3c' }))).toBe('');
+    expect(formatCatalogIssues(validateCatalog(MODELS, MODULE_MODELS, { stage: CATALOG_STAGE }))).toBe('');
   });
 
   it('lists every CATALOG.md model in order, each in its category, arrays equal to their inputs', () => {
@@ -66,7 +66,7 @@ describe('network catalog data (routers, switches, multilayer, data centre, lega
         expect(m.category).toBe(category);
         // ARCHITECTURE-P2 §7 W4 catalog: every data file is authored for stage 'P2' since the flip; ARCHITECTURE-P3
         // §9.2 W4 item 34: for stage 'P3' since the P3 flip
-        expect(m).toEqual(defineModel(inputs[i] as ModelInput, 'P3c'));
+        expect(m).toEqual(defineModel(inputs[i] as ModelInput, CATALOG_STAGE));
         expect(Object.isFrozen(m)).toBe(true);
         expect(JSON.parse(JSON.stringify(m))).toEqual(m);
       });
@@ -83,8 +83,8 @@ describe('network catalog data (routers, switches, multilayer, data centre, lega
     }
     // ARCHITECTURE-P2 §9.2 W4 item 13: the P2 daemons at their final PROCESS_ORDER positions; ARCHITECTURE-P3 §9.2 W4
     // item 34: and the P3 daemons of the §2.1 rows (routing; managed-switch, with the dormant udp and tcp, D22)
-    expect(byType('router.nf2911').processes).toEqual(['hdlc', 'ppp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute']);
-    expect(byType('switch.nfc2960').processes).toEqual(['eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'acl', 'icmpv4', 'host', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'restconf']);
+    expect(byType('router.nf2911').processes).toEqual(['hdlc', 'ppp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute', 'ipfix']);
+    expect(byType('switch.nfc2960').processes).toEqual(['eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'acl', 'icmpv4', 'host', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'restconf', 'ipfix']);
   });
 
   it('has the CATALOG.md port lists', () => {
@@ -124,14 +124,14 @@ describe('network catalog data (routers, switches, multilayer, data centre, lega
     // ARCHITECTURE-P3 §9.2 W4 item 34: the P3 flip adds the §2.1 rows at their PROCESS_ORDER positions (routing: ppp,
     // cdp, lldp, acl, gre, vty, vty-client, logger, ntp, ospf, eigrp, ike, restconf; host: vty-client, traffic), the
     // [S18] Tunnel family last on routing models (not home routers) and the host `desktop.traffic` panel.
-    const ROUTER_P3 = ['hdlc', 'ppp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute'];
-    expect(summary('router.nf1941')).toEqual({ caps: ['routing', 'modular'], processes: ROUTER_P3, shell: 'nfos', gui: ['physical'], families: ['Vlan', 'Loopback', 'Tunnel'], up: false });
-    expect(summary('mlswitch.nfc9300-48')).toEqual({ caps: ['switching', 'routing', 'layer3-switch', 'poe-source', 'managed-switch'], processes: ['hdlc', 'ppp', 'eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute'], shell: 'nfos', gui: ['physical'], families: ['Vlan', 'Port-channel', 'Loopback', 'Tunnel'], up: true });
+    const ROUTER_PROCESSES = ['hdlc', 'ppp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute', 'ipfix'];
+    expect(summary('router.nf1941')).toEqual({ caps: ['routing', 'modular'], processes: ROUTER_PROCESSES, shell: 'nfos', gui: ['physical'], families: ['Vlan', 'Loopback', 'Tunnel'], up: false });
+    expect(summary('mlswitch.nfc9300-48')).toEqual({ caps: ['switching', 'routing', 'layer3-switch', 'poe-source', 'managed-switch'], processes: ['hdlc', 'ppp', 'eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute', 'ipfix'], shell: 'nfos', gui: ['physical'], families: ['Vlan', 'Port-channel', 'Loopback', 'Tunnel'], up: true });
     expect(summary('hub.nfhub8')).toEqual({ caps: ['repeater'], processes: [], shell: 'none', gui: ['physical'], families: [], up: true });
     // P1 W5 (catalog): everything that bridges and boots the host stack carries the management Vlan1 family, so a
     // bridge can take a management address like an access switch (§9.2 "L2 switches and APs get the Vlan family").
     expect(summary('bridge.nfbr4')).toEqual({ caps: ['switching'], processes: ['eth-switch', 'arp', 'ipv4', 'icmpv4', 'host'], shell: 'nfos', gui: ['physical'], families: ['Vlan'], up: true });
-    expect(summary('firewall.nfngfw1120')).toEqual({ caps: ['routing', 'firewall'], processes: ROUTER_P3, shell: 'nfos', gui: ['physical'], families: ['Loopback', 'Tunnel'], up: false });
+    expect(summary('firewall.nfngfw1120')).toEqual({ caps: ['routing', 'firewall'], processes: ROUTER_PROCESSES, shell: 'nfos', gui: ['physical'], families: ['Loopback', 'Tunnel'], up: false });
     expect(summary('ids.nfsensor')).toEqual({ caps: ['host'], processes: ['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'dhcp-client', 'dhcpv6-client', 'dns-client', 'http-client', 'traceroute', 'traffic'], shell: 'host', gui: ['physical', 'desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client'], families: [], up: true });
 
     for (const m of [...MULTILAYER_MODELS, ...DATACENTRE_MODELS]) {

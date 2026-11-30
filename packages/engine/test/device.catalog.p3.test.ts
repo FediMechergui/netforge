@@ -71,7 +71,8 @@ const p3 = (process: ProcessName): CapabilityProcess => ({ process, since: 'P3' 
 const p3Rows = (cap: Capability): readonly CapabilityProcess[] => CAPABILITY_PROCESSES[cap].filter((r) => r.since === 'P3');
 
 const byType = (type: string): DeviceModel => {
-  const m = ALL_MODELS.find((x) => x.type === type);
+  const input = ALL_MODEL_INPUTS.find((x) => x.type === type);
+  const m = input && defineModel(input, 'P3c');
   if (m === undefined) throw new Error(`missing ${type}`);
   return m;
 };
@@ -83,23 +84,23 @@ const NF_WLC_9800 = byType('wlc.nfwlc9800');
 
 describe('the P3 catalog flip: stage, order, registry and contract rows', () => {
   it('CATALOG_STAGE is P3, LATEST_DEFAULTS_PROFILE is P3 since the W7 course flip, and the built-in catalog validates against the registry', () => {
-    expect(CATALOG_STAGE).toBe('P3c');
+    expect(CATALOG_STAGE).toBe('P4');
     // §7 W4: the defaults profile flipped with the course in W7, not at the W4 catalog flip
     expect(LATEST_DEFAULTS_PROFILE).toBe('P3');
     expect(builtInCatalogIssues()).toEqual([]);
-    expect(validateCatalog(ALL_MODELS, ALL_MODULES, { stage: 'P3c', processNames: REGISTERED_PROCESSES })).toEqual([]);
-    ALL_MODELS.forEach((m, i) => expect(m).toEqual(defineModel(ALL_MODEL_INPUTS[i]!, 'P3c')));
+    expect(validateCatalog(ALL_MODELS, ALL_MODULES, { stage: CATALOG_STAGE, processNames: REGISTERED_PROCESSES })).toEqual([]);
+    ALL_MODELS.forEach((m, i) => expect(m).toEqual(defineModel(ALL_MODEL_INPUTS[i]!, CATALOG_STAGE)));
   });
 
   it('PROCESS_ORDER is the §2.1 final order of the approved names, the flips inserting their sixteen daemons only', () => {
     // §9.2 W4 item 32: PROCESS_ORDER itself is pinned here
-    expect(PROCESS_ORDER).toEqual(P3_ORDER);
+    expect(PROCESS_ORDER).toEqual([...P3_ORDER, 'ipfix']);
     expect(Object.isFrozen(PROCESS_ORDER)).toBe(true);
     for (const n of [...FLIP_DAEMONS, ...W6_FLIP_DAEMONS]) expect(PROCESS_ORDER, n).toContain(n);
     // never inserted in P3a: the unapproved items' daemons; §9.2 W6 item 40b: [S32] script-host is in, last
     expect(PROCESS_ORDER.slice(PROCESS_ORDER.indexOf('ntp'), PROCESS_ORDER.indexOf('ntp') + 5)).toEqual(['ntp', 'tftp', 'snmp-agent', 'snmp-manager', 'syslog-server']);
     expect(PROCESS_ORDER.slice(PROCESS_ORDER.indexOf('ospf'), PROCESS_ORDER.indexOf('ospf') + 3)).toEqual(['ospf', 'ospfv3', 'eigrp']);
-    expect(PROCESS_ORDER.at(-1)).toBe('script-host');
+    expect(PROCESS_ORDER.slice(-2)).toEqual(['script-host', 'ipfix']);
     // the constraints §2.1 relies upon
     const at = (n: ProcessName): number => PROCESS_ORDER.indexOf(n);
     expect(at('ppp')).toBeGreaterThan(at('hdlc'));

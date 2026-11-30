@@ -548,6 +548,7 @@ describe('the CCNA 3 course, attached (W7)', () => {
     expect(courseById('network-security')?.status).toBe('in-progress');
     expect(courseById('encor')?.status).toBe('in-progress');
     expect(courseById('enarsi')?.status).toBe('in-progress');
-    expect(COURSES.filter((course) => course.status === 'planned').map((course) => course.id)).toEqual(['cyberops', 'ethical-hacker']);
+    expect(courseById('cyberops')?.status).toBe('in-progress');
+    expect(COURSES.filter((course) => course.status === 'planned').map((course) => course.id)).toEqual(['ethical-hacker']);
   });
 });

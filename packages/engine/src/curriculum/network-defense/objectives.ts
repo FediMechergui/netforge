@@ -10,6 +10,15 @@ export interface NetworkDefenseObjective {
 }
 
 export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
+  ...([
+    ['transport', 'Reserve a transport VLAN on the source, transit and destination switches.'],
+    ['source', 'Select both directions of the branch client port for remote monitoring.'],
+    ['analyzer', 'Receive the transport VLAN on a dedicated remote analyzer port.'],
+    ['evidence', 'Verify the tagged trunk copies, untagged analyzer exchange, service continuity and workstation isolation.'],
+  ] as const).map(([task, text]): NetworkDefenseObjective => ({
+    id: `P4.ND.rspan.${task}`, text, course: 'network-security', lesson: 'network-defense-remote-sensor',
+    lab: 'def-rspan', task, fidelity: 'simulated', prerequisites: task === 'transport' ? [] : ['P4.ND.rspan.transport'],
+  })),
   {
     id: 'P4.ND.segmentation.domain',
     text: 'Create a valid primary, isolated, and community private-VLAN domain.',

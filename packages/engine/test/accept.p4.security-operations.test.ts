@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { courseById, COURSES } from '../src/curriculum/index.js';
 import { SECURITY_OPERATIONS_OBJECTIVES } from '../src/curriculum/security-operations/objectives.js';
-import { ALL_MODEL_INPUTS, createCatalog } from '../src/device/catalog/index.js';
-import { defineModel } from '../src/device/catalog/define.js';
-import { PROCESS_FACTORIES } from '../src/protocols/index.js';
 import { SEC } from '../src/contracts/time.js';
 import type { ScenarioInfo } from '../src/contracts/scenario.js';
 import { evaluateLab } from '../src/sim/lab-checks.js';
@@ -159,31 +156,15 @@ describe('P4 Security Operations: endpoint process triage', () => {
 
   it('exports sampled router flows over simulated UDP and decodes both directions at the remote collector', () => {
     const lab = SECURITY_OPERATIONS_LABS.find((candidate) => candidate.name === 'soc-router-export')!;
-    const catalog = createCatalog(PROCESS_FACTORIES, { stage: 'P4', models: ALL_MODEL_INPUTS.map((model) => defineModel(model, 'P4')) });
-    const createP4 = () => createSimulation({ seed: lab.seed ?? 1, catalog });
-    const untouched = createP4();
-    untouched.loadTopology({ ...lab.build(), lab: { name: lab.name, version: lab.version ?? 1 } });
-    untouched.runToIdle();
+    const untouched = bootAndSettle(lab);
     const empty = evaluateLab(untouched, lab);
     expect(empty.score).toBeLessThan(empty.total);
     expect(empty.results.find((result) => result.task === 'verify-transport')?.assertions[0]?.pass).toBe(false);
 
-    const solved = createP4();
-    solved.loadTopology({ ...lab.build(), lab: { name: lab.name, version: lab.version ?? 1 } });
-    solved.runToIdle();
-    expect(solved.configure('r2', [
-      'ip http server',
-      'ip http page /incident CASE-OPS-73: approved inventory heartbeat; workstation PC1',
-      'ipfix collector',
-    ]).ok).toBe(true);
-    expect(solved.configure('r1', [
-      'flow exporter LAB-EXPORTER destination 10.0.12.2 port 4739 observation-domain 42008',
-      'flow monitor LAB-MONITOR exporter LAB-EXPORTER sample-one-in 2 idle-timeout 1',
-      'interface GigabitEthernet0/0',
-      'ip flow monitor LAB-MONITOR input',
-      'interface GigabitEthernet0/1',
-      'ip flow monitor LAB-MONITOR input',
-    ]).ok).toBe(true);
+    const solved = bootAndSettle(lab);
+    for (const [name, lines] of Object.entries(lab.solution!)) {
+      expect(solved.configure(name.toLowerCase(), lines).ok).toBe(true);
+    }
 
     const complete = evaluateLab(solved, lab);
     expect(complete, JSON.stringify(complete.results)).toMatchObject({ score: 100, total: 100 });

@@ -16,11 +16,11 @@
 import type { DeviceModel } from '../../contracts/device.js';
 import type { RadioPortSpec } from '../../contracts/rf.js';
 import { SPEED_100M, SPEED_10M, SPEED_1G } from '../../contracts/port.js';
-import type { BuildStage } from '../../contracts/catalog.js';
+import { CATALOG_STAGE } from './stage.js';
 import { defineModel, type ModelInput, type PortInput } from './define.js';
 
 /** Build stage the `*_MODELS` arrays of this file are defined for (the catalog index re-derives from the inputs). */
-const DATA_STAGE: BuildStage = 'P3c'; // ARCHITECTURE-P3 §7 W4 catalog flip (with CATALOG_STAGE)
+const DATA_STAGE = CATALOG_STAGE;
 
 /** Speeds of a copper gigabit port, fastest first. */
 const GIGABIT_SPEEDS: readonly number[] = [SPEED_1G, SPEED_100M, SPEED_10M];

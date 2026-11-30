@@ -130,7 +130,15 @@ export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
     '',
     'An ACL limits who can query a v2c agent; it does not encrypt community strings. The simulator models authentication and privacy for instruction, but its MD5 and AES labels are not production cryptographic implementations. Never reuse lab credentials.',
     '',
-    'This lesson exercises local SPAN and SNMP notifications. Remote SPAN, flow export (NetFlow/IPFIX), alert correlation and a SIEM workflow remain separate roadmap work; a packet mirror alone is not a complete detection pipeline.',
+    'Continue to the remote sensor exercise to follow mirror copies between switches. The Security Operations course also covers sampled IPFIX records.',
+  ].join('\n'),
+  'network-defense-remote-sensor': [
+    '## What crosses the trunk', '',
+    'A branch client sends a request and gets a reply on the same switch. A sensor in another building can observe both directions if the branch switch copies its client port into a dedicated Remote SPAN (RSPAN) VLAN. Copying receive traffic alone would show the request and hide the reply.',
+    '', 'Each switch along the path reserves the same VLAN for monitoring. Intermediate switches flood its frames on forwarding trunks and skip MAC learning for that VLAN. Trunk pruning or a spanning-tree block can cut a capture path while the business service continues to work.',
+    '', 'The transport tag identifies the monitoring VLAN. It replaces the tag of a tagged source frame. The destination switch removes the transport tag when it sends the copy to the analyzer. To establish which business VLAN a packet came from, record the source session configuration alongside the capture.',
+    '', '## Compare three observations', '',
+    'Start with a successful branch ping. On the transit trunk, find the echo exchange under the monitoring VLAN tag. At the analyzer find the same addresses, ICMP identifier and sequence numbers in untagged frames. Check a nearby workstation for unintended copies. An empty capture on its own cannot distinguish a quiet segment from a broken sensor.',
   ].join('\n'),
   'network-defense-12-endpoint-containment': [
     '## Preserve the business function during containment',

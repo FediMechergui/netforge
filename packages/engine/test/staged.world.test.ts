@@ -141,8 +141,8 @@ describe('staged.world P3 test-only data', () => {
     expect(STAGED_PROCESS_ORDER.filter((p) => P3_DAEMONS.includes(p))).toEqual(P3_DAEMONS);
     expect(STAGED_DAEMONS).toEqual([...P2_DAEMONS, ...P3_DAEMONS]);
     // every real name is there, in the real relative order (before the flips the rest are exactly the P3 daemons)
-    expect(STAGED_PROCESS_ORDER.filter((p) => PROCESS_ORDER.includes(p))).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(p)));
-    expect(STAGED_PROCESS_ORDER.filter((p) => !P3_DAEMONS.includes(p))).toEqual(PROCESS_ORDER.filter((p) => !P3_DAEMONS.includes(p) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(p)));
+    expect(STAGED_PROCESS_ORDER.filter((p) => PROCESS_ORDER.includes(p))).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(p)));
+    expect(STAGED_PROCESS_ORDER.filter((p) => !P3_DAEMONS.includes(p))).toEqual(PROCESS_ORDER.filter((p) => !P3_DAEMONS.includes(p) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(p)));
     // the constraints §2.1 relies upon
     const before = (a: ProcessName, b: ProcessName): void => expect(rank(a), `${a} before ${b}`).toBeLessThan(rank(b));
     before('hdlc', 'ppp');

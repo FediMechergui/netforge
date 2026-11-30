@@ -1,4 +1,5 @@
 import type {CommandCtx,CommandHandler} from '../../contracts/cli.js';
+import { vlanKey, type VlanRow } from '../../contracts/tables.js';
 import {formatVlanList,parseVlanList} from '../../core/vlan-list.js';
 import {privateVlanId,privatePortValid,readPrivateVlans,validPrivatePair} from '../../protocols/l2/private-vlan.js';
 import {readSwitchport} from '../../protocols/l2/switchport-config.js';
@@ -22,6 +23,9 @@ function combine(current:readonly number[],next:readonly number[],form:string|un
 const role:CommandHandler=(ctx,args,no)=>{
   const selected=vlansSelected(ctx),plan=readPrivateVlans(ctx.running);
   if(!selected.length)return {error:'% Select a VLAN first.'};
+  if (!no && selected.some(v => ctx.tables.get?.<VlanRow>('vlans')?.get(vlanKey(v))?.remoteSpan)) {
+    return {error:'% Remove remote-span before assigning a private VLAN role.'};
+  }
   if(selected.some(v=>!privateVlanId(v)))return {error:'% Reserved VLANs cannot be private VLANs.'};
   if(no){for(const v of selected)if(plan.roles.get(v)===args.role){const err=ctx.config(['private-vlan',args.role!],true,[['vlan',String(v)]]);if(err)return {error:err};}return {};}
   if(args.role!=='primary'&&selected.some(v=>ctx.ports.get(`Vlan${v}`)?.adminUp))return {error:'% Shut down the secondary VLAN SVI before assigning this role.'};

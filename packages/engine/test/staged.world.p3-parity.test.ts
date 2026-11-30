@@ -44,13 +44,13 @@ const ALL_MODELS = ALL_MODEL_INPUTS.map((input) => defineModel(input, 'P3'));
 
 describe('staged.world P3 test-only data equals the contract (the W4 and W6 flips)', () => {
   it('the flips have landed: the real catalog is at stage P3 and holds NF-DEVHOST', () => {
-    expect(CATALOG_STAGE).toBe('P3c');
+    expect(CATALOG_STAGE).toBe('P4');
     expect(ALL_MODELS.filter((m) => m.type === NF_DEVHOST_TYPE).map((m) => m.model)).toEqual(['NF-DEVHOST']);
   });
 
   it('STAGED_PROCESS_ORDER is PROCESS_ORDER, the W6 script-host last', () => {
-    expect(STAGED_PROCESS_ORDER).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(p)));
-    expect(PROCESS_ORDER.at(-1)).toBe(W6_DAEMON);
+    expect(STAGED_PROCESS_ORDER).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(p)));
+    expect(PROCESS_ORDER.filter((p) => p !== 'ipfix').at(-1)).toBe(W6_DAEMON);
     expect(STAGED_PROCESS_ORDER.at(-1)).toBe(W6_DAEMON);
   });
 

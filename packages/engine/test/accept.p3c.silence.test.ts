@@ -16,14 +16,14 @@ type World = {
   solution: NonNullable<ScenarioInfo['solution']>;
 };
 const frozen: { worlds: World[] } = JSON.parse(readFileSync(new URL('./goldens/p3c-silence-worlds.json', import.meta.url), 'utf8'));
-const daemons: readonly string[] = ['ospfv3', 'tftp', 'snmp-agent', 'snmp-manager'];
+const daemons: readonly string[] = ['ospfv3', 'tftp', 'snmp-agent', 'snmp-manager', 'ipfix'];
 const groups = ['ff02::5', 'ff02::6'];
-const udpPorts = [69, 161, 162];
+const udpPorts = [69, 161, 162, 4739];
 const reasons = ['ip-source-guard', 'storm-control', 'span-destination'];
 
 describe('P3c catalog activation preserves silence in historical worlds', () => {
   it('uses the real catalog, with no new services on GUI-only home routers', () => {
-    expect(CATALOG_STAGE).toBe('P3c');
+    expect(CATALOG_STAGE).toBe('P4');
     const home = ALL_MODELS.filter((m) => m.capabilities.includes('nat-gateway'));
     expect(home.length).toBeGreaterThan(0);
     for (const model of home) expect(model.processes.filter((p) => daemons.includes(p)), model.type).toEqual([]);

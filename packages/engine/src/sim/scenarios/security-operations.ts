@@ -291,6 +291,15 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
   },
   {
     name: 'soc-router-export',
+    solution: {
+      R2: ['ip http server', 'ip http page /incident CASE-OPS-73: approved inventory heartbeat; workstation PC1', 'ipfix collector'],
+      R1: [
+        'flow exporter LAB-EXPORTER destination 10.0.12.2 port 4739 observation-domain 42008',
+        'flow monitor LAB-MONITOR exporter LAB-EXPORTER sample-one-in 2 idle-timeout 1',
+        'interface GigabitEthernet0/0', 'ip flow monitor LAB-MONITOR input', 'exit',
+        'interface GigabitEthernet0/1', 'ip flow monitor LAB-MONITOR input',
+      ],
+    },
     title: 'Export sampled router flows to a collector',
     description: 'Configure ingress flow sampling on R1, export real IPFIX v10 messages over simulated UDP, and verify decoded bidirectional records at the remote R2 collector.',
     category: 'security-lab', labType: 'build', course: 'Security operations',

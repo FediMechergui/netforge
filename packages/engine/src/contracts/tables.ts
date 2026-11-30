@@ -307,6 +307,8 @@ export const dot11AssocKey = (port: PortId, station: MacAddress): string => `${p
 export interface VlanRow extends TableRow {
   /** P4 private-domain metadata, absent for ordinary VLANs. */
   readonly privateVlan?: { readonly role: 'primary'|'isolated'|'community'; readonly primary?:number; readonly secondaries?:readonly number[]; readonly error?:string };
+  /** P4 RSPAN transport VLAN; only tagged trunk links may carry mirrored frames in this VLAN. */
+  readonly remoteSpan?: true;
   vlan: number;
   name: string;
   status: 'active' | 'suspended';

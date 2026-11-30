@@ -390,6 +390,7 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // ── P2 §5.1 switching (interface) ──
   rule('switchport mode <rest>', IF, 2, 'single'),
   rule('private-vlan association <list>', ['vlan'], 2, 'single'),
+  rule('remote-span', ['vlan'], 1, 'single'),
   rule('private-vlan <role>', ['vlan'], 1, 'single'),
   rule('switchport private-vlan host-association <primary> <secondary>', IF, 3, 'single'),
   rule('switchport private-vlan mapping trunk <primary> <list>', IF, 5, 'single'),

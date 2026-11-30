@@ -66,6 +66,7 @@ import {
   createRestconf,
   createTraffic,
   createScriptHost,
+  createIpfix,
   processFactory,
 } from '../src/protocols/index.js';
 import { ALL_MODELS, ALL_MODULES, CATALOG_STAGE, createCatalog } from '../src/device/catalog/index.js';
@@ -145,6 +146,7 @@ describe('protocols registry', () => {
       'capwap-ac': createCapwapAc,
       // ARCHITECTURE-P3 §9.2 W6 item 40b: [S32] the script host at its §2.1 position (last)
       'script-host': createScriptHost,
+      ipfix: createIpfix,
     });
     expect([HDLC_PROCESS, WLAN_AP_PROCESS, WLAN_CLIENT_PROCESS, CELL_CLIENT].every((n) => REGISTERED_PROCESSES.includes(n))).toBe(true);
   });

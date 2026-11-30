@@ -805,7 +805,6 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
     cp('dhcpv6-client', 'P2'),
     // P3 (W4 catalog flip): [S13] the telnet/ssh client, the traffic generator (M13)
     cp('vty-client', 'P3'), cp('traffic', 'P3'),
-    cp('ipfix', 'P4'),
   ],
   server: [
     cp('dhcp-server', 'P1'), cp('dns-server', 'P1'), cp('http-server', 'P1'),
@@ -813,7 +812,7 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
     cp('ntp', 'P3'), cp('syslog-server', 'P3'),
     cp('tftp', 'P3c'), cp('snmp-manager', 'P3c'),
   ],
-  switching: [cp('eth-switch', 'P0'), cp('arp', 'P1'), cp('ipv4', 'P1'), cp('icmpv4', 'P1'), cp('host', 'P1'), cp('ipfix', 'P4')],
+  switching: [cp('eth-switch', 'P0'), cp('arp', 'P1'), cp('ipv4', 'P1'), cp('icmpv4', 'P1'), cp('host', 'P1')],
   routing: [
     cp('hdlc', 'P0.5'), cp('arp', 'P0'), cp('ipv4', 'P0'), cp('icmpv4', 'P0'),
     cp('ipv6', 'P1'), cp('nd', 'P1'), cp('icmpv6', 'P1'), cp('udp', 'P1'), cp('tcp', 'P1'),
@@ -856,7 +855,7 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
     // which stay dormant until a P3 service line is configured on the switch (D22)
     cp('cdp', 'P3'), cp('lldp', 'P3'), cp('acl', 'P3'), cp('udp', 'P3'), cp('tcp', 'P3'), cp('vty', 'P3'),
     cp('vty-client', 'P3'), cp('logger', 'P3'), cp('ntp', 'P3'), cp('restconf', 'P3'),
-    cp('tftp', 'P3c'), cp('snmp-agent', 'P3c'),
+    cp('tftp', 'P3c'), cp('snmp-agent', 'P3c'), cp('ipfix', 'P4'),
   ],
   'lightweight-ap': [cp('capwap-wtp', 'P2'), cp('udp', 'P2'), cp('dhcp-client', 'P2')],
   'wireless-controller': [

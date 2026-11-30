@@ -111,6 +111,12 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
         estimatedMinutes: 24,
         topic: 'Security telemetry',
       },
+      {
+        id: 'network-defense-remote-sensor',
+        title: 'Observe a branch from the operations room',
+        outcome: 'Trace a mirrored conversation across two tagged trunks and validate the analyzer capture against the live branch exchange.',
+        theory: '', lab: 'def-rspan', estimatedMinutes: 25, topic: 'Security telemetry',
+      },
     ],
   },
   {

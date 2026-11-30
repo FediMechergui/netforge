@@ -47,7 +47,7 @@ describe('device/catalog models', () => {
     // ARCHITECTURE-P2 §9.2 W4 item 13: a managed switch gains vlan, dtp, etherchannel, stp right after eth-switch.
     // ARCHITECTURE-P3 §9.2 W4 item 34: and, at the P3 flip, the managed-switch rows of §2.1 (cdp, lldp, acl, the
     // dormant udp and tcp of D22, [S13] vty and vty-client, [S24] logger, ntp, restconf) at their PROCESS_ORDER positions.
-    expect(NF_C2960.processes).toEqual(['eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'acl', 'icmpv4', 'host', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'restconf']);
+    expect(NF_C2960.processes).toEqual(['eth-switch', 'vlan', 'dtp', 'etherchannel', 'stp', 'cdp', 'lldp', 'arp', 'ipv4', 'acl', 'icmpv4', 'host', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'restconf', 'ipfix']);
     expect(NF_C2960.hostnamePrefix).toBe('Switch');
     expect(NF_C2960.portsDefaultUp).toBe(true);
     expect(NF_C2960.bootNs).toBe(30 * SEC);
@@ -69,7 +69,7 @@ describe('device/catalog models', () => {
     // ipv4, hsrp [S2] after tcp, dhcpv6-client and dhcpv6-server after dhcp-server. ARCHITECTURE-P3 §9.2 W4 item 34: the
     // routing rows of §2.1 at their PROCESS_ORDER positions ([S19] ppp, cdp, lldp, acl, [S18] gre, [S13] vty and
     // vty-client, [S24] logger, ntp, ospf, [C1] eigrp, [C13] ike, restconf).
-    expect(NF_2911.processes).toEqual(['hdlc', 'ppp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute']);
+    expect(NF_2911.processes).toEqual(['hdlc', 'ppp', 'cdp', 'lldp', 'arp', 'ipv4', 'nat', 'acl', 'gre', 'icmpv4', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty', 'vty-client', 'logger', 'ntp', 'tftp', 'snmp-agent', 'hsrp', 'ospf', 'ospfv3', 'eigrp', 'ike', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dhcpv6-server', 'dns-client', 'dns-server', 'http-server', 'restconf', 'traceroute', 'ipfix']);
     expect(NF_2911.hostnamePrefix).toBe('Router');
     expect(NF_2911.portsDefaultUp).toBe(false);
     expect(NF_2911.bootNs).toBe(45 * SEC);

@@ -165,7 +165,7 @@ describe('staged.world P3c test-only data', () => {
     expect(P3C_DAEMONS).toEqual(NEW_NAMES);
     expect(P3C_STAGED_DAEMONS).toEqual([...STAGED_DAEMONS, ...NEW_NAMES]);
     // every real name keeps its relative order (W0 inserts none; W4b inserts each at this position)
-    expect(P3C_PROCESS_ORDER.filter((p) => !NEW_NAMES.includes(p))).toEqual(PROCESS_ORDER.filter((p) => !NEW_NAMES.includes(p)));
+    expect(P3C_PROCESS_ORDER.filter((p) => !NEW_NAMES.includes(p) && p !== 'ipfix')).toEqual(PROCESS_ORDER.filter((p) => !NEW_NAMES.includes(p) && p !== 'ipfix'));
     expect(PROCESS_ORDER.filter((p) => P3C_PROCESS_ORDER.includes(p))).toEqual(P3C_PROCESS_ORDER.filter((p) => PROCESS_ORDER.includes(p)));
     // the constraints §2.1 relies on
     for (const later of ['tftp', 'snmp-agent', 'snmp-manager']) expect(rank('udp')).toBeLessThan(rank(later));
@@ -225,22 +225,23 @@ describe('staged.world P3c test-only data', () => {
 
 // ── the P3c catalog against the real one ──────────────────────────────────────────────────────────────────────
 
-describe('staged.world at stage P3c differs from the real catalog by exactly the P3c deltas', () => {
+describe('staged.world at stage P3c differs from P3 by exactly the P3c deltas', () => {
+  const previous = ALL_MODEL_INPUTS.map(input => defineModel(input, 'P3'));
   const staged = createStagedCatalog({ stage: 'P3c', factories: withP3c(...P3C_DAEMONS) });
 
   it('holds every real model, in palette order, and nothing else', () => {
-    expect(staged.list().map((m) => m.type)).toEqual(ALL_MODELS.map((m) => m.type));
+    expect(staged.list().map((m) => m.type)).toEqual(previous.map((m) => m.type));
   });
 
   it('every member outside the deltas is the real model\'s, model for model', () => {
-    for (const real of ALL_MODELS) {
+    for (const real of previous) {
       const m = staged.get(real.type)!;
       expect([real.type, JSON.stringify(strip(m))]).toEqual([real.type, JSON.stringify(strip(real))]);
     }
   });
 
   it('capabilities, daemons, tables, panels and storage are the real ones plus the P3c data', () => {
-    for (const real of ALL_MODELS) {
+    for (const real of previous) {
       const m = staged.get(real.type)!;
       const caps = [...real.capabilities, ...(real.type === 'ipphone.nfphone' && !real.capabilities.includes('voice-endpoint') ? (['voice-endpoint'] as const) : [])];
       expect([real.type, m.capabilities]).toEqual([real.type, caps]);
@@ -266,28 +267,25 @@ describe('staged.world at stage P3c differs from the real catalog by exactly the
 
   it('the P3c rows derive only on models with a CLI shell: home routers and the controller gain no daemon', () => {
     for (const type of ['wrouter.nfhome', 'wrouter.nfhome-ax', 'wlc.nfwlc9800']) {
-      const real = ALL_MODELS.find((m) => m.type === type)!;
+      const real = previous.find((m) => m.type === type)!;
       expect([type, real.cli.shell, staged.get(type)!.processes]).toEqual([type, 'none', real.processes]);
     }
-    expect(ALL_MODELS.find((m) => m.type === 'wrouter.nfhome')!.capabilities).toContain('routing');
+    expect(previous.find((m) => m.type === 'wrouter.nfhome')!.capabilities).toContain('routing');
   });
 
   it('spot checks: a router, a switch, a multilayer switch, a server, NF-DEVHOST and NF-IPPHONE', () => {
     const p3cOf = (type: string): ProcessName[] => {
-      const real = ALL_MODELS.find((m) => m.type === type)!;
+      const real = previous.find((m) => m.type === type)!;
       return staged.get(type)!.processes.filter((p) => !real.processes.includes(p));
     };
-    const pre = CATALOG_STAGE !== 'P3c'; // before the W4b flip the real models lack the P3c data
-    if (pre) {
-      expect(p3cOf('router.nf2911')).toEqual(['tftp', 'snmp-agent', 'ospfv3']);
-      expect(p3cOf('switch.nfc2960')).toEqual(['tftp', 'snmp-agent']);
-      expect(p3cOf('mlswitch.nfc3650-24')).toEqual(['tftp', 'snmp-agent', 'ospfv3']);
-      expect(p3cOf('firewall.nfasa5506')).toEqual(['tftp', 'snmp-agent', 'ospfv3']);
-      expect(p3cOf('server.nfserver')).toEqual(['tftp', 'snmp-manager']);
-      expect(p3cOf('pc.nfdevhost')).toEqual(['snmp-manager']);
-      expect(p3cOf('ipphone.nfphone')).toEqual(['cdp', 'lldp']);
-      expect(p3cOf('pc.nfpc')).toEqual([]);
-    }
+    expect(p3cOf('router.nf2911')).toEqual(['tftp', 'snmp-agent', 'ospfv3']);
+    expect(p3cOf('switch.nfc2960')).toEqual(['tftp', 'snmp-agent']);
+    expect(p3cOf('mlswitch.nfc3650-24')).toEqual(['tftp', 'snmp-agent', 'ospfv3']);
+    expect(p3cOf('firewall.nfasa5506')).toEqual(['tftp', 'snmp-agent', 'ospfv3']);
+    expect(p3cOf('server.nfserver')).toEqual(['tftp', 'snmp-manager']);
+    expect(p3cOf('pc.nfdevhost')).toEqual(['snmp-manager']);
+    expect(p3cOf('ipphone.nfphone')).toEqual(['cdp', 'lldp']);
+    expect(p3cOf('pc.nfpc')).toEqual([]);
     const r1 = staged.get('router.nf2911')!.processes;
     expect(r1.slice(r1.indexOf('ntp'), r1.indexOf('ntp') + 3)).toEqual(['ntp', 'tftp', 'snmp-agent']);
     expect(r1.slice(r1.indexOf('ospf'), r1.indexOf('ospf') + 3)).toEqual(['ospf', 'ospfv3', 'eigrp']);
@@ -305,9 +303,8 @@ describe('staged.world at stage P3c differs from the real catalog by exactly the
   });
 
   it('exactly the untouched models are equal to the real ones; every other model changes (before the flip)', () => {
-    const same = ALL_MODELS.filter((real) => JSON.stringify(staged.get(real.type)) === JSON.stringify(real)).map((m) => m.type);
-    if (CATALOG_STAGE === 'P3c') expect(same).toEqual(ALL_MODELS.map((m) => m.type));
-    else expect(same).toEqual(UNTOUCHED_TYPES);
+    const same = previous.filter((real) => JSON.stringify(staged.get(real.type)) === JSON.stringify(real)).map((m) => m.type);
+    expect(same).toEqual(UNTOUCHED_TYPES);
   });
 
   it('the derivations: deriveStagedProcesses and deriveStagedTables build the P3c models from the capabilities', () => {

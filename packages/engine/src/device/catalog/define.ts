@@ -406,7 +406,9 @@ export function deriveProcesses(caps: readonly Capability[], stage: BuildStage, 
   const wanted = new Set<ProcessName>();
   for (const cap of caps) {
     for (const entry of CAPABILITY_PROCESSES[cap] ?? []) {
-      if (stageIncluded(entry.since, stage) && (entry.since !== 'P3c' || (cli ?? deriveCliSpec(caps)).shell !== 'none')) wanted.add(entry.process);
+      if (!stageIncluded(entry.since, stage)) continue;
+      if ((entry.since === 'P3c' || entry.process === 'ipfix') && (cli ?? deriveCliSpec(caps)).shell === 'none') continue;
+      wanted.add(entry.process);
     }
   }
   return PROCESS_ORDER.filter((p) => wanted.has(p));

@@ -163,7 +163,7 @@ export const STAGED_DAEMONS: readonly ProcessName[] = Object.freeze([...P2_DAEMO
 // ── the former P3 test-only data, now the contract (ARCHITECTURE-P3 §0 rule 13, §2.1, §2.6; reduced at W8) ─────────
 
 /** The final daemon order: `PROCESS_ORDER` itself (the §2.1 final order restricted to the approved names). */
-export const STAGED_PROCESS_ORDER: readonly ProcessName[] = Object.freeze(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(p)));
+export const STAGED_PROCESS_ORDER: readonly ProcessName[] = Object.freeze(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(p)));
 
 /**
  * The P3 rows of `CAPABILITY_PROCESSES` (`since: 'P3'`), by capability, each list frozen; a capability with no P3 row
@@ -229,7 +229,7 @@ export const P3C_DAEMONS: readonly ProcessName[] = Object.freeze(P3C_DAEMON_ITEM
 export const P3C_STAGED_DAEMONS: readonly ProcessName[] = Object.freeze([...STAGED_DAEMONS, ...P3C_DAEMONS]);
 
 /** W7: the activated contract owns P3c ordering and capability rows. */
-export const P3C_PROCESS_ORDER: readonly ProcessName[] = PROCESS_ORDER;
+export const P3C_PROCESS_ORDER: readonly ProcessName[] = Object.freeze(PROCESS_ORDER.filter((p) => p !== 'ipfix'));
 export const P3C_CAPABILITY_PROCESS_ROWS: Readonly<Partial<Record<Capability, readonly CapabilityProcess[]>>> = Object.freeze(
   Object.fromEntries(CAPABILITIES.flatMap((cap) => {
     const rows = CAPABILITY_PROCESSES[cap].filter((row) => row.since === 'P3c');

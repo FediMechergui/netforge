@@ -220,6 +220,8 @@ export interface PduMeta {
    * it.
    */
   readonly mirror?: true;
+  /** Simulator provenance on tagged RSPAN copies. The frame on the wire carries only the transport VLAN tag. */
+  readonly rspan?: { readonly vlan: number; readonly origin: PduId; readonly hops: number };
 }
 
 /** Read-only view handed to the UI, tables and assertions. */

@@ -7,7 +7,7 @@
  */
 import { configTextLinesOf } from '../cli/config-text.js';
 import type { CaptureFlowRecord } from '../contracts/capture.js';
-import type { ConfigNode } from '../contracts/config.js';
+import type { ConfigDelta, ConfigNode } from '../contracts/config.js';
 import type { IpAddress, IpFamily } from '../contracts/addr.js';
 import type { Action, DebugEvent, Process, ProcessCtx, StateView } from '../contracts/process.js';
 import type { ProcessEvent } from '../contracts/transport.js';
@@ -130,6 +130,18 @@ export function readIpfixRuntimeConfig(root: ConfigNode): IpfixRuntimeConfig {
   return config;
 }
 
+export function ipfixAttachmentChanged(delta: ConfigDelta): boolean {
+  const [first, second, third] = delta.line;
+  return (delta.context.length === 0 && first === 'interface' && delta.op === 'unset')
+    || (delta.context.length === 1 && delta.context[0]?.[0] === 'interface'
+      && first === 'ip' && second === 'flow' && third === 'monitor');
+}
+
+/** Each IP stack keeps only its attached ports on the ingress hot path. */
+export function monitoredIpfixPorts(ctx: ProcessCtx): ReadonlyMap<PortId, string> {
+  return ctx.model.processes.includes(IPFIX_PROCESS) ? readIpfixRuntimeConfig(ctx.config.root).interfaceMonitors : new Map();
+}
+
 function familyOf(address: IpAddress): IpFamily { return parseIpv4(address) !== null ? 4 : 6; }
 
 function socketFor(family: IpFamily, collector: boolean): string {
@@ -176,7 +188,7 @@ export function createIpfix(): Process {
     ctx.debug('ipfix', message, data);
   }
 
-  function socketActions(ctx: ProcessCtx): Action[] {
+  function socketActions(): Action[] {
     const out: Action[] = [];
     const wanted = new Set<string>();
     const exportFamilies = new Set([...config.exporters.values()].map((entry) => familyOf(entry.destination)));
@@ -339,22 +351,32 @@ export function createIpfix(): Process {
       const out: Action[] = [];
       for (const entry of active.values()) out.push({ type: 'cancelTimer', key: `flow:${entry.id}` });
       active.clear();
+      if (next.collectorPort !== config.collectorPort) {
+        for (const socket of [COLLECT4, COLLECT6]) {
+          if (opened.delete(socket)) out.push({ type: 'request', to: 'udp', req: { kind: 'udp.close', socket } });
+        }
+      }
       config = next;
       note(ctx, 'telemetry configuration changed; active flow cache was reset', {
         exporters: config.exporters.size, monitors: config.monitors.size,
         monitoredInterfaces: config.interfaceMonitors.size, collector: config.collectorPort,
       });
-      out.push(...socketActions(ctx));
+      out.push(...socketActions());
       return out;
     }
-    return socketActions(ctx);
+    return socketActions();
   }
 
   return {
     name: IPFIX_PROCESS,
     onPdu: () => [],
     init(ctx: ProcessCtx): Action[] { return sync(ctx); },
-    onConfig(ctx: ProcessCtx): Action[] { return sync(ctx); },
+    onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
+      const [first, second] = delta.line;
+      const flowCommand = (first === 'flow' && (second === 'exporter' || second === 'monitor'))
+        || (first === 'ipfix' && second === 'collector');
+      return ipfixAttachmentChanged(delta) || (delta.context.length === 0 && flowCommand) ? sync(ctx) : [];
+    },
     onTimer(ctx: ProcessCtx, key: string): Action[] {
       if (!key.startsWith('flow:')) return [];
       const id = Number(key.slice(5));

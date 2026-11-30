@@ -158,7 +158,7 @@ import type { MacAddress } from '../contracts/addr.js';
 import { BRIDGED_ROLES, KIND_ENCAP, ROLE_TRAITS, defaultRoleFor, isVlanAware } from '../contracts/catalog.js';
 import type { PortEncap, PortRole } from '../contracts/catalog.js';
 import type { ConfigAst, ConfigDelta } from '../contracts/config.js';
-import type { PortId } from '../contracts/ids.js';
+import type { PduId, PortId } from '../contracts/ids.js';
 import type { LayerView, Pdu, PduMeta } from '../contracts/pdu.js';
 import type { ErrDisableCause, PortView, SwitchportConfig } from '../contracts/port.js';
 import type { Action, DebugEvent, DemuxSelector, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
@@ -390,6 +390,8 @@ const NON_INDIVIDUAL_MEMBER: readonly EtherchannelRow['state'][] = ['bundled', '
 
 /** Timer key prefix of the port-security err-disable recovery timer. */
 const ERRDISABLE_TIMER_PREFIX = 'errdisable:';
+const RSPAN_RECENT_COPIES = 4096;
+const RSPAN_HOP_LIMIT = 64;
 
 /**
  * @since P3c [S15] [S16] The per-port access-layer lines the per-frame path reads, parsed once per configuration (the
@@ -434,6 +436,7 @@ class EthSwitch implements Process {
   private ageingNs: SimTime = CAM_AGEING_NS;
   private floods = 0;
   private forwards = 0;
+  private readonly recentRspan = new Set<PduId>();
   private filtered = 0;
   private learned = 0;
   private moved = 0;
@@ -724,6 +727,8 @@ class EthSwitch implements Process {
           if (vlan !== undefined && !vlanExistsIn(ctx.tables.get<VlanRow>('vlans'))(vlan)) {
             this.ndInspector.flushVlan(vlan);
             this.flushDynamic(ctx, (r) => r.vlan === vlan, `vlan ${vlan} was deleted`);
+          } else if (vlan !== undefined && this.isRemoteSpanVlan(ctx, vlan)) {
+            this.flushDynamic(ctx, row => row.vlan === vlan, `vlan ${vlan} now carries RSPAN`);
           }
           break;
         case 'security':
@@ -1031,8 +1036,12 @@ class EthSwitch implements Process {
       return [{ type: 'drop', pdu, reason: 'other', detail: DETAIL_NO_ETHERNET, port }];
     }
     const access = this.accessLayer(ctx);
+    const transport = pdu.meta.rspan;
+    if (transport && (frameVlanTag(pdu) !== transport.vlan || !this.isRemoteSpanVlan(ctx, transport.vlan))) {
+      return [{ type: 'drop', pdu, port, reason: 'vlan-filtered', detail: `RSPAN VLAN ${transport.vlan} is unavailable on this switch` }];
+    }
     // 1a. P3c [S34] SPAN (one property test when no session is active)
-    if (access.span.active) return this.spanIngress(ctx, pdu, port, ingress, eth, access);
+    if (access.span.active && !pdu.meta.mirror) return this.spanIngress(ctx, pdu, port, ingress, eth, access);
     return this.bridgeVlanAware(ctx, pdu, port, ingress, eth, access);
   }
 
@@ -1048,7 +1057,7 @@ class EthSwitch implements Process {
     const w = this.world(ctx);
 
     // 2. physical control dispatch (before member translation)
-    const cls = classifyControl(pdu);
+    const cls = pdu.meta.rspan ? undefined : classifyControl(pdu);
     if (cls !== undefined && cls !== 'stp') {
       const act = controlAction(cls, ctx.model);
       if (act.kind === 'deliver') {
@@ -1082,6 +1091,12 @@ class EthSwitch implements Process {
     if (!cl.ok) {
       this.emit(ctx, `dropped pdu ${pdu.id} from ${port}: ${cl.detail}`, { port, pdu: pdu.id });
       return [{ type: 'drop', pdu, reason: cl.reason, detail: cl.detail, port }];
+    }
+    if (cls !== 'stp' && this.isRemoteSpanVlan(ctx, cl.vlan)) {
+      if (frameVlanTag(pdu) !== cl.vlan || !this.isRemoteSpanTrunk(ctx, w, logical, cl.vlan)) {
+        return [{ type: 'drop', pdu, port, reason: 'vlan-filtered', detail: 'RSPAN requires a forwarding tagged trunk' }];
+      }
+      return this.forwardRemoteSpan(ctx, w, pdu, cl.vlan, logical);
     }
     const classification=cls==='stp'?{vlan:privatePrimary(w.privateVlans,cl.vlan),flow:undefined}:privateIngress(w.privateVlans,l2.config,l2.oper,cl.vlan);
     if('error' in classification)return [{type:'drop',pdu,reason:'vlan-filtered',detail:`Private VLAN: ${classification.error}`,port}];
@@ -1279,6 +1294,9 @@ class EthSwitch implements Process {
       this.emit(ctx, `dropped pdu ${pdu.id} sent on ${port}: ${DETAIL_NO_VLAN}`, { port, pdu: pdu.id });
       return [{ type: 'drop', pdu, reason: 'other', detail: DETAIL_NO_VLAN, port }];
     }
+    if (this.isRemoteSpanVlan(ctx, vlan)) {
+      return [{ type: 'drop', pdu, port, reason: 'vlan-filtered', detail: 'An RSPAN VLAN has no routed data path' }];
+    }
     this.snoopSviEgress(ctx, pdu, port, vlan);
     const w = this.world(ctx);
     const source=privateSviFlow(w.privateVlans,vlan);
@@ -1389,16 +1407,66 @@ class EthSwitch implements Process {
    * `monitor session <n>`).
    */
   private spanCopy(ctx: ProcessCtx, pdu: Pdu, s: SpanSession, what: string, out: Action[]): void {
+    const vlan = s.remoteDestinationVlan;
+    if (vlan !== undefined) {
+      // RSPAN carries user data. Link-local control PDUs continue to their own daemons on each switch.
+      if (pdu.meta.mirror || classifyControl(pdu) !== undefined || !this.isRemoteSpanVlan(ctx, vlan)) return;
+      const copy = ctx.clone(pdu);
+      if (frameVlanTag(copy) !== undefined) ctx.rewrap(copy, vlanPopOp(), spanCause(s.id));
+      ctx.rewrap(copy, vlanPushOp(vlan), spanCause(s.id));
+      out.push(...this.forwardRemoteSpan(ctx, this.world(ctx), copy, vlan));
+      return;
+    }
     const dest = s.destination;
     if (dest === undefined) return;
     const view = ctx.ports.get(dest);
     if (view === undefined || !view.operUp) return;
     const copy = ctx.clone(pdu);
     // the factory's handle keeps `meta` as a plain field (as `ProcessCtx.protect` does): the copy alone is marked
-    (copy as { meta: PduMeta }).meta = { ...copy.meta, mirror: true };
+    const { rspan: _transport, ...meta } = copy.meta;
+    (copy as { meta: PduMeta }).meta = { ...meta, mirror: true };
     if (!s.replicate && frameVlanTag(copy) !== undefined) ctx.rewrap(copy, vlanPopOp(), spanCause(s.id));
     this.emit(ctx, `copying frame ${pdu.id} ${what} to ${dest} (monitor session ${s.id})`, { pdu: pdu.id, copy: copy.id, egress: dest, session: s.id });
     out.push({ type: 'send', port: dest, pdu: copy });
+  }
+
+  private isRemoteSpanVlan(ctx: ProcessCtx, vlan: number): boolean {
+    return ctx.tables.get<VlanRow>('vlans')?.get(vlanKey(vlan))?.remoteSpan === true;
+  }
+
+  /** Trunk pruning, bundles and per-VLAN STP use the same operational state as ordinary switching. */
+  private isRemoteSpanTrunk(ctx: ProcessCtx, w: VlanWorld, port: PortId, vlan: number): boolean {
+    const view = ctx.ports.get(port);
+    if (!view || w.privateVlans.protectedVlans.has(vlan)) return false;
+    const l2 = this.l2View(ctx, w, port, view);
+    if ((l2.role !== 'switched' && l2.role !== 'channel') || l2.oper !== 'trunk' || l2.config.nativeVlan === vlan) return false;
+    return this.isVlanCandidate(ctx, w, view, vlan, w.stpBridge?.has(vlanKey(vlan)) ?? false, false);
+  }
+
+  /** Forward an RSPAN copy even on a transit switch with no monitor session. Never consult or populate CAM. */
+  private forwardRemoteSpan(ctx: ProcessCtx, w: VlanWorld, frame: Pdu, vlan: number, ingress?: PortId): Action[] {
+    const origin = frame.meta.rspan?.origin ?? frame.id;
+    const hops = frame.meta.rspan?.hops ?? 0;
+    if (this.recentRspan.has(origin) || hops >= RSPAN_HOP_LIMIT) {
+      return [{ type: 'drop', pdu: frame, reason: 'vlan-filtered', detail: 'RSPAN loop or hop limit', ...(ingress ? { port: ingress } : {}) }];
+    }
+    if (this.recentRspan.size >= RSPAN_RECENT_COPIES) this.recentRspan.delete(this.recentRspan.values().next().value!);
+    this.recentRspan.add(origin);
+    (frame as { meta: PduMeta }).meta = { ...frame.meta, mirror: true, rspan: { vlan, origin, hops: hops + 1 } };
+    const actions: Action[] = [];
+    if (ingress !== undefined) {
+      for (const session of this.accessLayer(ctx).span.remoteRx.get(vlan) ?? []) {
+        this.spanCopy(ctx, frame, session, `received on RSPAN VLAN ${vlan}`, actions);
+      }
+    }
+    let sent = false;
+    for (const port of ctx.ports.keys()) {
+      if (port === ingress || !this.isRemoteSpanTrunk(ctx, w, port, vlan)) continue;
+      actions.push({ type: 'send', port, pdu: sent ? ctx.clone(frame) : frame });
+      sent = true;
+    }
+    if (!actions.length) actions.push({ type: 'drop', pdu: frame, reason: 'vlan-filtered', detail: `No analyzer or forwarding trunk for RSPAN VLAN ${vlan}` });
+    return actions;
   }
 
   // ─────────────────────────────── CAM flushes and derived rows ───────────────────────────────

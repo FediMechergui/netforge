@@ -23,6 +23,17 @@ describe('NetScope SPAN capture shortcut', () => {
     expect(spanCapturePoints(snapshot([dev])).map((point) => point.session)).toEqual([1, 2]);
     expect(spanCapturePoints(null)).toEqual([]);
   });
+  it('labels remote analyzer ports and disables a session whose transport VLAN is inactive', () => {
+    const dev = device('soc', 0, 0, [port('FastEthernet0/24', { operUp: true })], {
+      processes: [{ process: 'eth-switch', state: {} }],
+      runningConfig: 'monitor session 2 source remote vlan 911\nmonitor session 2 destination interface FastEthernet0/24\n',
+    });
+    expect(spanCapturePoints(snapshot([dev]))[0]).toMatchObject({ ready: false, unavailable: 'transport VLAN inactive' });
+    dev.tables.extra = [{ name: 'vlans', title: 'VLANs', columns: [], rows: [{ vlan: 911, remoteSpan: true }] }];
+    const point = spanCapturePoints(snapshot([dev]))[0]!;
+    expect(point).toMatchObject({ ready: true, remoteVlan: 911 });
+    expect(spanCaptureSpec(point).name).toContain('RSPAN VLAN 911');
+  });
   it('offers the actual destination after the console expands abbreviated interface names', () => {
     const sim = createStagedSimulation({ seed: 34, stage: 'P3c' });
     sim.addDevice({ id: 'sw', type: 'switch.nfc2960', name: 'SW1' });

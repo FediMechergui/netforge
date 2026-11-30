@@ -148,6 +148,7 @@ import {
 } from '../contracts/addr.js';
 import { L3_ROLES, ROLE_TRAITS, defaultRoleFor } from '../contracts/catalog.js';
 import { IpFragmentReceiver } from './ip-fragments.js';
+import { ipfixAttachmentChanged, monitoredIpfixPorts } from './ipfix.js';
 import type { PortRole } from '../contracts/catalog.js';
 import type { ConfigDelta, ConfigNode } from '../contracts/config.js';
 import type { PortId, ProcessName } from '../contracts/ids.js';
@@ -558,6 +559,7 @@ export function parseStaticRoute(ctx: Pick<ProcessCtx, 'ports'>, args: readonly 
  * `ipv4.virtual` and `ipv4.group` requests.
  */
 export function createIpv4(): Process {
+  let monitoredPorts: ReadonlyMap<PortId, string> = new Map();
   const reassembly = new IpFragmentReceiver(4);
   let nextIdentification = 1;
   const interfaces = new Map<PortId, IfaceAddress>();
@@ -1832,6 +1834,7 @@ export function createIpv4(): Process {
     handles: IPV4_HANDLES,
 
     init(ctx: ProcessCtx): Action[] {
+      monitoredPorts = monitoredIpfixPorts(ctx);
       syncForwarding(ctx);
       syncTransport(ctx);
       syncAccessGroups(ctx);
@@ -1847,7 +1850,7 @@ export function createIpv4(): Process {
       }
       debug(ctx, CAT_PACKET, `rx ${describe(ip)} on ${port}`, { pdu: pdu.id, port });
       const observed: Action[] = [];
-      if (ctx.model.processes.includes('ipfix')) {
+      if (monitoredPorts.has(port)) {
         const protocol = Number(ip.fields.protocol);
         const tcp = pdu.layer('tcp');
         const udp = pdu.layer('udp');
@@ -1877,6 +1880,7 @@ export function createIpv4(): Process {
     },
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
+      if (ipfixAttachmentChanged(delta)) monitoredPorts = monitoredIpfixPorts(ctx);
       syncForwarding(ctx);
       syncTransport(ctx);
       if (isAccessGroupDelta(delta)) syncAccessGroups(ctx);

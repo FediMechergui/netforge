@@ -197,6 +197,7 @@ export const DORMANT_TRANSPORT_OWNERS: readonly DormantTransportOwner[] = Object
   Object.freeze({ service: 'snmp-agent', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['snmp-server', 'community'])]) }),
   Object.freeze({ service: 'snmp-agent', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['snmp-server', 'user']), Object.freeze(['snmp-server', 'group'])]) }),
   // ── end [S33] ──
+  Object.freeze({ service: 'ipfix', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['ipfix', 'collector', 'port'])]) }),
 ] as DormantTransportOwner[]);
 
 /** The capability whose transport rows are dormant (D22). */

@@ -11,7 +11,7 @@
  * reads `Course.profile` from then on. P4 and P5 roadmap courses follow the same plain-data contract: a course stays
  * planned until its first coherent slice is authored, becomes in progress during delivery, and becomes available only
  * after its release gate passes. Security Foundations now has twelve lessons and graded labs, Security Operations has
- * five process, session-reconstruction, flow-baseline and IPFIX-format lessons, Network defense has eight, and Enterprise core has four while the remaining scope is authored.
+ * six lessons on endpoint, session and flow evidence, Network defense has nine, and Enterprise core has four while the remaining scope is authored.
  *
  * `COURSES` is plain data all the way down and can be posted from the worker as is.
  *
@@ -130,7 +130,7 @@ const NETWORK_DEFENSE: Course = {
   level: 'P4 · defense',
   title: 'Network defense',
   subtitle: 'Identity, segmentation and resilient controls',
-  description: 'Configure and troubleshoot identity, access-layer defenses, stateful policy, sensors, endpoint containment, VPNs and recovery. The course is in progress with eight graded lessons across segmentation, IPv6 guards, reflexive ACLs, access-layer defense, management, site VPN, sensors and endpoint containment.',
+  description: 'Configure segmentation, IPv6 guards, reflexive access lists, management access and site VPNs. Place local and remote sensors, verify what reaches them, and contain endpoint incidents while keeping approved services running.',
   status: 'in-progress',
   modules: withContent(NETWORK_DEFENSE_MODULES, NETWORK_DEFENSE_THEORY, {}),
   profile: 'P3',
@@ -141,7 +141,7 @@ const SECURITY_OPERATIONS: Course = {
   level: 'P4 · operations',
   title: 'Security operations',
   subtitle: 'Endpoint and network investigation',
-  description: 'Investigate endpoint events, process trees, captured sessions and directional flow baselines in a bounded simulated environment. The in-progress course has four graded lessons across Linux and Windows process triage, TCP session reconstruction and flow analysis.',
+  description: 'Investigate Linux and Windows processes, reconstruct a TCP exchange and compare its directional flows. Decode IPFIX templates and configure a router to send sampled records to a remote collector.',
   status: 'in-progress',
   modules: withContent(SECURITY_OPERATIONS_MODULES, SECURITY_OPERATIONS_THEORY, {}),
   profile: 'P3',

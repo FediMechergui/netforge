@@ -1,5 +1,5 @@
 /**
- * core/span.ts — local SPAN, the monitor sessions of a switch (ARCHITECTURE-P3C [S34], §3.5 step 5, §4.1,
+ * core/span.ts — local and remote SPAN sessions of a switch (ARCHITECTURE-P3C [S34], §3.5 step 5, §4.1,
  * §4.3, §5).
  *
  * eth-switch copies frames for the sessions this module reads; the module itself is pure:
@@ -28,7 +28,7 @@
 import type { ConfigTextLine } from '../contracts/config.js';
 import type { PortId } from '../contracts/ids.js';
 
-/** At most this many local sessions per switch (§4.1 caps). */
+/** Local and remote sessions share the same per-switch limit. */
 export const SPAN_MAX_SESSIONS = 2;
 /** Upper bound on expanded interface lists, including configurations loaded without the CLI. */
 export const SPAN_MAX_SOURCE_PORTS = 4096;
@@ -53,6 +53,10 @@ export interface SpanSession {
   /** Source VLANs (rx only), ascending. */
   readonly vlans: readonly number[];
   readonly destination?: PortId;
+  /** RSPAN transport VLAN used when this switch exports local sources. */
+  readonly remoteDestinationVlan?: number;
+  /** RSPAN transport VLAN listened to by this switch before copying to a local analyzer. */
+  readonly remoteSourceVlan?: number;
   /** `encapsulation replicate`: copies keep the tag they had; without it they leave untagged. */
   readonly replicate: boolean;
 }
@@ -68,6 +72,8 @@ export interface SpanPlan {
   readonly vlanRx: ReadonlyMap<number, readonly SpanSession[]>;
   /** The destination ports, with their session. */
   readonly destinations: ReadonlyMap<PortId, SpanSession>;
+  /** Sessions that consume an RSPAN VLAN and copy it to a local analyzer. */
+  readonly remoteRx: ReadonlyMap<number, readonly SpanSession[]>;
 }
 
 /** The plan of a configuration with no active session. */
@@ -77,6 +83,7 @@ export const NO_SPAN: SpanPlan = Object.freeze({
   tx: new Map<PortId, readonly SpanSession[]>(),
   vlanRx: new Map<number, readonly SpanSession[]>(),
   destinations: new Map<PortId, SpanSession>(),
+  remoteRx: new Map<number, readonly SpanSession[]>(),
 });
 
 /** Provenance cause of the tag popped from a copy: the session's line. */
@@ -146,6 +153,8 @@ interface Draft {
   sources: SpanSourcePort[];
   vlans: Set<number>;
   destination?: PortId;
+  remoteDestinationVlan?: number;
+  remoteSourceVlan?: number;
   replicate: boolean;
 }
 
@@ -188,6 +197,11 @@ export function readSpanLines(lines: readonly ConfigTextLine[]): SpanSession[] {
       for (const v of vlans) d.vlans.add(v);
       continue;
     }
+    if (t[3] === 'source' && t[4] === 'remote' && t[5] === 'vlan') {
+      const vlan = t.length === 7 ? parseIntToken(t[6], 2, 4094) : undefined;
+      if (vlan !== undefined && (vlan < 1002 || vlan > 1005)) draft(id).remoteSourceVlan = vlan;
+      continue;
+    }
     if (t[3] === 'destination' && t[4] === 'interface' && t[5] !== undefined) {
       const rest = t.slice(6);
       const replicate = rest.length === 2 && rest[0] === 'encapsulation' && rest[1] === 'replicate';
@@ -195,19 +209,38 @@ export function readSpanLines(lines: readonly ConfigTextLine[]): SpanSession[] {
       const d = draft(id);
       d.destination = t[5];
       d.replicate = replicate;
+      continue;
+    }
+    if (t[3] === 'destination' && t[4] === 'remote' && t[5] === 'vlan') {
+      const vlan = t.length === 7 ? parseIntToken(t[6], 2, 4094) : undefined;
+      if (vlan !== undefined && (vlan < 1002 || vlan > 1005)) draft(id).remoteDestinationVlan = vlan;
     }
   }
   return [...drafts.entries()]
     .sort(([a], [b]) => a - b)
     .map(([id, d]) => {
-      const s: SpanSession = { id, sources: d.sources, vlans: [...d.vlans].sort((x, y) => x - y), replicate: d.replicate };
-      return d.destination === undefined ? s : { ...s, destination: d.destination };
+      const s: SpanSession = {
+        id,
+        sources: d.sources,
+        vlans: [...d.vlans].sort((x, y) => x - y),
+        replicate: d.replicate,
+        ...(d.destination === undefined ? {} : { destination: d.destination }),
+        ...(d.remoteDestinationVlan === undefined ? {} : { remoteDestinationVlan: d.remoteDestinationVlan }),
+        ...(d.remoteSourceVlan === undefined ? {} : { remoteSourceVlan: d.remoteSourceVlan }),
+      };
+      return s;
     });
 }
 
 /** True when the session copies something to somewhere (a destination and at least one source). */
 export function spanSessionActive(s: SpanSession): boolean {
-  return s.destination !== undefined && (s.sources.length !== 0 || s.vlans.length !== 0);
+  const localDestination = s.destination !== undefined;
+  const remoteDestination = s.remoteDestinationVlan !== undefined;
+  const remoteSource = s.remoteSourceVlan !== undefined;
+  if (localDestination === remoteDestination) return false;
+  const localSources = s.sources.length > 0 || s.vlans.length > 0;
+  if (remoteSource) return localDestination && !localSources && !s.replicate;
+  return localSources;
 }
 
 /** The per-frame plan of `sessions` (file header). */
@@ -215,16 +248,22 @@ export function spanPlan(sessions: readonly SpanSession[]): SpanPlan {
   const considered = [...sessions].sort((a, b) => a.id - b.id).slice(0, SPAN_MAX_SESSIONS).filter(spanSessionActive);
   if (considered.length === 0) return NO_SPAN;
   const destinations = new Map<PortId, SpanSession>();
-  for (const s of considered) if (!destinations.has(s.destination!)) destinations.set(s.destination!, s);
+  for (const s of considered) if (s.destination !== undefined && !destinations.has(s.destination)) destinations.set(s.destination, s);
   const rx = new Map<PortId, SpanSession[]>();
   const tx = new Map<PortId, SpanSession[]>();
   const vlanRx = new Map<number, SpanSession[]>();
+  const remoteRx = new Map<number, SpanSession[]>();
   const add = <K>(m: Map<K, SpanSession[]>, k: K, s: SpanSession): void => {
     const list = m.get(k);
     if (list === undefined) m.set(k, [s]);
     else if (!list.includes(s)) list.push(s);
   };
   for (const s of considered) {
+    if (s.destination !== undefined && destinations.get(s.destination) !== s) continue;
+    if (s.remoteSourceVlan !== undefined) {
+      add(remoteRx, s.remoteSourceVlan, s);
+      continue;
+    }
     for (const src of s.sources) {
       if (destinations.has(src.port)) continue;
       if (src.direction !== 'tx') add(rx, src.port, s);
@@ -232,5 +271,5 @@ export function spanPlan(sessions: readonly SpanSession[]): SpanPlan {
     }
     for (const v of s.vlans) add(vlanRx, v, s);
   }
-  return { active: true, rx, tx, vlanRx, destinations };
+  return { active: true, rx, tx, vlanRx, destinations, remoteRx };
 }

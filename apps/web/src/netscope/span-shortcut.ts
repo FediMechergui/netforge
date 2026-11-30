@@ -8,6 +8,8 @@ export interface SpanCapturePoint {
   ref: PortRef;
   session: number;
   ready: boolean;
+  remoteVlan?: number;
+  unavailable?: string;
 }
 /** Mirror copies leave the switch's destination port; capture only that port's transmitted frames. */
 export function spanCapturePoints(snapshot: { devices: readonly DeviceSnapshot[] } | null | undefined): SpanCapturePoint[] {
@@ -17,11 +19,21 @@ export function spanCapturePoints(snapshot: { devices: readonly DeviceSnapshot[]
     for (const [destination, session] of spanPlan(readSpanLines(walkConfigText(device.runningConfig))).destinations) {
       const port = device.ports.find((p) => p.id === destination);
       if (port === undefined || port.virtual || port.kind !== 'ethernet') continue;
-      points.push({ key: `${device.id}/${session.id}`, label: `${device.name} · session ${session.id} · ${port.short || port.id}`, ref: { device: device.id, port: port.id }, session: session.id, ready: port.operUp });
+      const remoteVlan = session.remoteSourceVlan;
+      const transportReady = remoteVlan === undefined || device.tables.extra?.find(t => t.name === 'vlans')
+        ?.rows.some(row => row.vlan === remoteVlan && row.remoteSpan === true) === true;
+      const label = `${device.name} · session ${session.id} · ${port.short || port.id}`;
+      points.push({
+        key: `${device.id}/${session.id}`, ref: { device: device.id, port: port.id }, session: session.id,
+        label: remoteVlan === undefined ? label : `${label} · RSPAN VLAN ${remoteVlan}`,
+        ready: port.operUp && transportReady,
+        ...(remoteVlan === undefined ? {} : { remoteVlan }),
+        ...(transportReady ? {} : { unavailable: 'transport VLAN inactive' }),
+      });
     }
   }
   return points;
 }
 export function spanCaptureSpec(point: SpanCapturePoint): CaptureSpec {
-  return { ports: [{ ...point.ref }], dir: 'tx', includeBackground: true, name: `SPAN ${point.label}` };
+  return { ports: [{ ...point.ref }], dir: 'tx', includeBackground: true, name: `${point.remoteVlan === undefined ? 'SPAN' : 'RSPAN'} ${point.label}` };
 }

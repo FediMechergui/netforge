@@ -236,7 +236,7 @@ describe('the P2 fragments folded into the table (ARCHITECTURE-P2 §7 W2 cli; §
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh', 'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor',
     ];
-    expect(Object.keys(GRAMMAR_FRAGMENTS)).toEqual([...P1_KEYS, ...P2_KEYS, ...P3_KEYS, 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan']);
+    expect(Object.keys(GRAMMAR_FRAGMENTS)).toEqual([...P1_KEYS, ...P2_KEYS, ...P3_KEYS, 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan', 'acl-dynamic', 'telemetry', 'rspan']);
     expect(Object.keys(P2_GRAMMAR_FRAGMENTS)).toEqual(P2_KEYS);
     for (const k of P2_KEYS) expect(GRAMMAR_FRAGMENTS[k], k).toBe(P2_GRAMMAR_FRAGMENTS[k]);
     for (const id of Object.values(P2_HANDLERS)) expect(Object.values(HANDLERS), id).toContain(id);
@@ -253,7 +253,8 @@ describe('the P2 fragments folded into the table (ARCHITECTURE-P2 §7 W2 cli; §
     for (const s of P2_GRAMMAR) {
       expect(ids.has(s.handler), s.path.join(' ')).toBe(true);
       used.add(s.handler);
-      expect(s.since, s.path.join(' ')).toBe('P2');
+      const tracking = [P2_HANDLERS.configTrackObject, P2_HANDLERS.ifStandbyTrack, P2_HANDLERS.showTrack] as readonly string[];
+      expect(s.since, s.path.join(' ')).toBe(tracking.includes(s.handler) ? 'P4' : 'P2');
       expect(s.help.length, s.path.join(' ')).toBeGreaterThan(0);
       expect(s.objectives?.length ?? 0, s.path.join(' ')).toBeGreaterThan(0);
       expect(isArgToken(s.path[0]!)).toBe(false);

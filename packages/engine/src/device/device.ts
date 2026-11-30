@@ -294,7 +294,7 @@ import {
 } from '../qos/config.js';
 import { planQosMarking, planQosPoliceMarkdown, qosFactsAfter, type QosMarkMutation } from '../qos/mark.js';
 import { CATALOG_STAGE } from './catalog/index.js';
-import { readSpanPlan, spanDestinationDetail } from '../protocols/l2/span.js';
+import { NO_SPAN, readSpanPlan, spanDestinationDetail } from '../protocols/l2/span.js';
 import { deriveProcesses, deriveTables, modulePortSpecs } from './catalog/define.js';
 import { parseSubinterfaceName, resolvePortName } from './catalog/names.js';
 import {
@@ -1093,7 +1093,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   /** One-shot running-config from `spec.runningConfig`, consumed by the first boot; dropped on power-off. */
   private pendingRunning: ConfigAst | undefined;
   /** Active monitor destinations, refreshed only when monitor configuration changes. */
-  private spanDestinations: ReadonlyMap<PortId, { readonly id: number }> = new Map();
+  private span = NO_SPAN;
   private clock: SimTime;
   private bootSeq: number | undefined;
   private readonly timers = new Map<string, { seq: number; at: SimTime }>();
@@ -1667,7 +1667,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     c.inBytes += rx?.fragmentBytes ?? pdu.size;
     port.lastInput = now;
 
-    const monitor = this.spanDestinations.get(portId);
+    const monitor = this.span.destinations.get(portId);
     if (monitor !== undefined && this.bootedAt !== undefined && port.adminUp && port.operUp && !corrupted) {
       c.inDrops++;
       this.emitDrop(pdu, 'span-destination', spanDestinationDetail(monitor.id), portId);
@@ -2230,7 +2230,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
       this.emitDrop(pdu, 'other', `unknown-port:${portId}`, undefined);
       return undefined;
     }
-    const monitor = this.spanDestinations.get(portId);
+    const monitor = this.span.destinations.get(portId);
     if (monitor !== undefined && !(owner === 'eth-switch' && pdu.meta.mirror === true)) {
       this.emitDrop(pdu, 'span-destination', spanDestinationDetail(monitor.id), portId);
       return undefined;
@@ -2337,7 +2337,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const ref = { device: this.id, port: portId };
     const res = opts === undefined ? this.deps.transmit(ref, pdu, now) : this.deps.transmit(ref, pdu, now, opts);
     if (res.ok) {
-      if (this.spanDestinations.size !== 0 && pdu.meta.mirror !== true) {
+      if (this.span.tx.size !== 0 && pdu.meta.mirror !== true) {
         const bridge = this.processes.get('eth-switch');
         const ctx = this.ctxs.get('eth-switch');
         if (bridge?.onRequest !== undefined && ctx !== undefined) {
@@ -2783,7 +2783,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   /** Notify every process of `delta` (daemon order), then apply all collected actions in order. */
   private fanOutConfig(delta: ConfigDelta, now: SimTime): void {
     if (delta.context.length === 0 && delta.line[0] === 'monitor') {
-      this.spanDestinations = this.effectiveCaps.includes('switching') ? readSpanPlan(this.runningAst).destinations : new Map();
+      this.span = this.effectiveCaps.includes('switching') ? readSpanPlan(this.runningAst) : NO_SPAN;
     }
     if (this.processes.size === 0) return;
     const collected: { process: ProcessName; actions: Action[] }[] = [];
@@ -3263,7 +3263,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
 
   /** Factory-default running-config: hostname plus one interface section per configurable port (Map order). */
   private freshRunning(): ConfigAst {
-    this.spanDestinations = new Map();
+    this.span = NO_SPAN;
     const ast = createConfigAst();
     seedRunningConfig(ast, this.spec.name, this.ports.values(), this.effectiveCaps);
     return ast;
@@ -3336,7 +3336,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const plan=readPrivateVlans(this.runningAst),source=privateSviFlow(plan,vlan);
     if('error' in source)return false;
     const port = this.ports.get(portId);
-    if (port === undefined || this.spanDestinations.has(portId)) return false;
+    if (port === undefined || this.span.destinations.has(portId)) return false;
     const member = this.channelRowOf(portId);
     if (member !== undefined && member.state !== 'individual') return false;
     const l2=this.l2ViewOf(port,plan),wire=source.flow?privateEgress(plan,l2.config,l2.oper,source.flow):vlan;

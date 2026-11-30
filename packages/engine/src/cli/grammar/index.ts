@@ -70,7 +70,7 @@ import { ACL6_DEBUG_CATEGORIES, ACL6_GRAMMAR, ACL6_HANDLERS, ACL6_LITERAL_HELP }
 import { HARDENING_P3C_DEBUG_CATEGORIES, HARDENING_P3C_GRAMMAR, HARDENING_P3C_HANDLERS, HARDENING_P3C_LITERAL_HELP } from './hardening-p3c.js';
 import { FILES_DEBUG_CATEGORIES, FILES_GRAMMAR, FILES_HANDLERS, FILES_LITERAL_HELP } from './files.js';
 import { SNMP_DEBUG_CATEGORIES, SNMP_GRAMMAR, SNMP_HANDLERS, SNMP_LITERAL_HELP } from './snmp.js';
-import { MONITOR_DEBUG_CATEGORIES, MONITOR_GRAMMAR, MONITOR_HANDLERS, MONITOR_LITERAL_HELP } from './monitor.js';
+import { MONITOR_DEBUG_CATEGORIES, MONITOR_GRAMMAR, MONITOR_HANDLERS, MONITOR_LITERAL_HELP, RSPAN_GRAMMAR, RSPAN_HANDLERS } from './monitor.js';
 
 export * from './core-exec.js';
 export * from './show.js';
@@ -357,10 +357,19 @@ export const HANDLERS = Object.freeze({
   ...PRIVATE_VLAN_HANDLERS,
   ...ACL_DYNAMIC_HANDLERS,
   ...TELEMETRY_HANDLERS,
+  ...RSPAN_HANDLERS,
 });
 
 /** P4 commands are appended without changing earlier fragments or stage defaults. */
-export const P4_GRAMMAR_FRAGMENTS=Object.freeze({'ip-fragments':FRAGMENT_GRAMMAR,'ipv6-guard':IPV6_GUARD_GRAMMAR,'nd-inspection':ND_INSPECTION_GRAMMAR,'private-vlan':PRIVATE_VLAN_GRAMMAR,'acl-dynamic':ACL_DYNAMIC_GRAMMAR,'telemetry':TELEMETRY_GRAMMAR});
+export const P4_GRAMMAR_FRAGMENTS = Object.freeze({
+  'ip-fragments': FRAGMENT_GRAMMAR,
+  'ipv6-guard': IPV6_GUARD_GRAMMAR,
+  'nd-inspection': ND_INSPECTION_GRAMMAR,
+  'private-vlan': PRIVATE_VLAN_GRAMMAR,
+  'acl-dynamic': ACL_DYNAMIC_GRAMMAR,
+  telemetry: TELEMETRY_GRAMMAR,
+  rspan: RSPAN_GRAMMAR,
+});
 export const P4_GRAMMAR:readonly CommandSpec[]=Object.freeze(Object.values(P4_GRAMMAR_FRAGMENTS).flat());
 
 /** Union of every handler id in `HANDLERS`. */

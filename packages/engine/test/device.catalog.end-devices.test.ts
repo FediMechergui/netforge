@@ -89,7 +89,7 @@ const byType = (type: string): DeviceModel => {
 describe('end-device catalog data', () => {
   it('validates with zero issues at the end-device stage (with a host-expansion card in the module list)', () => {
     // ARCHITECTURE-P3 §9.2 W4 item 34: the end-device data stage follows CATALOG_STAGE to 'P3' at the P3 flip
-    expect(END_DEVICE_STAGE).toBe('P3c');
+    expect(END_DEVICE_STAGE).toBe('P4');
     expect(validateCatalog(ALL, [WLAN_CARD], { stage: END_DEVICE_STAGE })).toEqual([]);
   });
 

@@ -47,6 +47,7 @@ export function defaultVlanName(vlan: number): string {
 export interface ConfiguredVlan {
   readonly vlan: number;
   readonly name: string;
+  readonly remoteSpan?: true;
 }
 
 /** A VLAN id token (1–4094), else undefined. */
@@ -67,10 +68,12 @@ export function readConfiguredVlans(config: ConfigAst): readonly ConfiguredVlan[
     const vlan = vlanIdOf(c.args[0]);
     if (vlan === undefined || isImplicitVlan(vlan) || byId.has(vlan)) continue;
     let name = defaultVlanName(vlan);
+    let remoteSpan = false;
     for (const child of c.children) {
       if (child.key === 'name' && child.args.length > 0) name = child.args.join(' ');
+      if (child.key === 'remote-span' && child.args.length === 0) remoteSpan = true;
     }
-    byId.set(vlan, { vlan, name });
+    byId.set(vlan, { vlan, name, ...(remoteSpan ? { remoteSpan: true } : {}) });
   }
   return [...byId.values()].sort((a, b) => a.vlan - b.vlan);
 }
@@ -154,13 +157,14 @@ class VlanDaemon implements Process {
       const role=plan.roles.get(v.vlan),parent=plan.parents.get(v.vlan),error=plan.invalid.get(v.vlan);
       const privateVlan=role===undefined?undefined:{role,...(parent===undefined?{}:{primary:parent}),...(role==='primary'?{secondaries:plan.associations.get(v.vlan)??[]}:{}),...(error?{error}:{})};
       const samePrivate=JSON.stringify(prev?.privateVlan)===JSON.stringify(privateVlan);
-      if (prev !== undefined && prev.name === v.name && prev.status === 'active' && prev.source === 'config' && samePrivate) continue;
-      table.set({ key: vlanKey(v.vlan), vlan: v.vlan, name: v.name, status: 'active', source: 'config', updatedAt: ctx.now, ...(privateVlan?{privateVlan}:{}) });
-      if(prev!==undefined&&!samePrivate)changed.push(v.vlan);
+      const sameTransport = prev?.remoteSpan === v.remoteSpan;
+      if (prev !== undefined && prev.name === v.name && prev.status === 'active' && prev.source === 'config' && samePrivate && sameTransport) continue;
+      table.set({ key: vlanKey(v.vlan), ...v, status: 'active', source: 'config', updatedAt: ctx.now, ...(privateVlan ? { privateVlan } : {}) });
+      if (prev !== undefined && (!samePrivate || !sameTransport)) changed.push(v.vlan);
       if (prev === undefined) {
         this.emit(ctx, `VLAN ${v.vlan} (${v.name}) added`, { vlan: v.vlan, name: v.name });
         changed.push(v.vlan);
-      } else {
+      } else if (prev.name !== v.name) {
         this.emit(ctx, `VLAN ${v.vlan} renamed from ${prev.name} to ${v.name}`, { vlan: v.vlan, from: prev.name, to: v.name });
       }
     }

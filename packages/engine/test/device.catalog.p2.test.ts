@@ -117,11 +117,11 @@ const upToP2 = (rows: readonly CapabilityProcess[]): readonly CapabilityProcess[
 describe('the W4 catalog flip: stage, order and registry', () => {
   it('CATALOG_STAGE is P3 (the P3 flip), every data file is authored for it, and the built-in catalog validates against the registry', () => {
     // ARCHITECTURE-P3 §9.2 W4 item 32: 'P2' → 'P3' for CATALOG_STAGE, every data stage and the validation stage
-    expect(CATALOG_STAGE).toBe('P3c');
+    expect(CATALOG_STAGE).toBe('P4');
     for (const stage of [ROUTER_DATA_STAGE, SWITCH_DATA_STAGE, MULTILAYER_DATA_STAGE, DATACENTRE_DATA_STAGE, LEGACY_DATA_STAGE, SECURITY_DATA_STAGE, END_DEVICE_STAGE]) {
-      expect(stage).toBe('P3c');
+      expect(stage).toBe(CATALOG_STAGE);
     }
-    expect(validateCatalog(ALL_MODELS, ALL_MODULES, { stage: 'P3c', processNames: REGISTERED_PROCESSES })).toEqual([]);
+    expect(validateCatalog(ALL_MODELS, ALL_MODULES, { stage: CATALOG_STAGE, processNames: REGISTERED_PROCESSES })).toEqual([]);
     // the P2 layer, computed at stage P2, still validates against the registry
     expect(validateCatalog(P2_MODELS, ALL_MODULES, { stage: 'P2', processNames: REGISTERED_PROCESSES })).toEqual([]);
     expect(() => createCatalog(PROCESS_FACTORIES)).not.toThrow();
@@ -132,8 +132,8 @@ describe('the W4 catalog flip: stage, order and registry', () => {
     // is kept exactly around them
     // ARCHITECTURE-P3 §9.2 W4 item 32: the P3 flip inserted its fifteen daemons (and the W6 flip [S32] script-host,
     // item 40b); without them the P2 order is kept exactly (PROCESS_ORDER itself is pinned in device.catalog.p3.test.ts)
-    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(n))).toEqual(P2_ORDER_AFTER_W6);
-    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3'].includes(n) && !W6_DAEMONS.includes(n))).toEqual(P2_ORDER_AFTER_W4);
+    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(n))).toEqual(P2_ORDER_AFTER_W6);
+    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(n) && !W6_DAEMONS.includes(n))).toEqual(P2_ORDER_AFTER_W4);
     for (const name of ['vtp', 'radius-server']) expect(PROCESS_ORDER).not.toContain(name);
     // constraints §2.1 relies upon: eth-switch before every L2 control daemon, ipv4 before nat, udp before hsrp,
     // dhcpv6 and capwap-ac, wlan-ap before capwap-wtp (an EAPOL frame that ties at score 2 goes to wlan-ap)

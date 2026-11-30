@@ -13,7 +13,8 @@
 import type { DeviceModel } from '../../contracts/device.js';
 import { SPEED_100M, SPEED_10G, SPEED_10M, SPEED_1G } from '../../contracts/port.js';
 import { MCS_TABLES, WIDTH_FACTOR_PCT, type RadioPortSpec } from '../../contracts/rf.js';
-import type { BuildStage, PoeStandard } from '../../contracts/catalog.js';
+import { CATALOG_STAGE } from './stage.js';
+import type { PoeStandard } from '../../contracts/catalog.js';
 import { defineModel, type ModelInput, type PortInput, type SlotInput } from './define.js';
 
 // ── shared end-device authoring helpers ─────────────────────────────────────
@@ -22,7 +23,7 @@ import { defineModel, type ModelInput, type PortInput, type SlotInput } from './
  * Build stage the end-device data files define their models for. Equal to `CATALOG_STAGE` (device/catalog/index.ts);
  * kept here so the data files do not import the catalog index, which imports them.
  */
-export const END_DEVICE_STAGE: BuildStage = 'P3c'; // ARCHITECTURE-P3 §7 W4 catalog flip (with CATALOG_STAGE)
+export const END_DEVICE_STAGE = CATALOG_STAGE;
 
 /** Supported autonegotiation speeds of a copper host adapter whose top speed is `speedBps` (fastest first). */
 export function hostSpeeds(speedBps: number): number[] {

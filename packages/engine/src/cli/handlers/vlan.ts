@@ -25,6 +25,8 @@ import { parseVlanList } from '../../core/vlan-list.js';
 import { channelOperOf, isImplicitVlan, operOf, type L2OperMode } from '../../protocols/l2/membership.js';
 import { readSwitchport } from '../../protocols/l2/switchport-config.js';
 import { P2_HANDLERS, SHOW_VLAN_FORM_ARG, VLAN_NAME_MAX_LENGTH } from '../grammar/index.js';
+import { RSPAN_HANDLERS } from '../grammar/monitor.js';
+import { readPrivateVlans } from '../../protocols/l2/private-vlan.js';
 import { table } from '../format.js';
 import { fillTemplate, outcomeOf, roleOf } from './common.js';
 
@@ -157,6 +159,19 @@ const vlanName: CommandHandler = (ctx, args, negate) => {
   return outcomeOf(ctx.config(['name', name], false));
 };
 
+/** Reserve the selected VLAN as an RSPAN transport VLAN. */
+const vlanRemoteSpan: CommandHandler = (ctx, _args, negate) => {
+  const entry = ctx.context[ctx.context.length - 1];
+  if (entry === undefined || entry[0] !== 'vlan') return { error: MSG_NO_VLAN_SELECTED };
+  if (!negate) {
+    const privateVlans = readPrivateVlans(ctx.running).protectedVlans;
+    if (parseVlanList(entry[1] ?? '')?.some(vlan => privateVlans.has(vlan))) {
+      return { error: '% Remove the private VLAN role or association before enabling RSPAN.' };
+    }
+  }
+  return outcomeOf(ctx.config(['remote-span'], negate));
+};
+
 // ── show vlan ───────────────────────────────────────────────────────────────
 
 /** Every `show vlan` line fits this console width (§7 W5 cli, the ruling restated on 2026-09-24). */
@@ -209,7 +224,8 @@ const showVlan: CommandHandler = (ctx, args) => {
     const wanted = Number(args['vlan']);
     const row = rows.find((r) => r.vlan === wanted);
     if (row === undefined) return { error: fillTemplate(MSG_NO_SUCH_VLAN, { vlan: args['vlan'] ?? '' }) };
-    return { output: renderVlanTable(ctx, [row]) };
+    const transport = ctx.tables.get?.<VlanRow>('vlans')?.get(vlanKey(wanted))?.remoteSpan;
+    return { output: renderVlanTable(ctx, [row]) + (transport ? '\nRemote SPAN transport enabled' : '') };
   }
   return { output: renderVlanTable(ctx, rows) };
 };
@@ -218,5 +234,6 @@ const showVlan: CommandHandler = (ctx, args) => {
 export const vlanHandlers: Readonly<Record<string, CommandHandler>> = {
   [P2_HANDLERS.configVlan]: vlan,
   [P2_HANDLERS.vlanName]: vlanName,
+  [RSPAN_HANDLERS.vlanRemoteSpan]: vlanRemoteSpan,
   [P2_HANDLERS.showVlan]: showVlan,
 };

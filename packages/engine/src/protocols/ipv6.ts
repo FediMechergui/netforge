@@ -92,6 +92,7 @@
  */
 import { inspectIpv6Extensions } from '../core/ipv6-options.js';
 import { IpFragmentReceiver, IP_REASSEMBLY_TIMER } from './ip-fragments.js';
+import { ipfixAttachmentChanged, monitoredIpfixPorts } from './ipfix.js';
 import type { Ipv6Address } from '../contracts/addr.js';
 import { IPV6_ALL_NODES, IPV6_ALL_ROUTERS } from '../contracts/addr.js';
 import { DHCPV6_ALL_AGENTS } from '../contracts/pdu.js';
@@ -760,6 +761,7 @@ interface Egress6 {
  * delivered by other daemons; answers `ipv6.send`, `ipv6.dadResult` and `ipv6.raLearned`.
  */
 export function createIpv6(): Process {
+  let monitoredPorts: ReadonlyMap<PortId, string> = new Map();
   const reassembly = new IpFragmentReceiver(6);
   const ports = new Map<PortId, Port6>();
   /** Static route lines by canonical text, in configuration order (D13). */
@@ -1850,6 +1852,7 @@ export function createIpv6(): Process {
     handles: IPV6_HANDLES,
 
     init(ctx: ProcessCtx): Action[] {
+      monitoredPorts = monitoredIpfixPorts(ctx);
       syncTrafficFilters(ctx);
       return [...reassembly.configure(ctx), ...syncGlobal(ctx), ...reconcileAll(ctx)];
     },
@@ -1868,7 +1871,7 @@ export function createIpv6(): Process {
       if (isMulticast6(src)) return [drop(ctx, pdu, 'other', 'multicast source address', port)];
       debug(ctx, CAT_PACKET, `rx ${describe(ip)} on ${port}`, { pdu: pdu.id, port });
       const observed: Action[] = [];
-      if (ctx.model.processes.includes('ipfix')) {
+      if (monitoredPorts.has(port)) {
         const tcp = pdu.layer('tcp');
         const udp = pdu.layer('udp');
         const protocol = tcp !== undefined ? 6 : udp !== undefined ? 17 : Number(ip.fields.nextHeader);
@@ -1900,6 +1903,7 @@ export function createIpv6(): Process {
     },
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
+      if (ipfixAttachmentChanged(delta)) monitoredPorts = monitoredIpfixPorts(ctx);
       const line = delta.line;
       const head = delta.context[0];
       const ifacePort = delta.context.length === 1 && head !== undefined && head[0] === 'interface' ? head[1] : undefined;

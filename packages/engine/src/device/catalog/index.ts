@@ -7,14 +7,13 @@
  * `DeviceCatalog` the Simulation uses. `createCatalog` validates the lists with `validateCatalog` and refuses a
  * catalog with any issue, so a broken data edit fails at construction instead of at some later device boot.
  *
- * The data files each carry their own stage constant (they cannot import this file without an import cycle);
- * the catalog test checks that every one of them equals CATALOG_STAGE. Flipping the stage here re-derives every
- * model from its input without a data edit.
+ * Category exports and simulation models use the same stage from stage.ts.
  */
 import type { DeviceCatalog, DeviceModel, PortNameSource, PortResolution } from '../../contracts/device.js';
 import type { PortId, ProcessName } from '../../contracts/ids.js';
 import type { ProcessFactory } from '../../contracts/process.js';
 import { DEVICE_CATEGORIES, type BuildStage, type DeviceCategory, type ModuleModel, type ModuleType } from '../../contracts/catalog.js';
+import { CATALOG_STAGE } from './stage.js';
 import { defineModel, type ModelInput } from './define.js';
 import { canonicalPortName, resolvePortName } from './names.js';
 import { formatCatalogIssues, validateCatalog, type CatalogIssue } from './validate.js';
@@ -47,7 +46,7 @@ import { MODULE_MODELS } from './modules.js';
  * so every P1- and P2-profile world keeps byte-identical traffic (§9.3 (a), §9.4 (a): no change).
  * `LATEST_DEFAULTS_PROFILE` stayed 'P2' until the W7 course flip, which set it to 'P3' with the course (§8.5 P15).
  */
-export const CATALOG_STAGE: BuildStage = 'P3c';
+export { CATALOG_STAGE };
 
 /** Palette index of a category (DEVICE_CATEGORIES order); unknown categories sort last. */
 function categoryIndex(category: DeviceCategory): number {

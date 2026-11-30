@@ -78,7 +78,7 @@ export function CaptureControls({ captures, activeId, points, spanPoints = [], b
       <h4 id="ns-captures-title">Captures</h4>
       {spanPoints.length > 0 && <section aria-label="SPAN capture shortcuts" className="ns-note">
         <p>Capture the copies sent by a configured monitor session.</p>
-        {spanPoints.map((span) => <button key={span.key} type="button" className="btn" disabled={busy === true || !span.ready} onClick={() => onStart(spanCaptureSpec(span))}>Capture {span.label}{span.ready ? '' : ' (port down)'}</button>)}
+        {spanPoints.map((span) => <button key={span.key} type="button" className="btn" disabled={busy === true || !span.ready} onClick={() => onStart(spanCaptureSpec(span))}>Capture {span.label}{span.ready ? '' : ` (${span.unavailable ?? 'port down'})`}</button>)}
       </section>}
 
       <div className="ns-form">

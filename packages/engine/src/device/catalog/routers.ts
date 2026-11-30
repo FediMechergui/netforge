@@ -15,11 +15,11 @@
  */
 import type { DeviceModel } from '../../contracts/device.js';
 import { SPEED_100M, SPEED_10G, SPEED_10M, SPEED_1G } from '../../contracts/port.js';
-import type { BuildStage } from '../../contracts/catalog.js';
+import { CATALOG_STAGE } from './stage.js';
 import { defineModel, type ModelInput, type PortInput, type SlotInput } from './define.js';
 
 /** Build stage the exported `ROUTER_MODELS` are defined for (device/catalog/index.ts re-defines ROUTER_INPUTS for its own stage when it differs). */
-export const ROUTER_DATA_STAGE: BuildStage = 'P3c'; // ARCHITECTURE-P3 §7 W4 catalog flip (with CATALOG_STAGE)
+export const ROUTER_DATA_STAGE = CATALOG_STAGE;
 
 /** Serial WAN port speed (2 Mbit/s, as on the P0 NF-2911). */
 const SERIAL_BPS = 2_000_000;
