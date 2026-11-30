@@ -3,6 +3,7 @@ import {formatSimTime} from '../contracts/time.js';
 import {ENDPOINT_LIMITS,endpointPath} from './endpoint-schema.js';
 import {SecurityEndpoint} from './endpoint.js';
 import {endpointPolicyChange} from './endpoint-policy-command.js';
+import { logSearchHelp } from './log-search.js';
 
 /** Tokenizes a bounded teaching shell; no pipelines, expansion, host execution or command substitution. */
 export function endpointWords(line:string):string[]{
@@ -37,7 +38,16 @@ export class EndpointShell {
       const [raw,...args]=endpointWords(line);if(!raw)return {output:'',ok:true};const cmd=raw.toLowerCase();
       const count=(min:number,max=min)=>{if(args.length<min||args.length>max)throw new Error('Incorrect arguments; use help for this command.');};
       let output:string;
-      if(cmd==='help'){count(0);output=(this.os==='linux'?'whoami, id, hostname, pwd, cd PATH, ls [PATH], cat FILE, echo TEXT > FILE, mkdir PATH, chmod MODE FILE, chown USER[:GROUP] FILE, rm FILE, ps, kill PID, run FILE [ARGS], spawn PARENT_PID FILE [ARGS], systemctl start|stop|restart SERVICE, netstat, journalctl':'whoami, hostname, Get-Location, Set-Location PATH, dir [PATH], type FILE, echo TEXT > FILE, mkdir PATH, icacls FILE /grant|/deny USER:R|W|X|RX|RW|F, del FILE, tasklist, taskkill /PID PID, Start-Process FILE [ARGS], spawn PARENT_PID FILE [ARGS], sc start|stop|restart SERVICE, netstat, Get-WinEvent')+'\nFile integrity: sha256sum FILE, Get-FileHash FILE. Custody: evidence collect FILE, evidence note FILE "TEXT", evidence handoff FILE ACCOUNT, evidence export FILE NEW-PACKAGE, evidence verify PACKAGE.\nSimulator controls: schedule list|remove ID, quarantine FILE, release FILE, scan, shutdown, reboot, user enable|disable ACCOUNT\nPolicy: policy show, policy load FILE, policy access MODEL [MODEL...], policy protection on|off, policy quarantine-on-execute on|off, policy allowlist on|off|add PATH|remove PATH, policy firewall on|off, policy firewall default-in|default-out allow|deny, policy firewall add ID in|out tcp|udp|icmp|any allow|deny ADDRESS [local-port N] [remote-port N], policy firewall remove ID';}
+      if(cmd==='help'){count(0);output=(this.os==='linux'?'whoami, id, hostname, pwd, cd PATH, ls [PATH], cat FILE, echo TEXT > FILE, mkdir PATH, chmod MODE FILE, chown USER[:GROUP] FILE, rm FILE, ps, kill PID, run FILE [ARGS], spawn PARENT_PID FILE [ARGS], systemctl start|stop|restart SERVICE, netstat, journalctl':'whoami, hostname, Get-Location, Set-Location PATH, dir [PATH], type FILE, echo TEXT > FILE, mkdir PATH, icacls FILE /grant|/deny USER:R|W|X|RX|RW|F, del FILE, tasklist, taskkill /PID PID, Start-Process FILE [ARGS], spawn PARENT_PID FILE [ARGS], sc start|stop|restart SERVICE, netstat, Get-WinEvent')+'\nFile integrity: sha256sum FILE, Get-FileHash FILE. Custody: evidence collect FILE, evidence note FILE "TEXT", evidence handoff FILE ACCOUNT, evidence export FILE NEW-PACKAGE, evidence verify PACKAGE.\nSimulator controls: schedule list|remove ID, quarantine FILE, release FILE, scan, shutdown, reboot, user enable|disable ACCOUNT\nPolicy: policy show, policy load FILE, policy access MODEL [MODEL...], policy protection on|off, policy quarantine-on-execute on|off, policy allowlist on|off|add PATH|remove PATH, policy firewall on|off, policy firewall default-in|default-out allow|deny, policy firewall add ID in|out tcp|udp|icmp|any allow|deny ADDRESS [local-port N] [remote-port N], policy firewall remove ID\nLog search: '+logSearchHelp;}
+      else if(cmd==='siem'){
+        const action=args[0];
+        if(action==='help'||action===undefined) output=logSearchHelp;
+        else if(action==='find'||action==='save'||action==='run'){
+          if(action==='run') count(2); else count(action==='save'?3:2,action==='save'?15:14);
+          const destination=action==='save'?this.path(args[2]!):undefined;
+          output=this.result(this.endpoint.logSearch(this.userId,action,this.path(args[1]!),args.slice(action==='save'?3:2),destination),value=>value);
+        } else throw new Error(logSearchHelp);
+      }
       else if(cmd==='whoami'||cmd==='id'){count(0);output=cmd==='id'?`uid=${user.id} groups=${user.groups.join(',')} roles=${user.roles.join(',')} clearance=${user.clearance}`:user.id;}
       else if(cmd==='hostname'){count(0);output=view.fixture.hostname;}
       else if(cmd==='policy'){

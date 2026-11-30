@@ -198,3 +198,7 @@ Three course labs use the signed exercise scope and the Endpoint desktop. In `et
 ### Evidence collection and transfer
 
 `soc-evidence` covers collection, annotation, a two-account handoff and JSON export. The Endpoint desktop verifies the recorded manifest before downloading it. Its SHA-256 covers the original UTF-8 bytes, and a separate digest covers the source, identity, size and ordered custody records. The school grader replays the submitted commands. The evidence course work uses the simulator’s existing bounded endpoint audit log. Export requires a retained collection receipt and an unchanged source. The seven SOC lessons have 23 mapped objectives. Incident dashboards, case correlation and the SOC capstone remain open.
+
+### Log searches and cross-source correlation
+
+The `soc-log-query` and `soc-correlate` exercises use an endpoint log archive with four original record formats. The Log search tool normalizes identity, process, DNS and flow observations and retains source IDs and both clocks. Its exact-match filters include an inclusive start and exclusive end for event time. A saved search reopens the original file under the current principal. Each execution records a receipt covering the source path, source bytes and normalized matches. The grading cases include late delivery, an adjacent shift boundary, two machines sharing a destination and a saved search edited after a correct run. The distinction between occurrence and observation time follows the [OpenTelemetry Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/).

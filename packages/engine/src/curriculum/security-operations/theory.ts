@@ -3,6 +3,25 @@ import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 const md = (...lines: string[]): string => lines.join('\n');
 
 export const SECURITY_OPERATIONS_THEORY: LessonTheoryMap = {
+  'security-operations-log-query': md(
+    '## Which clock answers the question?', '',
+    'A collector can receive a batch after the events occurred. A sign-in at 08:59:58 that reaches the collector at 09:00:04 belongs to the earlier event-time window. Its observation time helps measure delivery delay. Keep both clocks and the original record ID when reporting a finding.',
+    '', '## Normalize, then narrow the search', '',
+    'An identity provider may call a workstation machine while a process log calls it computer. The search workspace maps both to host. It keeps the source and the observation ID so another analyst can locate the original. Missing fields stay absent. Filtering on an account therefore excludes flow records that contain no account.',
+    'Try source=identity and result=denied, then narrow to a host. Use from for the included start and until for the excluded end. Consecutive shift searches can share the same boundary without counting an event twice. Inspect the row just outside each boundary to check your interpretation.',
+    '', '## Hand off a repeatable finding', '',
+    'A saved search retains the source path and predicates. Running it again reads the available records with the current account’s access. A result screenshot captures a moment. The next shift needs the search, its time limits and the IDs it returned.',
+    'In the lab, distinguish a late refusal from a refusal on a similarly named machine. Save the query, reopen it and verify the same ordered records before writing the handoff.',
+  ),
+  'security-operations-correlate': md(
+    '## Follow identifiers across sources', '',
+    'Start with one known observation. A login session can connect the sign-in to a process on the same machine. A process GUID can identify a resolver request from that process. Record both ends of each join so a reviewer can repeat the search.',
+    '', '## Weigh the last link', '',
+    'Suppose a process asks for updates.school.test and receives 192.0.2.70. A flow from the same workstation to that address three seconds later is consistent with the lookup. If the flow lacks a process identifier, this final attribution remains an inference. A second host can reach the same address. Check its host identity, time and destination before including it.',
+    'Flow byte counts and ports describe a transfer. They cannot identify an encrypted document or establish what was uploaded. A DNS answer records a mapping observed by the client. It does not show whether an application used that answer.',
+    '', '## Build the incident timeline', '',
+    'Preserve the event time, observation time, source and original ID. Order the report by event time, retaining late arrivals as evidence of delivery delay. In the lab, use separate searches for the session, process GUID and host plus peer. State which facts come directly from the records and which conclusion the metadata supports.',
+  ),
   'security-operations-evidence': [
     '## Acquire the original', '',
     'Preserve the bytes the owner supplied, including line endings. Compare the calculated SHA-256 digest with a receipt obtained through an independent channel. Record the original path, account and collection time so a second reviewer can identify the exhibit.',

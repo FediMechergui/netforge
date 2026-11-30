@@ -3,6 +3,7 @@ import {assertSimTime,type SimTime} from '../contracts/time.js';
 import {ENDPOINT_LIMITS,endpointParent,endpointPath,parseEndpointCheckpoint,parseEndpointFixture} from './endpoint-schema.js';
 import {endpointPermission,endpointRemoteMatches,validEndpointRemote} from './endpoint-policy.js';
 import { custodyHolder, evidenceDigest, evidencePacket, retainedCustody, verifyEvidence } from './evidence.js';
+import { formatHits, logReceipt, readSavedSearch, searchObservations } from './log-search.js';
 
 const copy=<T>(value:T):T=>JSON.parse(JSON.stringify(value)) as T;
 const success=<T>(value:T):EndpointResult<T>=>({ok:true,value});
@@ -137,6 +138,36 @@ export class SecurityEndpoint {
     if (!saved.ok) return denied(saved.reason);
     this.event(actor, 'evidence.seal', destination.value, 'allowed', packet.manifestSha256);
     return done(destination.value, 'Exported ' + destination.value + ' with ' + custody.length + ' custody entries.');
+  }
+  logSearch(actor: string, action: 'find' | 'save' | 'run', path: string, terms: readonly string[], destination?: string): EndpointResult<string> {
+    const operation = 'siem.' + action;
+    const target = destination ?? path;
+    const denied = (reason: string) => this.deny<string>(actor, operation, target, reason);
+    let log = path;
+    try {
+      if (action === 'run') {
+        const file = this.read(actor, path);
+        if (!file.ok) return denied(file.reason);
+        const search = readSavedSearch(file.value);
+        const resolved = this.path(search.log);
+        if (!resolved.ok) return denied(resolved.reason);
+        log = resolved.value;
+        terms = search.terms;
+      }
+      const source = this.read(actor, log);
+      if (!source.ok) return denied(source.reason);
+      const hits = searchObservations(source.value, terms);
+      if (action === 'save') {
+        if (!destination || destination === log) return denied('Choose a separate destination for the saved search.');
+        const write = this.write(actor, destination, JSON.stringify({ format: 'netforge.log-search/1', log, terms }));
+        if (!write.ok) return denied(write.reason);
+      }
+      this.event(actor, operation, target, 'allowed', logReceipt(log, source.value, hits));
+      const summary = action === 'save' ? `Saved ${destination}\n` : '';
+      return success(summary + formatHits(hits));
+    } catch (error) {
+      return denied(error instanceof Error ? error.message : 'Invalid log search.');
+    }
   }
   list(actor:string,raw:string):EndpointResult<readonly Omit<EndpointFile,'content'|'threat'>[]>{
     const p=this.path(raw);if(!p.ok)return this.deny(actor,'directory.list',raw,p.reason);const reason=this.permission(actor,p.value,'read')??this.permission(actor,p.value,'execute');

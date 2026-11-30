@@ -56,4 +56,16 @@ export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
       },
     ],
   },
+  {
+    id: 'security-operations-investigations', title: 'Log investigation',
+    summary: 'Search the original records, reconstruct the sequence and hand off a finding another analyst can reproduce.',
+    lessons: [
+      { id: 'security-operations-log-query', title: 'Save a search for refused sign-ins',
+        outcome: 'Select the correct records across a late collector upload, save a repeatable search and hand off the original record IDs.',
+        theory: '', lab: 'soc-log-query', estimatedMinutes: 24, topic: 'Normalized logs and saved searches' },
+      { id: 'security-operations-correlate', title: 'Reconstruct a four-source timeline',
+        outcome: 'Use session, process and network identifiers to connect four observations and explain the limit of flow attribution.',
+        theory: '', lab: 'soc-correlate', estimatedMinutes: 28, topic: 'Cross-source correlation' },
+    ],
+  },
 ];

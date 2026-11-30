@@ -14,6 +14,12 @@ const objective = (id: string, text: string, lesson: string, lab: string, task: 
 });
 
 export const SECURITY_OPERATIONS_OBJECTIVES: readonly SecurityOperationsObjective[] = [
+  objective('P4.SOC.search.filter', 'Select the correct event-time window and normalized fields.', 'security-operations-log-query', 'soc-log-query', 'filter'),
+  objective('P4.SOC.search.repeat', 'Save and reproduce a bounded search.', 'security-operations-log-query', 'soc-log-query', 'repeat', ['P4.SOC.search.filter']),
+  objective('P4.SOC.search.report', 'Report the original observations and account.', 'security-operations-log-query', 'soc-log-query', 'report', ['P4.SOC.search.repeat']),
+  objective('P4.SOC.correlate.identity', 'Link identity and process observations through the session.', 'security-operations-correlate', 'soc-correlate', 'identity', ['P4.SOC.search.filter']),
+  objective('P4.SOC.correlate.network', 'Connect the process and resolver to the relevant host and peer.', 'security-operations-correlate', 'soc-correlate', 'network', ['P4.SOC.correlate.identity']),
+  objective('P4.SOC.correlate.timeline', 'Place the original observations in order and qualify the conclusion.', 'security-operations-correlate', 'soc-correlate', 'timeline', ['P4.SOC.correlate.network']),
   objective('P4.SOC.evidence.collect', 'Hash and acquire an intact evidence source.', 'security-operations-evidence', 'soc-evidence', 'collect'),
   objective('P4.SOC.evidence.custody', 'Annotate provenance and transfer custody to a named account.', 'security-operations-evidence', 'soc-evidence', 'custody', ['P4.SOC.evidence.collect']),
   objective('P4.SOC.evidence.archive', 'Export the original and verify its custody manifest.', 'security-operations-evidence', 'soc-evidence', 'archive', ['P4.SOC.evidence.custody']),
