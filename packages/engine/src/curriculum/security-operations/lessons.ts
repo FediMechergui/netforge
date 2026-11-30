@@ -26,4 +26,17 @@ export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
       },
     ],
   },
+  {
+    id: 'security-operations-flow-baselines',
+    title: 'Traffic flow baselines',
+    summary: 'Use captured directional flow summaries to compare endpoints, transport ports, packet volume, bytes, and time.',
+    lessons: [
+      {
+        id: 'security-operations-flow-baseline',
+        title: 'Establish a directional flow baseline',
+        outcome: 'Capture a real simulated web exchange, compare both directional five-tuples and counters, and distinguish local capture summaries from exported telemetry.',
+        theory: '', lab: 'soc-flow-baseline', estimatedMinutes: 24, topic: 'Flow-based traffic baselines',
+      },
+    ],
+  },
 ];

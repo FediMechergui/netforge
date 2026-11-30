@@ -17,7 +17,8 @@ export const LAB_CAPTURE_MAX_MS = 300_000;
 export const LAB_CAPTURE_MAX_EVENTS = 200_000;
 type Assertion = Extract<LabAssertion, { kind: 'packetSeen' }>;
 type StreamAssertion = Extract<LabAssertion, { kind: 'captureStream' }>;
-type CaptureLocation = Assertion['at'] | StreamAssertion['at'];
+type FlowAssertion = Extract<LabAssertion, { kind: 'captureFlow' }>;
+type CaptureLocation = Assertion['at'] | StreamAssertion['at'] | FlowAssertion['at'];
 const duration = (ms: number) => Number.isFinite(ms) && ms >= 0 && ms <= LAB_CAPTURE_MAX_MS;
 
 function capturePoint(sim: Simulation, at: CaptureLocation): CaptureSpec | Check {
@@ -204,6 +205,74 @@ export function checkCaptureStream(sim: Simulation, host: CloneHost, a: StreamAs
       if (a.minPayloadBytes !== undefined && payloadBytes < a.minPayloadBytes) return fail(`The reconstructed exchange carries ${payloadBytes} payload bytes; at least ${a.minPayloadBytes} are required.`);
       if (a.maxRetransmissions !== undefined && match.retransmissions > a.maxRetransmissions) return fail(`The stream has ${match.retransmissions} repeated segments; at most ${a.maxRetransmissions} are allowed.`);
       return { pass: true, detail: `Reconstructed ${match.proto.toUpperCase()} ${match.key}: ${match.http?.filter((m) => m.kind === 'request' || m.kind === 'response').map((m) => m.startLine).join(' → ')}; ${payloadBytes} payload bytes, ${match.retransmissions} repeated segments, ${match.gaps.length} internal capture gaps.` };
+    } finally {
+      clone.stopCapture(capture);
+      clone.removeCapture(capture);
+    }
+  }, { isolated: true });
+}
+
+/** Grade directional flow summaries from one real captured exchange; this is not an IPFIX export check. */
+export function checkCaptureFlow(sim: Simulation, host: CloneHost, a: FlowAssertion): Check {
+  const runMs = a.runMs ?? 30_000;
+  if (!Number.isInteger(runMs) || !duration(runMs) || runMs === 0) return fail('A flow capture window must be between 1 and 300000 ms.');
+  if (a.url.trim() === '' || !/^http:\/\//i.test(a.url)) return fail('A flow baseline needs an http:// URL.');
+  const points = capturePoint(sim, a.at);
+  if ('pass' in points) return points;
+  const from = deviceNamed(sim, a.from);
+  if (from === undefined) return noDevice(a.from);
+  if (a.at.device !== a.from) return fail('The capture point must be the HTTP client named by from.');
+  let target: string;
+  let port: number;
+  try {
+    const url = new URL(a.url);
+    target = url.hostname;
+    port = url.port === '' ? 80 : Number(url.port);
+  } catch {
+    return fail('The HTTP flow URL is malformed.');
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) return fail('The HTTP flow URL has an invalid destination port.');
+  const faults = resolveFaults(sim, []);
+  if (!faults.ok) return fail(faults.detail);
+  return host.run(faults.faults, 0, canonicalJson(a), (entry) => {
+    const clone = entry.clone;
+    if (clone === undefined) return fail(entry.error ?? 'This world could not be copied for a flow capture.');
+    const client = deviceNamed(clone, a.from);
+    if (client === undefined) return noDevice(a.from);
+    const source = pingAddressOf(client, 4);
+    if (source === undefined) return fail(`${a.from} has no IPv4 address for the HTTP flow.`);
+    const capture = clone.startCapture({ ...points, maxRecords: LAB_CAPTURE_MAX_RECORDS });
+    try {
+      clone.hostRequest(client.id, { app: 'http.get', url: a.url });
+      const run = clone.runFor(runMs * MS, { maxEvents: LAB_CAPTURE_MAX_EVENTS });
+      clone.stopCapture(capture);
+      if (run.stopped === 'maxEvents') return fail('The simulated HTTP exchange reached its event limit before the flow window ended.');
+      const info = clone.captures().find((c) => c.id === capture);
+      if (info === undefined || info.dropped > 0) return fail('The flow capture exceeded its retained record limit; shorten the window.');
+      const stats = clone.captureStats(capture, 'tcp');
+      if (stats.flowsTruncated) return fail('The directional flow summary reached its unique-flow bound.');
+      const outbound = stats.flows.filter((flow) => flow.proto === 'tcp' && flow.src === source && flow.dst === target && flow.dstPort === port);
+      const paired = outbound.flatMap((request) => {
+        const response = stats.flows.find((flow) => flow.proto === 'tcp' && flow.src === target && flow.dst === source
+          && flow.srcPort === port && flow.dstPort === request.srcPort);
+        return response === undefined ? [] : [{ request, response }];
+      });
+      const minPackets = a.minPackets ?? 4;
+      const minBytes = a.minBytes ?? 240;
+      const valid = paired.filter(({ request, response }) => {
+        const totalPackets = request.packets + response.packets;
+        const totalBytes = request.bytes + response.bytes;
+        const ordered = request.firstNs <= request.lastNs && response.firstNs <= response.lastNs;
+        return totalPackets >= minPackets && totalBytes >= minBytes && request.packets > 0 && response.packets > 0 && ordered;
+      });
+      const selected = valid[0];
+      if (selected === undefined) return fail(`No bidirectional TCP flow for ${source} and ${target}:${port} met ${minPackets} packets and ${minBytes} captured bytes. Verify the service and capture point.`);
+      const directional = stats.flows.length;
+      if (a.maxDirectionalFlows !== undefined && directional > a.maxDirectionalFlows) return fail(`The capture produced ${directional} directional TCP flows; at most ${a.maxDirectionalFlows} are allowed.`);
+      const bytes = selected.request.bytes + selected.response.bytes;
+      const packets = selected.request.packets + selected.response.packets;
+      const durationNs = Math.max(selected.request.lastNs, selected.response.lastNs) - Math.min(selected.request.firstNs, selected.response.firstNs);
+      return { pass: true, detail: `Captured ${packets} TCP frames and ${bytes} frame bytes across both directions in ${durationNs} ns; the summary retained addresses, ports, counters and times without payload.` };
     } finally {
       clone.stopCapture(capture);
       clone.removeCapture(capture);

@@ -31,4 +31,14 @@ export const SECURITY_OPERATIONS_THEORY: LessonTheoryMap = {
     '## Practise it', '',
     'In **Reconstruct a captured TCP conversation**, enable the R1 HTTP fixture, capture PC1 GigabitEthernet0, request `/incident`, and follow the TCP stream. Match the request and response body, then report any gap and the limits of the capture window. The exchange and the server are entirely simulated.',
   ),
+  'security-operations-flow-baseline': md(
+    '## Group frames into directional flows', '',
+    'A flow summary groups observed packets that share an IP protocol, source and destination addresses, and—when TCP or UDP is present—both transport ports. The direction matters: the client request and server response have reversed addresses and ports, so a bidirectional exchange normally appears as two rows. Compare them as a pair rather than adding unlike traffic together.', '',
+    'The summary records packet count, captured frame bytes, and first/last simulated time. These byte totals include the link headers that were captured. The summary contains no payload, so it can support volume and timing questions without exposing message contents.', '',
+    '## Treat the observation window carefully', '',
+    'A capture-derived summary describes only the frames retained at the selected interface during that capture. A short window, ring-buffer overflow, or sampling can omit packets and change the apparent baseline. A missing row is not proof that a host never communicated.', '',
+    'An exporter and collector are a separate telemetry path. IPFIX uses templates to define the meaning of exported records; template and data messages must be interpreted together. This lesson uses local NetScope summaries only. It does not configure an IPFIX exporter, sampling policy, or collector, and those remain separate P4 work.', '',
+    '## Practise it', '',
+    'In **Establish a directional flow baseline**, enable the controlled R1 `/baseline` page and start a capture on PC1 GigabitEthernet0. Request the page and open Statistics → Flows. Match the PC1-to-R1 TCP tuple with its reverse, compare packet and frame-byte counts, and note the simulated time range. The grader independently drives the same simulated exchange and requires both directions in the captured summary.',
+  ),
 };

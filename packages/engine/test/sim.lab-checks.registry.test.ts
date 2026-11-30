@@ -70,6 +70,7 @@ const KINDS: { readonly [K in LabAssertion['kind']]: true } = {
   convergence: true,
   packetSeen: true,
   captureStream: true,
+  captureFlow: true,
 };
 
 /** Every neighbour protocol, with the detail its W1 stub gives. */

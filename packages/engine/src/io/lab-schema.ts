@@ -792,7 +792,18 @@ function buildLabSchemas() {
     maxRetransmissions: integer(0, 10_000).optional(),
     ...notes,
   });
-  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream };
+  const captureFlow = obj({
+    kind: z.literal('captureFlow'),
+    at: obj({ device, port: port.optional() }),
+    from: device,
+    url: line.min(8).max(2048).refine((value) => /^http:\/\//i.test(value), 'must be an http:// URL'),
+    runMs: finite().positive().max(300_000).optional(),
+    minPackets: integer(1, 20_000).optional(),
+    minBytes: integer(1, 1_000_000_000).optional(),
+    maxDirectionalFlows: integer(2, 256).optional(),
+    ...notes,
+  });
+  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream, captureFlow };
   const KINDS = Object.keys(kinds).join(', ');
   const assertion = z.discriminatedUnion(
     'kind',
@@ -823,6 +834,7 @@ function buildLabSchemas() {
       kinds.convergence,
       kinds.packetSeen,
       kinds.captureStream,
+      kinds.captureFlow,
       kinds.expression,
     ],
     {
@@ -1064,6 +1076,11 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         break;
       }
       case 'captureStream':
+        named(a.at.device, [...path, 'at', 'device']);
+        named(a.from, [...path, 'from']);
+        if (a.at.device !== a.from) add([...path, 'at', 'device'], 'the capture device must be the HTTP client named by from');
+        break;
+      case 'captureFlow':
         named(a.at.device, [...path, 'at', 'device']);
         named(a.from, [...path, 'from']);
         if (a.at.device !== a.from) add([...path, 'at', 'device'], 'the capture device must be the HTTP client named by from');

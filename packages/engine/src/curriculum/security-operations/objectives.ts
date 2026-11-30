@@ -25,4 +25,6 @@ export const SECURITY_OPERATIONS_OBJECTIVES: readonly SecurityOperationsObjectiv
   objective('P4.SOC.capture.service', 'Enable a controlled HTTP fixture page for packet analysis.', 'security-operations-session-reconstruction', 'soc-session-reconstruction', 'enable-fixture-service'),
   objective('P4.SOC.capture.reconstruct', 'Reconstruct the client request and server response from captured TCP payload.', 'security-operations-session-reconstruction', 'soc-session-reconstruction', 'reconstruct-session', ['P4.SOC.capture.service']),
   objective('P4.SOC.capture.limits', 'Identify internal sequence gaps and explain limits on claims about capture completeness.', 'security-operations-session-reconstruction', 'soc-session-reconstruction', 'interpret-capture-limits', ['P4.SOC.capture.reconstruct']),
+  objective('P4.SOC.flow.service', 'Prepare an authorized simulated web service as a repeatable baseline workload.', 'security-operations-flow-baseline', 'soc-flow-baseline', 'enable-fixture-service'),
+  objective('P4.SOC.flow.directional-counters', 'Compare captured forward and reverse flow tuples, packet counts, bytes and time boundaries.', 'security-operations-flow-baseline', 'soc-flow-baseline', 'compare-directions', ['P4.SOC.flow.service']),
 ];

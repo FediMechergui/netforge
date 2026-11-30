@@ -180,4 +180,57 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
       },
     ],
   },
+  {
+    name: 'soc-flow-baseline',
+    title: 'Establish a directional flow baseline',
+    description: 'Capture a controlled HTTP exchange and compare the payload-free directional flow summaries at the client interface.',
+    category: 'security-lab', labType: 'build', course: 'Security operations',
+    topic: 'Flow-based traffic baselines', version: 1, difficulty: 2, estimatedMinutes: 24, seed: 42004,
+    tags: ['security-operations', 'flow-analysis', 'capture-statistics', 'tcp', 'evidence-quality'],
+    objectives: [
+      'Compare forward and reverse transport tuples using captured packet and byte counters.',
+      'State that local capture summaries are not IPFIX exporter or collector records.',
+    ],
+    instructions: [
+      '## Situation', '',
+      'PC1 is an analyst workstation. R1 routes its subnet and serves an authored inventory-baseline page containing no user data.',
+      '', '## Prepare the fixture', '',
+      '1. On R1, enable `ip http server`.',
+      '2. Add `/baseline` with `ip http page /baseline CASE-OPS-72: approved inventory heartbeat; workstation PC1`.',
+      '', '## Capture and compare', '',
+      '3. Start a NetScope capture on PC1 GigabitEthernet0 and request `http://10.0.0.254/baseline` from the PC1 browser.',
+      '4. Open Statistics → Flows. Find the TCP row from PC1 to R1 port 80 and its reverse row from R1 port 80 to PC1. Compare packet counts, captured frame bytes, and first/last simulated time.',
+      '5. The summary contains addresses, protocol, ports, counters, and times; it does not retain payload. This capture-derived view is local to NetScope. It is not an IPFIX exporter, sampling policy, or collector.',
+      '', '## Assessment', '',
+      'The grader independently captures the real simulated HTTP exchange at PC1. It requires a paired forward/reverse TCP flow with enough packets and frame bytes to establish that the fixture responded. Failed requests, a one-sided capture, and capture overflow do not pass.',
+    ].join('\n'),
+    build: () => {
+      const world = pcRouterPc();
+      const router = world.devices.find((d) => d.id === 'r1')!;
+      router.config = configText([
+        ['hostname R1'],
+        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
+        section('interface GigabitEthernet0/1', ['ip address 10.0.1.254 255.255.255.0', 'no shutdown']),
+      ]);
+      return world;
+    },
+    tasks: [
+      {
+        id: 'enable-fixture-service', title: 'Prepare the inventory baseline page', description: 'Enable R1 HTTP and add the authored response used for repeatable flow observation.', points: 25,
+        hint: 'Use `ip http server` and add the exact `/baseline` response fixture.',
+        assertions: [
+          { kind: 'config', device: 'R1', path: 'ip.http.server', exists: true },
+          { kind: 'config', device: 'R1', path: 'ip.http.page', contains: 'CASE-OPS-72: approved inventory heartbeat' },
+        ],
+      },
+      {
+        id: 'compare-directions', title: 'Compare both directions of the exchange', description: 'Prove that a real captured HTTP request produced forward and reverse TCP flow summaries.', points: 75,
+        hint: 'The client and server directions have reversed address and port fields. Capture at PC1 GigabitEthernet0 and compare both rows.',
+        assertions: [{
+          kind: 'captureFlow', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1', url: 'http://10.0.0.254/baseline',
+          runMs: 30_000, minPackets: 4, minBytes: 240, maxDirectionalFlows: 8,
+        }],
+      },
+    ],
+  },
 ];

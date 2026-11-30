@@ -141,7 +141,7 @@ const SECURITY_OPERATIONS: Course = {
   level: 'P4 · operations',
   title: 'Security operations',
   subtitle: 'Endpoint and network investigation',
-  description: 'Investigate endpoint events, process trees, packets, flows and incidents in a bounded simulated environment. The in-progress course has graded Linux and Windows process-triage lessons plus a TCP capture-reconstruction lab.',
+  description: 'Investigate endpoint events, process trees, captured sessions and directional flow baselines in a bounded simulated environment. The in-progress course has four graded lessons across Linux and Windows process triage, TCP session reconstruction and flow analysis.',
   status: 'in-progress',
   modules: withContent(SECURITY_OPERATIONS_MODULES, SECURITY_OPERATIONS_THEORY, {}),
   profile: 'P3',

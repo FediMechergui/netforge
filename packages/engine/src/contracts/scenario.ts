@@ -500,6 +500,17 @@ export type LabAssertion = (
       minPayloadBytes?: number;
       maxRetransmissions?: number;
     }
+  /** Capture one real simulated HTTP exchange and grade its directional, payload-free flow summaries. */
+  | {
+      kind: 'captureFlow';
+      at: { device: string; port?: string };
+      from: string;
+      url: string;
+      runMs?: number;
+      minPackets?: number;
+      minBytes?: number;
+      maxDirectionalFlows?: number;
+    }
 ) & LabAssertionNotes;
 
 export interface LabTask extends LabTaskMeta {

@@ -394,6 +394,11 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
     url: 'http://10.0.0.254/incident', requestContains: 'GET /incident', responseContains: 'CASE-417',
     runMs: 30000, minPayloadBytes: 80, maxRetransmissions: 8, feedback: 'f', misconception: 'm',
   },
+  captureFlow: {
+    kind: 'captureFlow', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1',
+    url: 'http://10.0.0.254/baseline', runMs: 30000, minPackets: 4, minBytes: 240, maxDirectionalFlows: 8,
+    feedback: 'f', misconception: 'm',
+  },
 };
 
 /** A device of the test topologies. */
@@ -510,7 +515,7 @@ function errorsAfter(edit: (d: Json) => void): string[] {
 }
 
 const KIND_LIST =
-  'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen, captureStream';
+  'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen, captureStream, captureFlow';
 /** The kinds a follow-up check (`connectivity.then`) may be: no connectivity and no clone kind (W5 fix #26). */
 const FOLLOW_UP_KIND_LIST = 'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision';
 const FOLLOW_UP_REFUSAL = `must be one of ${FOLLOW_UP_KIND_LIST} (a follow-up check reads state in the same clone, so it cannot be a connectivity, service, path or traffic check)`;
@@ -590,7 +595,7 @@ describe('wrong documents are refused with readable messages', () => {
   });
 
   it('refuses a follow-up check that pings again, and a grader fault that is not exactly one fault', () => {
-    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen, captureStream', '')).toBe(FOLLOW_UP_KIND_LIST);
+    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen, captureStream, captureFlow', '')).toBe(FOLLOW_UP_KIND_LIST);
     expect(errorsAfter((d) => (d.tasks[1].assertions[0].then = [{ kind: 'connectivity', from: 'PC1', to: 'R1', expect: 'success' }]))).toEqual([
       `tasks[1].assertions[0].then[0].kind: ${FOLLOW_UP_REFUSAL}`,
     ]);
