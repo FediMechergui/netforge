@@ -60,7 +60,7 @@ export const SECURITY_FOUNDATIONS_THEORY: LessonTheoryMap = {
     'A digital signature binds a signing key to a message digest. Verification uses a trusted public key and checks that the signed bytes have not changed. Trust in that key comes from the certificate or key distribution process, not from the signature operation by itself.', '',
     '## Handle a mismatch', '',
     'Do not install an artifact whose digest differs from the signed manifest. Preserve the collected copy as evidence, acquire a clean copy from the approved source, and verify its digest and signature before use.', '',
-    'The lab uses short illustrative digests rather than computing a real cryptographic hash. Explain what the mismatch proves and which trusted evidence you would check next.',
+    'Run `sha256sum` on each file in the lab. The endpoint hashes its UTF-8 contents, including the final newline. Compare all 64 hexadecimal digits with the approved digest. The case file supplies the publisher’s signature verification result. Use both records to decide which copy can be accepted.',
   ),
   'security-foundations-08-keys': md(
     '## Two kinds of keys work together', '',

@@ -2,6 +2,7 @@ import type {EndpointCheckpoint,EndpointEvent,EndpointFile,EndpointFixture,Endpo
 import {assertSimTime,type SimTime} from '../contracts/time.js';
 import {ENDPOINT_LIMITS,endpointParent,endpointPath,parseEndpointCheckpoint,parseEndpointFixture} from './endpoint-schema.js';
 import {endpointPermission,endpointRemoteMatches,validEndpointRemote} from './endpoint-policy.js';
+import { custodyHolder, evidenceDigest, evidencePacket, retainedCustody, verifyEvidence } from './evidence.js';
 
 const copy=<T>(value:T):T=>JSON.parse(JSON.stringify(value)) as T;
 const success=<T>(value:T):EndpointResult<T>=>({ok:true,value});
@@ -83,6 +84,59 @@ export class SecurityEndpoint {
     const p=this.path(raw);if(!p.ok)return this.deny(actor,'file.read',raw,p.reason);const reason=this.permission(actor,p.value,'read'),file=this.file(p.value);
     if(reason||file?.kind!=='file')return this.deny(actor,'file.read',p.value,reason??'The path is a directory.');
     this.event(actor,'file.read',p.value,'allowed','File content read.');return success(file.content);
+  }
+  hashFile(actor: string, raw: string): EndpointResult<{ path: string; digest: string }> {
+    const path = this.path(raw);
+    if (!path.ok) return this.deny(actor, 'file.hash', raw, path.reason);
+    const file = this.read(actor, path.value);
+    if (!file.ok) return this.deny(actor, 'file.hash', path.value, file.reason);
+    const digest = evidenceDigest(file.value);
+    this.event(actor, 'file.hash', path.value, 'allowed', 'SHA-256 ' + digest);
+    return success({ path: path.value, digest });
+  }
+  evidence(actor: string, action: 'collect' | 'note' | 'handoff' | 'export' | 'verify', raw: string, detail = ''): EndpointResult<string> {
+    const operation = 'evidence.' + action;
+    const path = this.path(raw);
+    if (!path.ok) return this.deny(actor, operation, raw, path.reason);
+    const denied = (reason: string): EndpointResult<string> => this.deny(actor, operation, path.value, reason);
+    const file = this.read(actor, path.value);
+    if (!file.ok) return denied(file.reason);
+    const done = (reason: string, message: string): EndpointResult<string> => {
+      this.event(actor, operation, path.value, 'allowed', reason);
+      return success(message);
+    };
+    if (action === 'verify') {
+      try {
+        const packet = verifyEvidence(file.value);
+        return done(packet.manifestSha256, 'Verified SHA-256 ' + packet.sha256 + ' and ' + packet.custody.length + ' custody entries.');
+      } catch (error) { return denied(error instanceof Error ? error.message : 'Invalid evidence package.'); }
+    }
+    const custody = retainedCustody(this.events, path.value);
+    if (action === 'collect') {
+      if (custody.length) return denied('This source already has a retained collection receipt.');
+      const digest = evidenceDigest(file.value);
+      return done(digest, 'Collected ' + path.value + ' with SHA-256 ' + digest);
+    }
+    if (!custody.length) return denied('A retained collection receipt is required for this source.');
+    if (custodyHolder(custody) !== actor) return denied('Only the current custodian may record this action.');
+    if (evidenceDigest(file.value) !== custody[0]!.detail) return denied('The source has changed since collection.');
+    if (action === 'note') {
+      if (!detail.trim() || detail.length > 256 || /[\u0000-\u001f]/.test(detail)) return denied('Use an annotation of 1 to 256 printable characters.');
+      return done(detail.trim(), 'Recorded custody note.');
+    }
+    if (action === 'handoff') {
+      if (detail === actor || !this.user(detail)) return denied('Select a different enabled endpoint account.');
+      if (this.permission(detail, path.value, 'read')) return denied('The recipient needs read access to the original.');
+      return done(detail, 'Custody transferred to ' + detail + '.');
+    }
+    const destination = this.path(detail);
+    if (!destination.ok) return denied(destination.reason);
+    if (this.file(destination.value)) return denied('Export to a new file so the original and earlier packages are preserved.');
+    const packet = evidencePacket(this.fixture.hostname, path.value, file.value, custody, actor, this.at);
+    const saved = this.write(actor, destination.value, JSON.stringify(packet, null, 2));
+    if (!saved.ok) return denied(saved.reason);
+    this.event(actor, 'evidence.seal', destination.value, 'allowed', packet.manifestSha256);
+    return done(destination.value, 'Exported ' + destination.value + ' with ' + custody.length + ' custody entries.');
   }
   list(actor:string,raw:string):EndpointResult<readonly Omit<EndpointFile,'content'|'threat'>[]>{
     const p=this.path(raw);if(!p.ok)return this.deny(actor,'directory.list',raw,p.reason);const reason=this.permission(actor,p.value,'read')??this.permission(actor,p.value,'execute');

@@ -1,5 +1,6 @@
 import {endpointParent,endpointPermission,parseSecurityCommand,type Simulation,type SecurityCommand,type SecurityCommandResult} from '@netforge/engine';
 import type {EndpointDesktopView} from '../../security/model';
+import { endpointArgument } from '../../security/model';
 
 /** The GUI always uses the published learner actor. Instructor controls have a separate authorized classroom path. */
 export function createWorkerSecurity(simulation:()=>Simulation){
@@ -23,6 +24,21 @@ export function createWorkerSecurity(simulation:()=>Simulation){
         files,processes:state.processes,sockets:state.sockets,services:state.fixture.services,policy:state.fixture.policy,events:events.slice(-200),droppedEvents:state.droppedEvents+Math.max(0,events.length-200),pendingJobs:state.pendingJobs};
       if(scope&&actor)view.range={actor:actor.id,source:actor.devices[0]!,scopeVersion:scope.scopeVersion,purpose:scope.purpose,view:sim.rangeState(actor.id)!};
       return view;
+    },
+    downloadEvidence(device: string, principal: string, path: string): string {
+      const view = this.desktop(device, principal);
+      if (!view?.files.some(file => file.path === path && file.kind === 'file' && !file.quarantined)) {
+        throw new Error('The evidence file is unavailable to this account.');
+      }
+      const command = 'evidence verify ' + endpointArgument(path);
+      const result = this.command(view.range
+        ? { kind: 'range.start', actor: view.range.actor, family: 'endpoint-command', source: view.range.source, target: device, input: { command } }
+        : { kind: 'endpoint-command', device, principal: view.principal, command });
+      if (!result.ok) throw new Error(result.reason ?? result.output ?? 'Evidence verification failed.');
+      // Verification used the learner's normal, audited command. The full package can exceed the retained terminal excerpt.
+      const file = simulation().endpointState(device)?.fixture.files.find(item => item.path === path);
+      if (!file) throw new Error('The verified evidence file is unavailable.');
+      return file.content;
     },
     command(input:SecurityCommand):SecurityCommandResult{
       const sim=simulation(),request=parseSecurityCommand(input),scope=sim.securityScope();

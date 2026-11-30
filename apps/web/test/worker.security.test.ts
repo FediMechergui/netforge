@@ -12,6 +12,25 @@ function setup(ranged=false){
   const sim=createSimulation({seed:15});sim.loadTopology(topology);return {sim,api:createWorkerSecurity(()=>sim)};
 }
 describe('endpoint desktop boundary',()=>{
+  it('downloads a full verified package while enforcing range identity, permissions and consent', () => {
+    const {api} = setup(true);
+    const path = '/docs/case.evidence.json';
+    expect(() => api.downloadEvidence('pc', 'alice', '/docs/notes.txt')).toThrow();
+    api.command({kind:'range.accept',actor:'blue',version:1,confirmation:true});
+    const run = (command: string) => api.command({kind:'range.start',actor:'blue',source:'pc',target:'pc',family:'endpoint-command',input:{command}});
+    const content = 'é'.repeat(3900);
+    expect(run('echo ' + content + ' > /docs/proof.txt').ok).toBe(true);
+    expect(run('evidence collect /docs/proof.txt').ok).toBe(true);
+    expect(run('evidence export /docs/proof.txt ' + path).ok).toBe(true);
+    expect(() => api.downloadEvidence('pc', 'root', path)).toThrow('assigned');
+    expect(() => api.downloadEvidence('pc', 'alice', '/private/hidden.txt')).toThrow();
+    const received = api.downloadEvidence('pc','alice',path);
+    expect(received.length).toBeGreaterThan(4000);
+    expect(JSON.parse(received).content).toBe(content + '\n');
+    expect(api.desktop('pc')!.range!.view.evidence.at(-1)?.message).toContain('Verified SHA-256');
+    expect(run('echo changed > ' + path).ok).toBe(true);
+    expect(() => api.downloadEvidence('pc','alice',path)).toThrow();
+  });
   it('offers the desktop only for authored endpoints and returns metadata without file contents or threat indicators',()=>{
     const {sim,api}=setup();expect(sim.snapshot().devices.find(d=>d.id==='pc')!.gui).toContain('desktop.endpoint');expect(sim.snapshot().devices.find(d=>d.id==='plain')!.gui).not.toContain('desktop.endpoint');expect(api.desktop('plain')).toBeUndefined();
     const before=JSON.stringify([sim.journal(),sim.trace(0)]),view=api.desktop('pc')!;

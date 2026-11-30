@@ -3,6 +3,14 @@ import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 const md = (...lines: string[]): string => lines.join('\n');
 
 export const SECURITY_OPERATIONS_THEORY: LessonTheoryMap = {
+  'security-operations-evidence': [
+    '## Acquire the original', '',
+    'Preserve the bytes the owner supplied, including line endings. Compare the calculated SHA-256 digest with a receipt obtained through an independent channel. Record the original path, account and collection time so a second reviewer can identify the exhibit.',
+    '', '## Record who holds the evidence', '',
+    'A custody record follows the exhibit from collection to handoff. Add the case reference, how the exhibit was obtained and the name of the receiving custodian. The recipient needs permission to read the source. The simulation enforces ownership of the custody record when a reviewer annotates, transfers or exports it.',
+    '', '## Verify the export', '',
+    'The JSON package contains the original UTF-8 text, byte count, SHA-256 digest, timed custody entries, exporting account and a digest of the manifest. Verification recomputes the hashes and checks the order of the handoffs. Compare the result with the independent receipt. A person who controls a whole package can recompute its hashes, so a school can also replay the recorded exercise to establish which account performed the actions.',
+  ].join('\n'),
   'security-operations-ipfix-template': md(
     '## Templates give flow records their meaning', '',
     'IPFIX version 10 messages have a 16-byte header followed by Sets. A Template Set (Set ID 2) announces a Template ID and an ordered list of information-element IDs and field lengths. A Data Set uses that Template ID as its Set ID, so a collector can decode each fixed-width record without guessing field order. Templates belong to an observation domain and must be received before the corresponding Data Set.', '',

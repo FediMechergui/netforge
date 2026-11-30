@@ -237,6 +237,8 @@ const COURSE_LAB = /-lab$/;
 
 function categoryLabel(category: string, items: readonly ScenarioMeta[]): string {
   if (category === 'template') return 'Templates';
+  if (category === 'ccnp-lab') return 'Labs: CCNP';
+  if (category === 'security-lab') return 'Labs: Cybersecurity';
   if (COURSE_LAB.test(category)) {
     const course = items.find((m) => m.course !== undefined && m.course.trim() !== '')?.course;
     return course !== undefined ? `Labs: ${course}` : 'Course labs';

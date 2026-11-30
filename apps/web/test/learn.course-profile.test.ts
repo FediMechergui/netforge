@@ -202,7 +202,8 @@ describe('the course and profile flip (P3 W7)', () => {
       ['ccna1', 'P1'],
       ['ccna2', 'P2'],
       ['ccna3', 'P3'],
-      ['security', 'P3'],
+      ['security-foundations', 'P3'], ['cyberops', 'P3'], ['network-security', 'P3'],
+      ['ethical-hacker', 'P3'], ['encor', 'P3'], ['enarsi', 'P3'],
     ]);
   });
 

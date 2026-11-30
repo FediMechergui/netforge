@@ -194,3 +194,7 @@ The source switch replaces the observed frame's outer VLAN tag with the configur
 ### Ethical assessment evidence exercises
 
 Three course labs use the signed exercise scope and the Endpoint desktop. In `eth-scope` learners determine the permitted target and respond to an unsigned scope change. In `eth-recon` learners reconcile an asset register, leases, DNS and a service observation. In `eth-report` they distinguish a deployed change from verified role checks and identify the untested instance. The reviewer account has read-only access to the originals and can revise each answer independently. The assigned learner’s `range().scopeAccepted` and audited source reads are part of the score. Nine learning objectives map to the decisions. Additional assessment techniques and the capstone remain on the roadmap.
+
+### Evidence collection and transfer
+
+`soc-evidence` covers collection, annotation, a two-account handoff and JSON export. The Endpoint desktop verifies the recorded manifest before downloading it. Its SHA-256 covers the original UTF-8 bytes, and a separate digest covers the source, identity, size and ordered custody records. The school grader replays the submitted commands. The evidence course work uses the simulator’s existing bounded endpoint audit log. Export requires a retained collection receipt and an unchanged source. The seven SOC lessons have 23 mapped objectives. Incident dashboards, case correlation and the SOC capstone remain open.

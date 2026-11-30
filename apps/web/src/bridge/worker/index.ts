@@ -754,6 +754,11 @@ export const api: EngineApi = {
 
   // gui
   async endpointDesktop(device,principal){return createWorkerSecurity(()=>timeMachine.reviewSim??requireSim()).desktop(device,principal);},
+  async downloadEndpointEvidence(device, principal, path) {
+    const sim = mutable();
+    try { return createWorkerSecurity(() => sim).downloadEvidence(device, principal, path); }
+    finally { postMutation([device]); }
+  },
   async securityCommand(request){
     const s=mutable(),result=createWorkerSecurity(()=>s).command(request);
     postMutation(request.kind==='endpoint-command'?[request.device]:request.kind==='range.start'?[request.source,request.target]:[]);return result;

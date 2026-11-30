@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ApiError } from '../errors.ts';
 import { parse,uuidSchema } from '../http.ts';
-import {securityCommandSchema} from '../../../../packages/engine/src/security/commands.js';
+import {securityCommandSchema} from '../../../../packages/engine/src/security/command-schema.ts';
 
 export const roomInput=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('call'),id:uuidSchema,epoch:uuidSchema,method:z.string().min(1).max(80),args:z.array(z.unknown()).max(8)}).strict(),

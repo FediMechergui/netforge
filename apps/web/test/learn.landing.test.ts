@@ -1,8 +1,7 @@
 // Course layer entry (P2 learn/): the landing page that lists the levels, the course view that lists the modules
 // and their lessons in order with the non-colour markers, and the store side of it — the view a visit starts on,
 // the ids a learn surface carries, and the escape into the sandbox.
-// P3 W7 records the CCNA 3 availability baseline. As P4 courses are authored, the remaining planned card is the
-// contained Ethical Assessment course; in-progress Security Foundations and Security Operations are not planned.
+// The released CCNA baseline, in-progress roadmap courses and an empty planned course exercise all three card states.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -52,8 +51,7 @@ const FIXTURE: Course = {
 
 const CCNA1 = courseById('ccna1') as Course;
 
-/** The remaining P4 course whose lesson inventory has not started. */
-const NEXT_PLANNED_ID = 'ethical-hacker';
+const PLANNED_FIXTURE: Course = { ...FIXTURE, id: 'future-course', status: 'planned', modules: [] };
 
 /** The CCNA 3 description written at the W7 course flip (§9.2 item 44: the placeholder rewritten). */
 const CCNA3_DESCRIPTION =
@@ -70,15 +68,15 @@ describe('the landing page', () => {
     expect(t).toContain(`${lessonsOf(CCNA1).filter((l) => l.lab !== undefined).length} of them with a lab`);
   });
 
-  it('starts the available levels and marks the planned one as not available', () => {
+  it('opens each authored course and shows its availability', () => {
     const t = text(renderToStaticMarkup(createElement(Landing, { onOpenCourse: noop, onOpenSandbox: noop })));
     expect(t).toContain('Start CCNA 1');
     expect(t).toContain('Start CCNA 2');
     expect(t).toContain('Start CCNA 3');
-    expect(t).toContain('Not available yet');
+    for (const course of COURSES) expect(t).toContain('Start ' + course.level);
     // The state is a word, not a colour, and the glyph is decoration beside it.
     expect(t).toContain('available');
-    expect(t).toContain('planned');
+    expect(t).toContain('in progress');
     expect(courseMark(CCNA1)).toEqual({ glyph: '▣', label: 'available' });
     expect(courseMark(courseById('ccna3') as Course).label).toBe('available');
   });
@@ -94,11 +92,8 @@ describe('the landing page', () => {
   });
 
   it('offers no control at all for a level that has nothing to open', () => {
-    const planned = COURSES.filter((c) => c.status === 'planned');
-    expect(planned.length).toBeGreaterThan(0);
-    // Only Ethical Assessment remains planned; the authored security courses are shown as in progress.
-    expect(planned.map((c) => c.id)).toEqual([NEXT_PLANNED_ID]);
-    const html = renderToStaticMarkup(createElement(Landing, { courses: planned, onOpenCourse: noop, onOpenSandbox: noop }));
+    const html = renderToStaticMarkup(createElement(Landing, { courses: [PLANNED_FIXTURE], onOpenCourse: noop, onOpenSandbox: noop }));
+    expect(text(html)).toContain('Not available yet');
     // The only button on a page of planned levels is the way into the sandbox.
     expect(html.match(/<button/g) ?? []).toHaveLength(1);
     expect(text(html)).toContain('Open the sandbox');
@@ -115,11 +110,9 @@ describe('the landing page', () => {
   it('counts what a level is worth from its lessons, not from a written-down number', () => {
     expect(courseFacts(FIXTURE)).toEqual({ modules: 2, lessons: 3, labs: 1, minutes: 40 });
     expect(courseFactsText(FIXTURE)).toContain('2 modules · 3 lessons · 1 of them with a lab');
-    expect(courseFactsText(COURSES.find((c) => c.status === 'planned') as Course)).toBe('No lessons in this release.');
+    expect(courseFactsText(PLANNED_FIXTURE)).toBe('No lessons in this release.');
   });
 
-  // P3 W7 course pins plus the present P4 lesson status: CCNA 3 remains available and the not-yet-authored
-  // Ethical Assessment course stays planned with no lessons.
   it('lists CCNA 3 as available with the counts of its lessons and its rewritten description', () => {
     const ccna3 = courseById('ccna3') as Course;
     expect(courseMark(ccna3)).toEqual({ glyph: '▣', label: 'available' });
@@ -131,24 +124,12 @@ describe('the landing page', () => {
     expect(t).toContain(ccna3.description);
   });
 
-  it('announces the next level as one planned card with its exact title and no lessons', () => {
-    const next = courseById(NEXT_PLANNED_ID) as Course;
-    expect(next).toBeDefined();
-    expect(COURSES.filter((course) => course.status === 'planned')).toEqual([next]);
-    expect(next.status).toBe('planned');
-    expect(next.profile).toBe('P3');
-    expect(next.modules).toEqual([]);
-    expect(next.level).toBe('P4 · assessment');
-    expect(next.title).toBe('Ethical assessment');
-    expect(courseMark(next)).toEqual({ glyph: '◷', label: 'planned' });
-    expect(courseFactsText(next)).toBe('No lessons in this release.');
-    const html = renderToStaticMarkup(createElement(Landing, { courses: [next], onOpenCourse: noop, onOpenSandbox: noop }));
-    const t = text(html);
-    expect(t).toContain('Ethical assessment');
-    expect(t).toContain('No lessons in this release.');
-    expect(t).toContain('Not available yet');
-    expect(t).not.toContain('Start Ethical assessment');
-    expect(html.match(/<button/g) ?? []).toHaveLength(1);
+  it('opens the assessment course with its three graded exercises', () => {
+    const course = courseById('ethical-hacker')!;
+    expect(courseMark(course)).toEqual({ glyph: '◴', label: 'in progress' });
+    expect(courseFacts(course)).toMatchObject({ modules: 1, lessons: 3, labs: 3 });
+    const html = renderToStaticMarkup(createElement(Landing, { courses: [course], onOpenCourse: noop, onOpenSandbox: noop }));
+    expect(text(html)).toContain('Start P4 · assessment');
   });
 });
 
@@ -180,8 +161,7 @@ describe('the course view', () => {
   });
 
   it('says so when a level has no lessons yet', () => {
-    const planned = COURSES.find((c) => c.status === 'planned') as Course;
-    expect(planned.id).toBe(NEXT_PLANNED_ID);
+    const planned = PLANNED_FIXTURE;
     expect(text(renderToStaticMarkup(createElement(CourseView, { course: planned, onOpenLesson: noop })))).toContain('no lessons in this release');
   });
 

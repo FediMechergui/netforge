@@ -87,7 +87,8 @@ describe('the CCNA 3 labs in the labs browser', () => {
     expect(ccna3.length, 'the CCNA 3 labs are in SCENARIOS (W5 sim, §9.2 item 38)').toBeGreaterThan(0);
     for (const s of ccna3) expect(s.course, s.name).toBe('CCNA 3');
     const groups = labsByCourse(SHIPPED);
-    expect(groups.map((g) => g.course)).toEqual(['CCNA 1', 'CCNA 2', 'CCNA 3']);
+    expect(groups.map((g) => g.course)).toEqual(['CCNA 1', 'CCNA 2', 'CCNA 3', 'Security foundations', 'Security operations',
+      'Network defense', 'Enterprise core', 'Advanced routing and services', 'Ethical assessment']);
     const course = groups.find((g) => g.course === 'CCNA 3')!;
     expect(course.count).toBe(ccna3.length);
     // the topics are the course's own, in list order, and each module's labs sit together: the browser keeps the

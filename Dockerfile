@@ -19,6 +19,7 @@ FROM dependencies AS platform
 COPY apps/shared apps/shared
 COPY apps/platform apps/platform
 COPY apps/web/src/bridge apps/web/src/bridge
+COPY apps/web/src/security/model.ts apps/web/src/security/model.ts
 COPY apps/web/src/classroom/room-protocol.ts apps/web/src/classroom/room-protocol.ts
 COPY packages/engine packages/engine
 COPY tsconfig.base.json ./

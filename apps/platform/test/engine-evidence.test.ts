@@ -8,6 +8,7 @@ import { engineOperation,validateContent } from '../src/engine/operations.ts';
 import { contentFixture } from './content-fixture.ts';
 import {endpointFixture} from '../../../packages/engine/test/security.endpoint-fixture.js';
 import { ETHICAL_ASSESSMENT_LABS } from '../../../packages/engine/src/sim/scenarios/ethical-assessment.js';
+import { socEvidence } from '../../../packages/engine/src/sim/scenarios/soc-evidence.js';
 
 function recording(doc:LabDocument){
   const world=createSimulation({seed:doc.meta.seed});world.loadTopology(doc.topology);
@@ -81,5 +82,23 @@ describe('recorded input evidence',()=>{
     expect(()=>parseEvidence({...evidence,at:{dispatched:1_000_001,now:evidence.at.now}})).toThrow();
     const hostile=JSON.parse(JSON.stringify(evidence));hostile.journal.entries.unshift({at:{dispatched:0,now:0},traceHead:0,op:{op:'injectFault',at:0,fault:{id:'forged',kind:'power-loss',target:{device:'d_1'}}}});
     expect(()=>replayEvidence(doc,hostile,evidence.topology)).toThrow(/faults/);
+  });
+  it('grades both sides of an evidence handoff from the recorded school exercise', async () => {
+    const document = parseLabDocument(labDocumentOf(socEvidence));
+    const sim = createSimulation({ seed: document.meta.seed });
+    sim.loadTopology(document.topology);
+    sim.runToIdle();
+    const log = '/records/incident.log', archive = '/exports/IR-19.evidence.json';
+    const actions = [
+      ['analyst', 'sha256sum ' + log], ['analyst', 'evidence collect ' + log],
+      ['analyst', 'evidence note ' + log + ' "IR-19 from service owner"'], ['analyst', 'evidence handoff ' + log + ' archivist'],
+      ['archivist', 'evidence export ' + log + ' ' + archive], ['archivist', 'evidence verify ' + archive],
+    ] as const;
+    for (const [principal, command] of actions) expect(sim.securityCommand({ kind: 'endpoint-command', device: 'review', principal, command }).ok).toBe(true);
+    const topology = sim.exportTopology(), evidence = { topology, journal: sim.journal(), at: sim.position() };
+    const content = { ...contentFixture(), document, solution: topology, hints: [] };
+    const report = validateContent({ ...content, solutionEvidence: evidence });
+    expect(report.ready, report.issues.join(' ')).toBe(true);
+    expect(await engineOperation('grade', { content, topology, evidence })).toMatchObject({ score: 100, total: 100, evidence: { kind: 'replayed-input-journal' } });
   });
 });

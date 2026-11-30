@@ -34,7 +34,4 @@ export interface PracticeCheck {id:string;workspace_id:string;workspace_revision
 
 export const defaultPolicy:AssignmentPolicy={title:'',labRevisionId:'',opensAt:null,dueAt:null,closesAt:null,attemptLimit:3,hintsEnabled:true,liveFeedback:true,feedback:'immediate',feedbackReleased:false,timeLimitMinutes:null,scoreSelection:'highest',partialCredit:false,attemptPenaltyPercent:0,latePenaltyPercent:0,timeBonusPercent:0,archived:false};
 export const assessmentMessage=(error:unknown)=>error instanceof Error?error.message:'The classroom could not complete this action.';
-export function downloadSchoolFile(name:string,value:unknown,type='application/json'){
-  const url=URL.createObjectURL(new Blob([typeof value==='string'?value:JSON.stringify(value,null,2)],{type}));
-  const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
+export { downloadFile as downloadSchoolFile } from '../shared/download-file';

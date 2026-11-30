@@ -37,7 +37,7 @@ export class EndpointShell {
       const [raw,...args]=endpointWords(line);if(!raw)return {output:'',ok:true};const cmd=raw.toLowerCase();
       const count=(min:number,max=min)=>{if(args.length<min||args.length>max)throw new Error('Incorrect arguments; use help for this command.');};
       let output:string;
-      if(cmd==='help'){count(0);output=(this.os==='linux'?'whoami, id, hostname, pwd, cd PATH, ls [PATH], cat FILE, echo TEXT > FILE, mkdir PATH, chmod MODE FILE, chown USER[:GROUP] FILE, rm FILE, ps, kill PID, run FILE [ARGS], spawn PARENT_PID FILE [ARGS], systemctl start|stop|restart SERVICE, netstat, journalctl':'whoami, hostname, Get-Location, Set-Location PATH, dir [PATH], type FILE, echo TEXT > FILE, mkdir PATH, icacls FILE /grant|/deny USER:R|W|X|RX|RW|F, del FILE, tasklist, taskkill /PID PID, Start-Process FILE [ARGS], spawn PARENT_PID FILE [ARGS], sc start|stop|restart SERVICE, netstat, Get-WinEvent')+'\nSimulator controls: schedule list|remove ID, quarantine FILE, release FILE, scan, shutdown, reboot, user enable|disable ACCOUNT\nPolicy: policy show, policy load FILE, policy access MODEL [MODEL...], policy protection on|off, policy quarantine-on-execute on|off, policy allowlist on|off|add PATH|remove PATH, policy firewall on|off, policy firewall default-in|default-out allow|deny, policy firewall add ID in|out tcp|udp|icmp|any allow|deny ADDRESS [local-port N] [remote-port N], policy firewall remove ID';}
+      if(cmd==='help'){count(0);output=(this.os==='linux'?'whoami, id, hostname, pwd, cd PATH, ls [PATH], cat FILE, echo TEXT > FILE, mkdir PATH, chmod MODE FILE, chown USER[:GROUP] FILE, rm FILE, ps, kill PID, run FILE [ARGS], spawn PARENT_PID FILE [ARGS], systemctl start|stop|restart SERVICE, netstat, journalctl':'whoami, hostname, Get-Location, Set-Location PATH, dir [PATH], type FILE, echo TEXT > FILE, mkdir PATH, icacls FILE /grant|/deny USER:R|W|X|RX|RW|F, del FILE, tasklist, taskkill /PID PID, Start-Process FILE [ARGS], spawn PARENT_PID FILE [ARGS], sc start|stop|restart SERVICE, netstat, Get-WinEvent')+'\nFile integrity: sha256sum FILE, Get-FileHash FILE. Custody: evidence collect FILE, evidence note FILE "TEXT", evidence handoff FILE ACCOUNT, evidence export FILE NEW-PACKAGE, evidence verify PACKAGE.\nSimulator controls: schedule list|remove ID, quarantine FILE, release FILE, scan, shutdown, reboot, user enable|disable ACCOUNT\nPolicy: policy show, policy load FILE, policy access MODEL [MODEL...], policy protection on|off, policy quarantine-on-execute on|off, policy allowlist on|off|add PATH|remove PATH, policy firewall on|off, policy firewall default-in|default-out allow|deny, policy firewall add ID in|out tcp|udp|icmp|any allow|deny ADDRESS [local-port N] [remote-port N], policy firewall remove ID';}
       else if(cmd==='whoami'||cmd==='id'){count(0);output=cmd==='id'?`uid=${user.id} groups=${user.groups.join(',')} roles=${user.roles.join(',')} clearance=${user.clearance}`:user.id;}
       else if(cmd==='hostname'){count(0);output=view.fixture.hostname;}
       else if(cmd==='policy'){
@@ -56,6 +56,20 @@ export class EndpointShell {
       else if(cmd==='cd'||cmd==='set-location'){count(1);const path=this.path(args[0]!),result=this.endpoint.list(this.userId,path);output=this.result(result,()=>{this.cwd=path;return '';});}
       else if(['ls','dir','get-childitem'].includes(cmd)){count(0,1);output=this.result(this.endpoint.list(this.userId,this.path(args[0]??this.cwd)),files=>files.map(f=>`${f.kind==='directory'?'d':'-'}${f.mode.toString(8).padStart(3,'0')} ${f.owner} ${f.group} ${f.path}${f.quarantined?' [quarantined]':''}`).join('\n'));}
       else if(['cat','type','get-content'].includes(cmd)){count(1);output=this.result(this.endpoint.read(this.userId,this.path(args[0]!)),v=>v);}
+      else if(cmd==='sha256sum'||cmd==='get-filehash'){
+        count(1);
+        output=this.result(this.endpoint.hashFile(this.userId,this.path(args[0]!)),file=>
+          cmd==='sha256sum' ? file.digest+'  '+file.path : 'Algorithm  Hash  Path\nSHA256  '+file.digest.toUpperCase()+'  '+file.path);
+      }
+      else if(cmd==='evidence'){
+        const action=args[0];
+        if(action!=='collect'&&action!=='note'&&action!=='handoff'&&action!=='export'&&action!=='verify') {
+          throw new Error('Use evidence collect FILE, note FILE "TEXT", handoff FILE ACCOUNT, export FILE NEW-PACKAGE, or verify PACKAGE.');
+        }
+        count(action==='collect'||action==='verify'?2:3);
+        const detail=action==='export'?this.path(args[2]!):args[2];
+        output=this.result(this.endpoint.evidence(this.userId,action,this.path(args[1]!),detail),v=>v);
+      }
       else if(cmd==='mkdir'||cmd==='md'){count(1);output=this.result(this.endpoint.mkdir(this.userId,this.path(args[0]!)));}
       else if(cmd==='chown'){
         count(2);const [owner,group,...rest]=args[0]!.split(':');if(rest.length)throw new Error('Use chown USER[:GROUP] FILE.');const path=this.path(args[1]!),file=view.fixture.files.find(f=>f.path===path);if(!file)throw new Error('No such endpoint file.');

@@ -35,6 +35,8 @@ describe('File menu groups', () => {
       ['ccna1-lab', 'Labs: CCNA 1'],
       ['ccna2-lab', 'Labs: CCNA 2'],
       ['ccna3-lab', 'Labs: CCNA 3'],
+      ['ccnp-lab', 'Labs: CCNP'],
+      ['security-lab', 'Labs: Cybersecurity'],
     ]);
     for (const g of groups) expect(g.items.map((m) => m.name)).toEqual(SHIPPED.filter((m) => m.category === g.category).map((m) => m.name));
   });

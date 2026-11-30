@@ -125,8 +125,17 @@ describe('account privacy and school retention',()=>{
   });
   it('removes expired audit records in bounded batches, exposes status and refuses unauthorized maintenance',async()=>{
     await f.owner.query("UPDATE audit_events SET created_at=now()-interval '40 days' WHERE tenant_id=$1",[f.tenant]);await settings({auditRetentionDays:30});
-    const before=Number((await f.owner.query('SELECT count(*) AS n FROM audit_events WHERE tenant_id=$1',[f.tenant])).rows[0].n),counts=(await dispatcher.query('SELECT purge_school_records(1) AS result')).rows[0].result;
-    expect(counts.auditEvents).toBeLessThanOrEqual(20);expect(counts.auditEvents).toBeGreaterThan(0);expect(Number((await f.owner.query('SELECT count(*) AS n FROM audit_events WHERE tenant_id=$1',[f.tenant])).rows[0].n)).toBe(before-counts.auditEvents);
+    const count=async()=>Number((await f.owner.query('SELECT count(*) AS n FROM audit_events WHERE tenant_id=$1',[f.tenant])).rows[0].n);
+    const before=await count(),schools=Number((await f.owner.query('SELECT count(*) AS n FROM tenants')).rows[0].n);
+    let removed=0;
+    // A one-school batch visits the least recently checked tenant. The other schools in this fixture can be due first.
+    for(let index=0;index<schools&&removed===0;index++){
+      const counts=(await dispatcher.query('SELECT purge_school_records(1) AS result')).rows[0].result;
+      removed=before-await count();
+      expect(counts.auditEvents).toBeLessThanOrEqual(20);
+      expect(removed).toBeLessThanOrEqual(counts.auditEvents);
+    }
+    expect(removed).toBeGreaterThan(0);
     expect((await f.request('GET',f.base+'/retention',admin)).body.status.checked_at).toBeTruthy();expect((await f.request('GET',f.base+'/retention',second)).status).toBe(403);
     await expect(f.pool.query('SELECT retire_unused_artifacts(1)')).rejects.toMatchObject({code:'42501'});
   });

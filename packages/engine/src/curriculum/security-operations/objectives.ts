@@ -14,6 +14,9 @@ const objective = (id: string, text: string, lesson: string, lab: string, task: 
 });
 
 export const SECURITY_OPERATIONS_OBJECTIVES: readonly SecurityOperationsObjective[] = [
+  objective('P4.SOC.evidence.collect', 'Hash and acquire an intact evidence source.', 'security-operations-evidence', 'soc-evidence', 'collect'),
+  objective('P4.SOC.evidence.custody', 'Annotate provenance and transfer custody to a named account.', 'security-operations-evidence', 'soc-evidence', 'custody', ['P4.SOC.evidence.collect']),
+  objective('P4.SOC.evidence.archive', 'Export the original and verify its custody manifest.', 'security-operations-evidence', 'soc-evidence', 'archive', ['P4.SOC.evidence.custody']),
   objective('P4.SOC.linux.process-tree', 'Stop the unauthorized loader and its child process.', 'security-operations-linux-processes', 'soc-linux-processes', 'contain-tree'),
   objective('P4.SOC.linux.scheduled-entry', 'Remove the fixture scheduled job so it cannot run again.', 'security-operations-linux-processes', 'soc-linux-processes', 'remove-persistence', ['P4.SOC.linux.process-tree']),
   objective('P4.SOC.linux.timeline', 'Correlate the job, parent, child, and containment event order.', 'security-operations-linux-processes', 'soc-linux-processes', 'correlate-events', ['P4.SOC.linux.process-tree']),

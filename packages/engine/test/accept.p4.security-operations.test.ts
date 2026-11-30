@@ -59,13 +59,13 @@ describe('P4 Security Operations: endpoint process triage', () => {
     const lessons = course?.modules.flatMap((module) => module.lessons) ?? [];
     expect(lessons.map((lesson) => lesson.id)).toEqual([
       'security-operations-linux-processes', 'security-operations-windows-events', 'security-operations-session-reconstruction',
-      'security-operations-flow-baseline', 'security-operations-ipfix-template', 'security-operations-ipfix-export',
+      'security-operations-flow-baseline', 'security-operations-ipfix-template', 'security-operations-ipfix-export', 'security-operations-evidence',
     ]);
     expect(lessons.every((lesson) => lesson.theory.trim().length > 0 && lesson.lab !== undefined)).toBe(true);
     expect(SECURITY_OPERATIONS_LABS.map((lab) => lab.name)).toEqual(lessons.map((lesson) => lesson.lab));
     expect(SCENARIOS.filter((scenario) => scenario.course === 'Security operations')).toEqual(SECURITY_OPERATIONS_LABS);
-    expect(SECURITY_OPERATIONS_OBJECTIVES).toHaveLength(20);
-    expect(new Set(SECURITY_OPERATIONS_OBJECTIVES.map((objective) => objective.id)).size).toBe(20);
+    expect(SECURITY_OPERATIONS_OBJECTIVES).toHaveLength(23);
+    expect(new Set(SECURITY_OPERATIONS_OBJECTIVES.map((objective) => objective.id)).size).toBe(23);
     for (const objective of SECURITY_OPERATIONS_OBJECTIVES) {
       const lesson = lessons.find((candidate) => candidate.id === objective.lesson);
       const lab = SECURITY_OPERATIONS_LABS.find((candidate) => candidate.name === objective.lab);

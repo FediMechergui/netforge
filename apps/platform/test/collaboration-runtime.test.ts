@@ -1,4 +1,6 @@
 import { afterEach,describe,expect,it } from 'vitest';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import * as Y from 'yjs';
 import { ClassroomRuntime } from '../src/collaboration/runtime.ts';
 import { SharedDocument } from '../src/collaboration/shared-document.ts';
@@ -9,6 +11,10 @@ import { runEngine } from '../src/engine-service.ts';
 import type { Topology } from '../../../packages/engine/src/contracts/topology.ts';
 
 describe('bounded shared engine and collaborative document',()=>{
+  it('loads the school collaboration entry using the native Node runtime used by Compose', async () => {
+    const entry = new URL('../src/collaboration-server.ts', import.meta.url).href;
+    await promisify(execFile)(process.execPath, ['--experimental-strip-types', '--input-type=module', '--eval', 'await import(' + JSON.stringify(entry) + ')']);
+  });
   const runtimes:ClassroomRuntime[]=[];
   afterEach(()=>{for(const runtime of runtimes.splice(0))runtime.close();});
   const runtime=()=>{const value=new ClassroomRuntime();runtimes.push(value);return value;};

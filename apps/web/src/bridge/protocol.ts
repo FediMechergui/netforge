@@ -303,6 +303,7 @@ export interface SubscribeOptions {
 export type BatchListener = (batch: EngineBatch) => void;
 
 export interface EngineApi {
+  downloadEndpointEvidence(device: DeviceId, principal: string, path: string): Promise<string>;
   /** P4 permission-aware metadata and the exercise's assigned actor. */
   endpointDesktop(device:DeviceId,principal?:string):Promise<import('../security/model').EndpointDesktopView|undefined>;
   securityCommand(request:import('@netforge/engine/contracts').SecurityCommand):Promise<import('@netforge/engine/contracts').SecurityCommandResult>;

@@ -14,9 +14,10 @@ interface CaseLab {
   readonly control: string;
   readonly proof: string;
   readonly worked: string;
+  readonly artifacts?: { readonly files: Readonly<Record<string, string>>; readonly instruction: string };
 }
 
-const caseFixture = (evidence: string): EndpointFixture => ({
+const caseFixture = (evidence: string, artifacts: Readonly<Record<string, string>> = {}): EndpointFixture => ({
   format: 'netforge.endpoint/1',
   os: 'linux',
   hostname: 'security-case-01',
@@ -28,6 +29,7 @@ const caseFixture = (evidence: string): EndpointFixture => ({
     { path: '/home/analyst', kind: 'directory', owner: 'analyst', group: 'analysts', mode: 0o755, classification: 0, content: '', acl: [], quarantined: false },
     { path: '/home/analyst/case.txt', kind: 'file', owner: 'analyst', group: 'analysts', mode: 0o644, classification: 0, content: evidence, acl: [], quarantined: false },
     { path: '/home/analyst/answer.txt', kind: 'file', owner: 'analyst', group: 'analysts', mode: 0o600, classification: 0, content: '', acl: [], quarantined: false },
+    ...Object.entries(artifacts).map(([name, content]) => ({ path: '/home/analyst/' + name, kind: 'file' as const, owner: 'analyst', group: 'analysts', mode: 0o444, classification: 0, content, acl: [], quarantined: false })),
   ],
   policy: {
     accessModels: ['dac'], roleRules: [], attributeRules: [],
@@ -73,6 +75,7 @@ function caseLab(item: CaseLab): ScenarioInfo {
       '',
       '1. Open HOST and use the simulated analyst account in the Endpoint desktop.',
       '2. Read `/home/analyst/case.txt` before making a decision.',
+      ...(item.artifacts ? [item.artifacts.instruction] : []),
       '3. Record one supported finding, one proportionate control, and one way to verify it in `/home/analyst/answer.txt`.',
       '',
       'Use this exact response shape, replacing each bracketed value with your own words: `echo "finding: [finding]; control: [control]; evidence: [evidence]" > /home/analyst/answer.txt`.',
@@ -88,7 +91,7 @@ function caseLab(item: CaseLab): ScenarioInfo {
     ].join('\n'),
     build: () => {
       const host = device('d_security_case', 'pc.nfpc', 'HOST', 0, 0);
-      host.endpoint = caseFixture(item.evidence);
+      host.endpoint = caseFixture(item.evidence, item.artifacts?.files);
       return topology(item.seed, [host], [], ['Read the case file and submit a structured response.'], `Security foundations case study: ${item.topic}.`, { profile: 'P3' });
     },
     tasks: rubric.map((task) => ({
@@ -216,7 +219,14 @@ export const SECURITY_FOUNDATIONS_CASE_LABS: readonly ScenarioInfo[] = [
   caseLab({
     name: 'sec-integrity', title: 'Detect altered evidence', topic: 'Integrity and signatures', seed: 41017,
     lesson: 'security-foundations-07-hashing', objective: 'Use a trusted digest and signature result to distinguish an unchanged artifact from an altered copy.',
-    evidence: 'Evidence manifest: approved package SHA-256 is `a12f`; collected package SHA-256 is `b38c`; the detached signature validates for the approved manifest under the training root. The two digests differ.',
+    evidence: 'Release manifest for library-staging revision 23. Approved SHA-256: 0b84ed99da6306c7c371fc404afc2067e69f062ae00fe4745aabf97e97de6904. The publisher supplied this verified manifest through the school release channel. The signature verification record identifies the training root as trusted. Compare collected.txt and reacquired.txt with the approved digest.',
+    artifacts: {
+      files: {
+        'collected.txt': 'library-staging\nrevision=23\naccess=guest\n',
+        'reacquired.txt': 'library-staging\nrevision=23\naccess=faculty\n',
+      },
+      instruction: '   Run `sha256sum /home/analyst/collected.txt` and `sha256sum /home/analyst/reacquired.txt`. Compare both results to the approved digest in the manifest.',
+    },
     finding: 'the collected package differs from the signed approved manifest', control: 'reject the collected copy and reacquire it from the approved signed source', proof: 'matching recomputed digest and a valid signature on the reacquired package',
     worked: 'The digest mismatch shows the collected bytes do not match the signed manifest. Keep both copies, label the collected file untrusted, and reacquire and verify the approved package.',
   }),

@@ -49,6 +49,11 @@ export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
         outcome: 'Configure ingress flow monitoring, deterministic sampling and idle expiry, then verify real IPFIX template and data messages over simulated UDP at a remote collector.',
         theory: '', lab: 'soc-router-export', estimatedMinutes: 32, topic: 'Router flow export and sampling',
       },
+      {
+        id: 'security-operations-evidence', title: 'Preserve a log across a custody handoff',
+        outcome: 'Compare an original with its receipt, transfer custody between named accounts and verify the exported case file.',
+        theory: '', lab: 'soc-evidence', estimatedMinutes: 25, topic: 'Evidence handling',
+      },
     ],
   },
 ];
