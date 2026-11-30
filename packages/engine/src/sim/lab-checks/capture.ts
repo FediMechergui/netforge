@@ -20,7 +20,8 @@ type Assertion = Extract<LabAssertion, { kind: 'packetSeen' }>;
 type StreamAssertion = Extract<LabAssertion, { kind: 'captureStream' }>;
 type FlowAssertion = Extract<LabAssertion, { kind: 'captureFlow' }>;
 type IpfixAssertion = Extract<LabAssertion, { kind: 'captureIpfix' }>;
-type CaptureLocation = Assertion['at'] | StreamAssertion['at'] | FlowAssertion['at'] | IpfixAssertion['at'];
+type IpfixTransportAssertion = Extract<LabAssertion, { kind: 'captureIpfixTransport' }>;
+type CaptureLocation = Assertion['at'] | StreamAssertion['at'] | FlowAssertion['at'] | IpfixAssertion['at'] | IpfixTransportAssertion['at'];
 const duration = (ms: number) => Number.isFinite(ms) && ms >= 0 && ms <= LAB_CAPTURE_MAX_MS;
 
 function capturePoint(sim: Simulation, at: CaptureLocation): CaptureSpec | Check {
@@ -353,6 +354,126 @@ export function checkCaptureIpfix(sim: Simulation, host: CloneHost, a: IpfixAsse
       return {
         pass: true,
         detail: `Encoded ${exported.exportedRecords} IPv4 flow records in ${messages.length} IPFIX v10 messages for observation domain ${a.observationDomainId}. The collector learned template 256 before the Data Set, decoded both TCP directions, and retained ${collector.records.length} records with packet and IP-octet counters. This lab uses an offline in-browser collector; it does not configure a router exporter or transmit UDP.`,
+      };
+    } finally {
+      clone.stopCapture(capture);
+      clone.removeCapture(capture);
+    }
+  }, { isolated: true });
+}
+
+function stateObject(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
+function stateRows(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.map(stateObject).filter((row): row is Record<string, unknown> => row !== undefined) : [];
+}
+
+function ipfixProcessState(sim: Simulation, name: string): Record<string, unknown> | undefined {
+  const dev = deviceNamed(sim, name);
+  if (dev === undefined) return undefined;
+  return dev.processes.get('ipfix')?.stateSnapshot().state;
+}
+
+/** Grade actual ingress sampling, IPFIX v10 UDP export, and remote collector decoding from a real HTTP exchange. */
+export function checkCaptureIpfixTransport(sim: Simulation, host: CloneHost, a: IpfixTransportAssertion): Check {
+  const runMs = a.runMs ?? 30_000;
+  const minRecords = a.minRecords ?? 2;
+  if (!Number.isInteger(runMs) || !duration(runMs) || runMs === 0) return fail('An IPFIX transport window must be between 1 and 300000 ms.');
+  if (!Number.isInteger(minRecords) || minRecords < 2 || minRecords > 1_024) return fail('The minimum IPFIX transport record count must be from 2 through 1024.');
+  if (!Number.isInteger(a.observationDomainId) || a.observationDomainId < 0 || a.observationDomainId > 0xffff_ffff) return fail('The IPFIX observation domain ID is invalid.');
+  if (!Number.isInteger(a.sampleInterval) || a.sampleInterval < 2 || a.sampleInterval > 65_535) return fail('The required deterministic sample interval must be from 2 through 65535.');
+  if (!Number.isInteger(a.collectorPort) || a.collectorPort < 1 || a.collectorPort > 65_535) return fail('The IPFIX collector UDP port is invalid.');
+  if (!/^http:\/\//i.test(a.url) || a.responseContains.trim() === '') return fail('The transport exercise needs an http:// URL and an authorized response fixture.');
+  const points = capturePoint(sim, a.at);
+  if ('pass' in points) return points;
+  const client = deviceNamed(sim, a.from);
+  if (client === undefined) return noDevice(a.from);
+  const exporter = deviceNamed(sim, a.exporterDevice);
+  if (exporter === undefined) return noDevice(a.exporterDevice);
+  const collector = deviceNamed(sim, a.collectorDevice);
+  if (collector === undefined) return noDevice(a.collectorDevice);
+  if (exporter.id === collector.id) return fail('The exporter and remote collector must be separate devices.');
+  if (a.at.device !== a.from) return fail('The source capture point must be the HTTP client named by from.');
+  let target: string;
+  let port: number;
+  try {
+    const url = new URL(a.url);
+    target = url.hostname;
+    port = url.port === '' ? 80 : Number(url.port);
+  } catch {
+    return fail('The HTTP URL is malformed.');
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) return fail('The HTTP URL has an invalid destination port.');
+  const faults = resolveFaults(sim, []);
+  if (!faults.ok) return fail(faults.detail);
+  return host.run(faults.faults, 0, canonicalJson(a), (entry) => {
+    const clone = entry.clone;
+    if (clone === undefined) return fail(entry.error ?? 'This world could not be copied for the IPFIX transport check.');
+    const clientClone = deviceNamed(clone, a.from);
+    if (clientClone === undefined) return noDevice(a.from);
+    const source = pingAddressOf(clientClone, 4);
+    if (source === undefined) return fail(`${a.from} has no IPv4 address for the HTTP request.`);
+    const capture = clone.startCapture({ ...points, maxRecords: LAB_CAPTURE_MAX_RECORDS });
+    try {
+      clone.hostRequest(clientClone.id, { app: 'http.get', url: a.url });
+      const run = clone.runFor(runMs * MS, { maxEvents: LAB_CAPTURE_MAX_EVENTS });
+      clone.stopCapture(capture);
+      if (run.stopped === 'maxEvents') return fail('The HTTP and IPFIX exchange reached its event limit before the capture window ended.');
+      const info = clone.captures().find((current) => current.id === capture);
+      if (info === undefined || info.dropped > 0) return fail('The IPFIX transport check exceeded its bounded packet-capture limit.');
+      const rows = clone.queryCapture(capture, { filter: 'tcp', from: 0, limit: LAB_CAPTURE_MAX_RECORDS });
+      if (rows.filterError !== undefined || rows.next < info.head) return fail('The HTTP capture could not be read completely.');
+      const streams = [...new Set(rows.rows.flatMap((row) => row.stream === undefined ? [] : [row.stream]))]
+        .map((key) => clone.followStream(capture, key));
+      const fixtureResponse = streams.some((stream) => (stream.http ?? []).some((message) =>
+        message.kind === 'response' && /^HTTP\/\d(?:\.\d)? 200\b/.test(message.startLine) && message.body.includes(a.responseContains)));
+      if (!fixtureResponse) return fail(`No successful captured HTTP response contained the authorized fixture "${a.responseContains}".`);
+
+      const exporterState = ipfixProcessState(clone, a.exporterDevice);
+      if (exporterState === undefined) return fail(`${a.exporterDevice} is not running the P4 IPFIX exporter process.`);
+      const collectorState = ipfixProcessState(clone, a.collectorDevice);
+      if (collectorState === undefined) return fail(`${a.collectorDevice} is not running the P4 IPFIX collector process.`);
+      const exporters = stateRows(exporterState['exporters']);
+      const monitors = stateRows(exporterState['monitors']);
+      const attachments = stateRows(exporterState['interfaceMonitors']);
+      const expectedExporter = exporters.find((row) => row['name'] === a.exporterName);
+      if (expectedExporter === undefined || expectedExporter['destination'] !== a.collectorAddress
+        || expectedExporter['port'] !== a.collectorPort || expectedExporter['observationDomainId'] !== a.observationDomainId) {
+        return fail(`${a.exporterDevice} has no exporter named ${a.exporterName} with the expected destination, UDP port, and observation domain.`);
+      }
+      const expectedMonitor = monitors.find((row) => row['exporter'] === expectedExporter['name'] && row['sampleOneIn'] === a.sampleInterval);
+      if (expectedMonitor === undefined || !attachments.some((row) => row['monitor'] === expectedMonitor['name'])) {
+        return fail(`${a.exporterDevice} has no ingress monitor using deterministic 1-in-${a.sampleInterval} sampling.`);
+      }
+      const exportedRecords = Number(exporterState['exportedRecords'] ?? 0);
+      if (Number(exporterState['sendErrors'] ?? 0) > 0) return fail(`${a.exporterDevice} reported an IPFIX UDP send error.`);
+      if (Number(exporterState['cacheDrops'] ?? 0) > 0) return fail(`${a.exporterDevice} dropped flows at its bounded active-flow cache.`);
+      if (exportedRecords < minRecords) return fail(`${a.exporterDevice} exported ${exportedRecords} sampled flow records; at least ${minRecords} are required.`);
+      if (Number(collectorState['collectorPort']) !== a.collectorPort) return fail(`${a.collectorDevice} is not listening for IPFIX on UDP/${a.collectorPort}.`);
+      if (Number(collectorState['collectedMessages'] ?? 0) < 2) return fail('The remote collector did not receive both IPFIX template and data messages over simulated UDP.');
+      const records = stateRows(collectorState['records']);
+      const templates = stateRows(collectorState['templates']);
+      const sampledTemplate = templates.find((row) => row['observationDomainId'] === a.observationDomainId && row['templateId'] === 260);
+      if (sampledTemplate === undefined || !stateRows(sampledTemplate['fields']).some((field) => field['name'] === 'samplingInterval')) {
+        return fail('The remote collector did not learn sampled IPv4/TCP template 260 with the samplingInterval information element.');
+      }
+      if (records.length < minRecords || Number(collectorState['collectedRecords'] ?? 0) < minRecords) {
+        return fail(`The remote collector retained ${records.length} decoded records; at least ${minRecords} are required.`);
+      }
+      const request = records.find((row) => row['source'] === source && row['destination'] === target && row['destinationPort'] === port && row['protocol'] === 6);
+      const response = records.find((row) => row['source'] === target && row['destination'] === source && row['sourcePort'] === port && row['protocol'] === 6);
+      if (request === undefined || response === undefined) return fail('The remote collector did not decode both directions of the captured TCP exchange.');
+      if (request['samplingInterval'] !== a.sampleInterval || response['samplingInterval'] !== a.sampleInterval) {
+        return fail(`The decoded forward and reverse records must both carry samplingInterval ${a.sampleInterval}.`);
+      }
+      if (Number(collectorState['malformedMessages'] ?? 0) > 0 || Number(collectorState['retentionDrops'] ?? 0) > 0) {
+        return fail('The remote collector rejected a message or dropped a record at its retention bound.');
+      }
+      return {
+        pass: true,
+        detail: `Captured the authorized HTTP response, exported ${exportedRecords} sampled flow records over simulated UDP from ${a.exporterDevice}, and decoded ${records.length} at ${a.collectorDevice}. The collector learned IPv4/TCP template 260 with samplingInterval ${a.sampleInterval}, observation domain ${a.observationDomainId}, and both exchange directions; no payload was exported.`,
       };
     } finally {
       clone.stopCapture(capture);

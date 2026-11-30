@@ -51,6 +51,7 @@ export interface IpfixCollectedFlow {
   destinationPort?: number;
   packets: number;
   ipOctets: number;
+  samplingInterval?: number;
 }
 
 export interface IpfixCollectorResult {
@@ -87,6 +88,7 @@ const IANA_FIELDS = Object.freeze({
   destinationIPv4Address: { id: 12, name: 'destinationIPv4Address' },
   sourceIPv6Address: { id: 27, name: 'sourceIPv6Address' },
   destinationIPv6Address: { id: 28, name: 'destinationIPv6Address' },
+  samplingInterval: { id: 34, name: 'samplingInterval' },
 });
 
 function boundedInteger(value: number, min: number, max: number, name: string): number {
@@ -149,7 +151,7 @@ function ipAddress(address: string): { family: 4 | 6; bytes: Uint8Array } | unde
   try { return { family: 6, bytes: ipv6ToBytes(address) }; } catch { return undefined; }
 }
 
-function fieldsFor(family: 4 | 6, ports: boolean): TemplateField[] {
+function fieldsFor(family: 4 | 6, ports: boolean, sampled: boolean): TemplateField[] {
   const addressFields = family === 4
     ? [IANA_FIELDS.sourceIPv4Address, IANA_FIELDS.destinationIPv4Address]
     : [IANA_FIELDS.sourceIPv6Address, IANA_FIELDS.destinationIPv6Address];
@@ -161,12 +163,14 @@ function fieldsFor(family: 4 | 6, ports: boolean): TemplateField[] {
       { ...IANA_FIELDS.sourceTransportPort, length: 2 },
       { ...IANA_FIELDS.destinationTransportPort, length: 2 },
     ] : []),
+    ...(sampled ? [{ ...IANA_FIELDS.samplingInterval, length: 4 }] : []),
     { ...IANA_FIELDS.packetDeltaCount, length: 8 },
     { ...IANA_FIELDS.octetDeltaCount, length: 8 },
   ];
 }
 
-function templateIdFor(family: 4 | 6, ports: boolean): number {
+function templateIdFor(family: 4 | 6, ports: boolean, sampled: boolean): number {
+  if (sampled) return family === 4 ? (ports ? 260 : 262) : (ports ? 261 : 263);
   return family === 4 ? (ports ? 256 : 258) : (ports ? 257 : 259);
 }
 
@@ -188,6 +192,7 @@ interface EncodableFlow {
   destinationPort?: number;
   packets: number;
   octets: number;
+  samplingInterval?: number;
 }
 
 function normalizeFlow(flow: CaptureFlowRecord): EncodableFlow | undefined {
@@ -198,11 +203,13 @@ function normalizeFlow(flow: CaptureFlowRecord): EncodableFlow | undefined {
   if (!Number.isSafeInteger(flow.packets) || flow.packets < 1 || !Number.isSafeInteger(flow.ipBytes) || flow.ipBytes! < 1) return undefined;
   const ports = protocol === 6 || protocol === 17;
   if (ports && (!Number.isInteger(flow.srcPort) || flow.srcPort! < 0 || flow.srcPort! > 65_535 || !Number.isInteger(flow.dstPort) || flow.dstPort! < 0 || flow.dstPort! > 65_535)) return undefined;
+  const sampled = flow.samplingInterval !== undefined;
+  if (sampled && (!Number.isInteger(flow.samplingInterval) || flow.samplingInterval! < 2 || flow.samplingInterval! > 0xffff_ffff)) return undefined;
   return {
-    templateId: templateIdFor(source.family, ports), fields: fieldsFor(source.family, ports),
+    templateId: templateIdFor(source.family, ports, sampled), fields: fieldsFor(source.family, ports, sampled),
     sourceAddress: source.bytes, destinationAddress: destination.bytes,
     protocol: protocol!, ...(ports ? { sourcePort: flow.srcPort!, destinationPort: flow.dstPort! } : {}),
-    packets: flow.packets, octets: flow.ipBytes!,
+    packets: flow.packets, octets: flow.ipBytes!, ...(sampled ? { samplingInterval: flow.samplingInterval } : {}),
   };
 }
 
@@ -210,6 +217,7 @@ function dataRecord(flow: EncodableFlow): Uint8Array {
   return concat([
     flow.sourceAddress, flow.destinationAddress, Uint8Array.of(flow.protocol),
     ...(flow.sourcePort === undefined ? [] : [u16(flow.sourcePort), u16(flow.destinationPort!)]),
+    ...(flow.samplingInterval === undefined ? [] : [u32(flow.samplingInterval)]),
     encodeUnsigned(flow.packets, 8), encodeUnsigned(flow.octets, 8),
   ]);
 }
@@ -328,12 +336,16 @@ function decodeDataSet(
     const protocol = value(IANA_FIELDS.protocolIdentifier.id);
     const packets = value(IANA_FIELDS.packetDeltaCount.id), octets = value(IANA_FIELDS.octetDeltaCount.id);
     const sourcePort = value(IANA_FIELDS.sourceTransportPort.id), destinationPort = value(IANA_FIELDS.destinationTransportPort.id);
+    const samplingInterval = value(IANA_FIELDS.samplingInterval.id);
     if (source === undefined || destination === undefined || protocol?.length !== 1 || packets?.length !== 8 || octets?.length !== 8) {
       throw new Error('IPFIX Data Record is missing a required address, protocol or counter field.');
     }
     if ((sourcePort === undefined) !== (destinationPort === undefined) || (sourcePort !== undefined && (sourcePort.length !== 2 || destinationPort!.length !== 2))) {
       throw new Error('IPFIX transport port fields must appear as a two-field pair.');
     }
+    if (samplingInterval !== undefined && samplingInterval.length !== 4) throw new Error('IPFIX samplingInterval must be a four-byte field.');
+    const sampledBy = samplingInterval === undefined ? undefined : readUnsigned(view, samplingInterval.offset, samplingInterval.length);
+    if (sampledBy !== undefined && sampledBy < 2) throw new Error('IPFIX samplingInterval must exceed one.');
     records.push({
       observationDomainId,
       templateId: template.templateId,
@@ -343,6 +355,7 @@ function decodeDataSet(
       ...(sourcePort === undefined ? {} : { sourcePort: view.getUint16(sourcePort.offset, false), destinationPort: view.getUint16(destinationPort!.offset, false) }),
       packets: readUnsigned(view, packets.offset, packets.length),
       ipOctets: readUnsigned(view, octets.offset, octets.length),
+      ...(sampledBy === undefined ? {} : { samplingInterval: sampledBy }),
     });
   }
   return records;

@@ -1,4 +1,5 @@
 import { ACL_DYNAMIC_GRAMMAR, ACL_DYNAMIC_HANDLERS } from './acl-dynamic.js';
+import { TELEMETRY_GRAMMAR, TELEMETRY_HANDLERS } from './telemetry.js';
 import {PRIVATE_VLAN_GRAMMAR,PRIVATE_VLAN_HANDLERS} from './private-vlan.js';
 import { ND_INSPECTION_GRAMMAR, ND_INSPECTION_HANDLERS } from './nd-inspection.js';
 /**
@@ -355,10 +356,11 @@ export const HANDLERS = Object.freeze({
   ...ND_INSPECTION_HANDLERS,
   ...PRIVATE_VLAN_HANDLERS,
   ...ACL_DYNAMIC_HANDLERS,
+  ...TELEMETRY_HANDLERS,
 });
 
 /** P4 commands are appended without changing earlier fragments or stage defaults. */
-export const P4_GRAMMAR_FRAGMENTS=Object.freeze({'ip-fragments':FRAGMENT_GRAMMAR,'ipv6-guard':IPV6_GUARD_GRAMMAR,'nd-inspection':ND_INSPECTION_GRAMMAR,'private-vlan':PRIVATE_VLAN_GRAMMAR,'acl-dynamic':ACL_DYNAMIC_GRAMMAR});
+export const P4_GRAMMAR_FRAGMENTS=Object.freeze({'ip-fragments':FRAGMENT_GRAMMAR,'ipv6-guard':IPV6_GUARD_GRAMMAR,'nd-inspection':ND_INSPECTION_GRAMMAR,'private-vlan':PRIVATE_VLAN_GRAMMAR,'acl-dynamic':ACL_DYNAMIC_GRAMMAR,'telemetry':TELEMETRY_GRAMMAR});
 export const P4_GRAMMAR:readonly CommandSpec[]=Object.freeze(Object.values(P4_GRAMMAR_FRAGMENTS).flat());
 
 /** Union of every handler id in `HANDLERS`. */

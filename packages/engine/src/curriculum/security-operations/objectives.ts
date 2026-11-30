@@ -30,4 +30,8 @@ export const SECURITY_OPERATIONS_OBJECTIVES: readonly SecurityOperationsObjectiv
   objective('P4.SOC.ipfix.template', 'Read the IPv4 TCP template fields and verify that template 256 arrives before its data set.', 'security-operations-ipfix-template', 'soc-ipfix-template', 'inspect-template'),
   objective('P4.SOC.ipfix.records', 'Decode forward and reverse TCP IPFIX records with the expected observation domain and counters.', 'security-operations-ipfix-template', 'soc-ipfix-template', 'inspect-template', ['P4.SOC.ipfix.template']),
   objective('P4.SOC.ipfix.octets', 'Distinguish IP octet counters from captured frame bytes and explain which data the export omits.', 'security-operations-ipfix-template', 'soc-ipfix-template', 'inspect-template', ['P4.SOC.ipfix.records']),
+  objective('P4.SOC.ipfix.remote-fixture', 'Serve the authorized HTTP fixture from the remote collector router.', 'security-operations-ipfix-export', 'soc-router-export', 'prepare-service'),
+  objective('P4.SOC.ipfix.exporter', 'Configure a named router exporter for the remote collector and observation domain.', 'security-operations-ipfix-export', 'soc-router-export', 'configure-exporter', ['P4.SOC.ipfix.remote-fixture']),
+  objective('P4.SOC.ipfix.sampling', 'Attach ingress monitors on the request and response paths with a deterministic sample interval.', 'security-operations-ipfix-export', 'soc-router-export', 'configure-exporter', ['P4.SOC.ipfix.exporter']),
+  objective('P4.SOC.ipfix.transport', 'Verify sampled bidirectional flow records arrive through simulated UDP and decode at the configured remote collector.', 'security-operations-ipfix-export', 'soc-router-export', 'verify-transport', ['P4.SOC.ipfix.exporter', 'P4.SOC.ipfix.sampling']),
 ];

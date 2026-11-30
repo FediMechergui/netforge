@@ -1,7 +1,7 @@
 import type { EndpointFixture } from '../../contracts/security.js';
 import type { LabAssertion, ScenarioInfo } from '../../contracts/scenario.js';
 import { SEC } from '../../contracts/time.js';
-import { configText, device, topology, section } from './kit.js';
+import { configText, device, link, ROUTER, topology, section } from './kit.js';
 import { pcRouterPc } from './templates.js';
 
 type EndpointOs = EndpointFixture['os'];
@@ -285,6 +285,87 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
           kind: 'captureIpfix', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1', url: 'http://10.0.0.254/baseline',
           responseContains: 'CASE-OPS-72: approved inventory heartbeat',
           observationDomainId: 42007, runMs: 30_000, minRecords: 2, maxRecords: 32,
+        }],
+      },
+    ],
+  },
+  {
+    name: 'soc-router-export',
+    title: 'Export sampled router flows to a collector',
+    description: 'Configure ingress flow sampling on R1, export real IPFIX v10 messages over simulated UDP, and verify decoded bidirectional records at the remote R2 collector.',
+    category: 'security-lab', labType: 'build', course: 'Security operations',
+    topic: 'Router flow export and sampling', version: 1, difficulty: 3, estimatedMinutes: 32, seed: 42006,
+    tags: ['security-operations', 'ipfix', 'router-export', 'sampling', 'udp', 'remote-collector', 'evidence-quality'],
+    objectives: [
+      'Prepare a controlled web fixture on R2 and configure R2 as a bounded dual-stack IPFIX collector.',
+      'Configure R1 exporter destination/domain, deterministic 1-in-2 sampling, and ingress monitors on both request and response interfaces.',
+      'Verify that a real authorized HTTP exchange produces sampled IPFIX template/data messages over simulated UDP and decoded records in both directions.',
+    ],
+    instructions: [
+      '## Situation', '',
+      'PC1 sends an authorized web request through R1 to the controlled HTTP fixture on R2. R1 must observe ingress traffic on both sides of the route, export sampled flow metadata over simulated UDP, and deliver it to R2. The export contains addresses, protocol, ports and counters; it never includes the HTTP body.',
+      '', '## Prepare the remote fixture', '',
+      '1. On R2, enable `ip http server` and add `/incident` with `CASE-OPS-73: approved inventory heartbeat; workstation PC1`.',
+      '2. Configure `ipfix collector` on R2. The default collector port is UDP/4739; `show ipfix collector` reports its listener and decoded state.',
+      '', '## Configure the router exporter', '',
+      '3. On R1, add `flow exporter LAB-EXPORTER destination 10.0.12.2 port 4739 observation-domain 42008`.',
+      '4. Add `flow monitor LAB-MONITOR exporter LAB-EXPORTER sample-one-in 2 idle-timeout 1`.',
+      '5. Under both R1 GigabitEthernet0/0 and GigabitEthernet0/1, attach `ip flow monitor LAB-MONITOR input`. One interface sees the request; the other sees the response.',
+      '', '## Verify delivery', '',
+      '6. From PC1, request `http://10.0.12.2/incident` in the browser, then inspect `show ipfix exporter` on R1 and `show ipfix collector` on R2.',
+      '7. Confirm R1 exported records without send/cache errors. On R2, check observation domain 42008, sampled IPv4/TCP template 260 and its `samplingInterval` element, decoded forward/reverse records, sequence gaps, malformed messages and retention drops.',
+      '', '## Assessment', '',
+      'The grader independently captures and verifies the successful HTTP response, waits through the idle timeout, and reads the R1/R2 process state after actual simulated UDP delivery. It requires the matching exporter, monitor and input attachment, both TCP directions, the learned sampled template, the configured sampling interval and zero malformed or retention-dropped records. A configured send without remote receipt does not pass.',
+    ].join('\n'),
+    build: () => {
+      const world = pcRouterPc();
+      world.devices.splice(world.devices.findIndex((candidate) => candidate.id === 'pc2'), 1);
+      world.links = world.links.filter((candidate) => candidate.id !== 'l_r1_pc2');
+      const router = world.devices.find((candidate) => candidate.id === 'r1')!;
+      router.config = configText([
+        ['hostname R1'],
+        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
+        section('interface GigabitEthernet0/1', ['ip address 10.0.12.1 255.255.255.0', 'no shutdown']),
+      ]);
+      world.devices.push(device('r2', ROUTER, 'R2', 520, 150, configText([
+        ['hostname R2'],
+        section('interface GigabitEthernet0/0', ['ip address 10.0.12.2 255.255.255.0', 'no shutdown']),
+        ['ip route 10.0.0.0 255.255.255.0 10.0.12.1'],
+      ])));
+      world.links.push(link('l_r1_r2', 'r1', 'GigabitEthernet0/1', 'r2', 'GigabitEthernet0/0'));
+      world.objectives = ['Export sampled flows to the remote collector.'];
+      world.notes = 'PC1 reaches the authored HTTP fixture on R2 through R1. R1 monitors ingress on both routed interfaces and sends sampled IPFIX v10 messages to R2 over the directly connected 10.0.12.0/24 link.';
+      return world;
+    },
+    tasks: [
+      {
+        id: 'prepare-service', title: 'Prepare the remote fixture and collector', description: 'Serve the bounded HTTP fixture and start the collector on R2.', points: 20,
+        hint: 'Configure R2 with `ip http server`, the exact `/incident` body, and `ipfix collector`.',
+        assertions: [
+          { kind: 'config', device: 'R2', path: 'ip.http.server', exists: true },
+          { kind: 'config', device: 'R2', path: 'ip.http.page', contains: 'CASE-OPS-73: approved inventory heartbeat' },
+          { kind: 'process', device: 'R2', process: 'ipfix', path: 'collectorPort', equals: 4739 },
+        ],
+      },
+      {
+        id: 'configure-exporter', title: 'Configure sampled ingress export', description: 'Define the R2 destination/domain, set 1-in-2 sampling and attach the monitor to both sides of R1.', points: 35,
+        hint: 'Use exporter `LAB-EXPORTER`, monitor `LAB-MONITOR`, observation domain 42008 and idle timeout 1 second. Attach input monitoring on both R1 routed interfaces.',
+        assertions: [
+          { kind: 'process', device: 'R1', process: 'ipfix', path: 'exporters.0.destination', equals: '10.0.12.2' },
+          { kind: 'process', device: 'R1', process: 'ipfix', path: 'exporters.0.observationDomainId', equals: 42008 },
+          { kind: 'process', device: 'R1', process: 'ipfix', path: 'monitors.0.sampleOneIn', equals: 2 },
+          { kind: 'process', device: 'R1', process: 'ipfix', path: 'interfaceMonitors.0.monitor', equals: 'LAB-MONITOR' },
+          { kind: 'process', device: 'R1', process: 'ipfix', path: 'interfaceMonitors.1.monitor', equals: 'LAB-MONITOR' },
+        ],
+      },
+      {
+        id: 'verify-transport', title: 'Verify real remote IPFIX collection', description: 'Collect the authorized HTTP exchange and decode the sampled record set at R2 over UDP.', points: 45,
+        hint: 'Request the fixture from PC1 and inspect `show ipfix exporter` on R1 plus `show ipfix collector` on R2.',
+        assertions: [{
+          kind: 'captureIpfixTransport', at: { device: 'PC1', port: 'GigabitEthernet0' }, from: 'PC1',
+          url: 'http://10.0.12.2/incident', responseContains: 'CASE-OPS-73: approved inventory heartbeat',
+          exporterDevice: 'R1', exporterName: 'LAB-EXPORTER', collectorDevice: 'R2', collectorAddress: '10.0.12.2',
+          collectorPort: 4739, observationDomainId: 42008, sampleInterval: 2, runMs: 30_000, minRecords: 2,
         }],
       },
     ],

@@ -43,6 +43,12 @@ export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
         outcome: 'Encode captured IPv4 TCP flow counters as IPFIX v10 Template and Data messages, validate the observation domain and sequence, and inspect the collector’s decoded records.',
         theory: '', lab: 'soc-ipfix-template', estimatedMinutes: 28, topic: 'IPFIX templates and collection',
       },
+      {
+        id: 'security-operations-ipfix-export',
+        title: 'Export sampled router flows to a collector',
+        outcome: 'Configure ingress flow monitoring, deterministic sampling and idle expiry, then verify real IPFIX template and data messages over simulated UDP at a remote collector.',
+        theory: '', lab: 'soc-router-export', estimatedMinutes: 32, topic: 'Router flow export and sampling',
+      },
     ],
   },
 ];

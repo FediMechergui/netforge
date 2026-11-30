@@ -75,6 +75,7 @@ import { createTftp } from './tftp.js';
 import { createSnmpAgent } from './snmp-agent.js';
 import { createSnmpManager } from './snmp-manager.js';
 import { createOspfv3 } from './ospfv3.js';
+import { createIpfix } from './ipfix.js';
 
 export { createWlanAp } from './wlan-ap.js';
 export { createWlanClient } from './wlan-client.js';
@@ -127,6 +128,7 @@ export { createTftp } from './tftp.js';
 export { createSnmpAgent } from './snmp-agent.js';
 export { createSnmpManager } from './snmp-manager.js';
 export { createOspfv3 } from './ospfv3.js';
+export { createIpfix } from './ipfix.js';
 
 /** Daemon name → factory, in canonical daemon order (`PROCESS_ORDER`). Frozen: the registry is static data. */
 export const PROCESS_FACTORIES: Readonly<Record<ProcessName, ProcessFactory>> = Object.freeze({
@@ -181,6 +183,7 @@ export const PROCESS_FACTORIES: Readonly<Record<ProcessName, ProcessFactory>> = 
   traffic: createTraffic, // P3
   'capwap-ac': createCapwapAc,
   'script-host': createScriptHost, // P3 [S32], the W6 flip
+  ipfix: createIpfix, // P4 SEC-07
 });
 
 /** Registered daemon names, in registry (canonical daemon) order. */

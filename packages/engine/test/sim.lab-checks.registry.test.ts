@@ -72,6 +72,7 @@ const KINDS: { readonly [K in LabAssertion['kind']]: true } = {
   captureStream: true,
   captureFlow: true,
   captureIpfix: true,
+  captureIpfixTransport: true,
 };
 
 /** Every neighbour protocol, with the detail its W1 stub gives. */

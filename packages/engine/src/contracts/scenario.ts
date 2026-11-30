@@ -523,6 +523,23 @@ export type LabAssertion = (
       minRecords?: number;
       maxRecords?: number;
     }
+  /** Capture a real exchange, export sampled router flows over simulated UDP, and grade the remote collector. */
+  | {
+      kind: 'captureIpfixTransport';
+      at: { device: string; port?: string };
+      from: string;
+      url: string;
+      responseContains: string;
+      exporterDevice: string;
+      exporterName: string;
+      collectorDevice: string;
+      collectorAddress: string;
+      collectorPort: number;
+      observationDomainId: number;
+      sampleInterval: number;
+      runMs?: number;
+      minRecords?: number;
+    }
 ) & LabAssertionNotes;
 
 export interface LabTask extends LabTaskMeta {

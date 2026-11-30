@@ -1846,15 +1846,30 @@ export function createIpv4(): Process {
         return [drop(ctx, pdu, 'bad-checksum', ip.error ?? 'IPv4 header checksum mismatch', port)];
       }
       debug(ctx, CAT_PACKET, `rx ${describe(ip)} on ${port}`, { pdu: pdu.id, port });
+      const observed: Action[] = [];
+      if (ctx.model.processes.includes('ipfix')) {
+        const protocol = Number(ip.fields.protocol);
+        const tcp = pdu.layer('tcp');
+        const udp = pdu.layer('udp');
+        const transport = protocol === 6 ? tcp : protocol === 17 ? udp : undefined;
+        const ipOctets = Number(ip.fields.totalLength);
+        if (Number.isInteger(ipOctets) && ipOctets >= 20) {
+          observed.push({ type: 'event', to: 'ipfix', ev: {
+            kind: 'ext.ipfix.packet', family: 4, inputInterface: port,
+            source: String(ip.fields.src), destination: String(ip.fields.dst), protocol, ipOctets,
+            ...(transport === undefined ? {} : { sourcePort: Number(transport.fields.srcPort), destinationPort: Number(transport.fields.dstPort) }),
+          } });
+        }
+      }
       const inList = aclListOn(ctx, port, 'in');
       if (inList !== undefined) {
         // P3 (D12, §3.0 (a) step 2): the inbound list runs BEFORE NAT inbound and the for-me test; acl answers with
         // the resume (after 'acl-in') or a drop
         debug(ctx, CAT_PACKET, `filtering ${describe(ip)} on ${port} (ip access-group ${inList} in)`, { pdu: pdu.id, port, list: inList });
         const onPermit: Action = { type: 'request', to: NAME, req: { kind: 'ipv4.resume', pdu, inPort: port, after: 'acl-in' } };
-        return [{ type: 'request', to: ACL_HOOK_PROCESS, req: { kind: 'acl.filter', family: 4, dir: 'in', iface: port, pdu, onPermit } }];
+        return [...observed, { type: 'request', to: ACL_HOOK_PROCESS, req: { kind: 'acl.filter', family: 4, dir: 'in', iface: port, pdu, onPermit } }];
       }
-      return afterInboundAcl(ctx, pdu, ip, port);
+      return [...observed, ...afterInboundAcl(ctx, pdu, ip, port)];
     },
 
     onTimer(ctx: ProcessCtx, key: string): Action[] {

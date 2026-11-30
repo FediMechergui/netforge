@@ -203,6 +203,8 @@ export interface CaptureFlowRecord {
   bytes: number;
   /** Sum of decoded IPv4 total lengths or IPv6 base header plus payload lengths; omitted for incomplete IP headers. */
   ipBytes?: number;
+  /** Optional 1-in-N packet sampling interval announced by an exporter using IANA samplingInterval (34). */
+  samplingInterval?: number;
   firstNs: SimTime;
   lastNs: SimTime;
 }

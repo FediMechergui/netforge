@@ -11,6 +11,14 @@ export const SECURITY_OPERATIONS_THEORY: LessonTheoryMap = {
     '## Practise it', '',
     'In **Read an IPFIX template and data record**, capture the controlled `/baseline` HTTP exchange at PC1 and open **Statistics → Flows → Open IPFIX template / collector lab**. Encode the rows under observation domain 42007. Confirm that template 256 precedes its Data Set, identify the source/destination and counter elements, and inspect the decoded forward and reverse records. This is an offline browser protocol exercise: it does not configure a router exporter, sampling policy, UDP transport, or a network collector.',
   ),
+  'security-operations-ipfix-export': md(
+    '## Separate flow creation from flow export', '',
+    'A router exporter needs four pieces to work together: a collector address and UDP port, a 32-bit observation-domain ID, a monitor that selects the exporter and sampling interval, and an ingress attachment on the interfaces whose traffic matters. This lesson uses deterministic 1-in-N packet sampling and a bounded active-flow cache. A flow is exported when its idle timer expires; a busy flow can therefore remain active until traffic pauses.', '',
+    'IPFIX v10 sends a Template Set before data records that use the template. The template identifies each field by information-element number and length, including IPv4 endpoints, protocol, transport ports, packet count, IP octets, and sampling interval. The message sequence counts exported Data Records, not template-only messages. The observation domain scopes template IDs and sequence state at the collector.', '',
+    'A UDP send request is not proof of collection. Check the exporter’s send errors, then inspect the remote collector’s learned template, decoded records, sequence gaps, malformed messages and retention drops. The collector does not receive application payload. Sampling and bounded retention can omit evidence, so counters describe what this configured telemetry path observed.', '',
+    '## Practise it', '',
+    'In **Export sampled router flows to a collector**, R1 observes ingress traffic on both the client and remote-router links, samples one packet in two, and exports expired records to R2 over simulated UDP/4739. Enable the controlled HTTP fixture on R2, configure the exporter and monitor on R1, and start the collector on R2. Compare `show ipfix exporter` with `show ipfix collector` after PC1 requests `/incident`; verify template 260, the sampling interval, the observation domain, and both TCP directions.',
+  ),
   'security-operations-linux-processes': md(
     '## Read the process tree as evidence', '',
     'A process list is a point-in-time view. The parent PID links a child to the process that started it; it does not, by itself, prove the parent owner intended the child. Compare the executable path, account, start event, scheduled task, and the service that must remain healthy.', '',

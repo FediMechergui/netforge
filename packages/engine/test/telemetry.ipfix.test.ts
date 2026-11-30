@@ -53,6 +53,17 @@ describe('IPFIX v10 bounded template and collector path', () => {
     expect(collector.records[0]).toMatchObject({ source: '2001:db8::1', destination: '2001:db8::2', protocol: 1, packets: 4, ipOctets: 84 });
   });
 
+  it('announces and decodes the sampling interval as an IANA information element', () => {
+    const exported = buildIpfixExport([tcpFlow({ samplingInterval: 2 })], { exportTimeSeconds: 10, observationDomainId: 42 });
+    expect(exported.templateIds).toEqual([260]);
+    const collector = new IpfixCollector();
+    const [template, data] = deliver(exported, collector);
+    expect(template?.templateIds).toEqual([260]);
+    expect(collector.learnedTemplates[0]?.fields.map((field) => field.name)).toContain('samplingInterval');
+    expect(data?.dataRecords).toBe(1);
+    expect(collector.records[0]).toMatchObject({ samplingInterval: 2, packets: 4, ipOctets: 364 });
+  });
+
   it('requires the current template before decoding data and expires stale templates', () => {
     const exported = buildIpfixExport([tcpFlow()], { exportTimeSeconds: 1, observationDomainId: 9 });
     const collector = new IpfixCollector({ templateTtlSeconds: 5 });

@@ -815,7 +815,24 @@ function buildLabSchemas() {
     maxRecords: integer(2, 1024).optional(),
     ...notes,
   });
-  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream, captureFlow, captureIpfix };
+  const captureIpfixTransport = obj({
+    kind: z.literal('captureIpfixTransport'),
+    at: obj({ device, port: port.optional() }),
+    from: device,
+    url: line.min(8).max(2048).refine((value) => /^http:\/\//i.test(value), 'must be an http:// URL'),
+    responseContains: line.min(1).max(512),
+    exporterDevice: device,
+    exporterName: name,
+    collectorDevice: device,
+    collectorAddress: z.string().trim().min(1).max(64),
+    collectorPort: integer(1, 65_535),
+    observationDomainId: integer(0, 0xffff_ffff),
+    sampleInterval: integer(2, 65_535),
+    runMs: finite().positive().max(300_000).optional(),
+    minRecords: integer(2, 1024).optional(),
+    ...notes,
+  });
+  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream, captureFlow, captureIpfix, captureIpfixTransport };
   const KINDS = Object.keys(kinds).join(', ');
   const assertion = z.discriminatedUnion(
     'kind',
@@ -848,6 +865,7 @@ function buildLabSchemas() {
       kinds.captureStream,
       kinds.captureFlow,
       kinds.captureIpfix,
+      kinds.captureIpfixTransport,
       kinds.expression,
     ],
     {
@@ -1097,6 +1115,14 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         named(a.at.device, [...path, 'at', 'device']);
         named(a.from, [...path, 'from']);
         if (a.at.device !== a.from) add([...path, 'at', 'device'], 'the capture device must be the HTTP client named by from');
+        break;
+      case 'captureIpfixTransport':
+        named(a.at.device, [...path, 'at', 'device']);
+        named(a.from, [...path, 'from']);
+        named(a.exporterDevice, [...path, 'exporterDevice']);
+        named(a.collectorDevice, [...path, 'collectorDevice']);
+        if (a.at.device !== a.from) add([...path, 'at', 'device'], 'the capture device must be the HTTP client named by from');
+        if (a.exporterDevice === a.collectorDevice) add([...path, 'collectorDevice'], 'the exporter and collector must be different devices');
         break;
       default:
         break;

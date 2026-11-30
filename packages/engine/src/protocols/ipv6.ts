@@ -1867,15 +1867,30 @@ export function createIpv6(): Process {
       const src = String(ip.fields.src);
       if (isMulticast6(src)) return [drop(ctx, pdu, 'other', 'multicast source address', port)];
       debug(ctx, CAT_PACKET, `rx ${describe(ip)} on ${port}`, { pdu: pdu.id, port });
+      const observed: Action[] = [];
+      if (ctx.model.processes.includes('ipfix')) {
+        const tcp = pdu.layer('tcp');
+        const udp = pdu.layer('udp');
+        const protocol = tcp !== undefined ? 6 : udp !== undefined ? 17 : Number(ip.fields.nextHeader);
+        const payloadLength = Number(ip.fields.payloadLength);
+        if (Number.isInteger(payloadLength) && payloadLength >= 0 && payloadLength <= 65_535) {
+          const transport = protocol === 6 ? tcp : protocol === 17 ? udp : undefined;
+          observed.push({ type: 'event', to: 'ipfix', ev: {
+            kind: 'ext.ipfix.packet', family: 6, inputInterface: port,
+            source: String(ip.fields.src), destination: String(ip.fields.dst), protocol, ipOctets: 40 + payloadLength,
+            ...(transport === undefined ? {} : { sourcePort: Number(transport.fields.srcPort), destinationPort: Number(transport.fields.dstPort) }),
+          } });
+        }
+      }
       // P3c [S11]: the inbound list runs BEFORE the for-me test and forwarding (ND to the router is filtered too);
       // acl answers with the resume (after 'acl-in') or a drop
       const inList = filterOn(ctx, port, 'in');
       if (inList !== undefined) {
         debug(ctx, CAT_PACKET, `filtering ${describe(ip)} on ${port} (ipv6 traffic-filter ${inList} in)`, { pdu: pdu.id, port, list: inList });
         const onPermit: Action = { type: 'request', to: NAME, req: { kind: 'ipv6.resume', pdu, inPort: port, after: 'acl-in' } };
-        return [{ type: 'request', to: ACL_HOOK_PROCESS, req: { kind: 'acl.filter', family: 6, dir: 'in', iface: port, pdu, onPermit } }];
+        return [...observed, { type: 'request', to: ACL_HOOK_PROCESS, req: { kind: 'acl.filter', family: 6, dir: 'in', iface: port, pdu, onPermit } }];
       }
-      return afterInboundFilter(ctx, pdu, idx, ip, port);
+      return [...observed, ...afterInboundFilter(ctx, pdu, idx, ip, port)];
     },
 
     onTimer(ctx: ProcessCtx, key: string): Action[] {
