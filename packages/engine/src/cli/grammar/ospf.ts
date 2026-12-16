@@ -23,7 +23,7 @@
  */
 import type { ArgSpec, CommandSpec, PortRequirement } from '../../contracts/cli.js';
 import type { Capability } from '../../contracts/catalog.js';
-import { choiceArg, debugSpecs, type GrammarDebugCategory, ifaceArg, intArg, ipv4Arg, NFOS_ONLY, secretArg } from './core-exec.js';
+import { choiceArg, debugSpecs, type GrammarDebugCategory, ifaceArg, intArg, ipv4Arg, maskArg, NFOS_ONLY, restArg, secretArg, wordArg } from './core-exec.js';
 
 /** Handler ids of the OSPF fragment. Never rename. */
 export const OSPF_HANDLERS = {
@@ -43,6 +43,10 @@ export const OSPF_HANDLERS = {
   showIpOspfDatabase: 'show.ip-ospf-database',
   showIpProtocols: 'show.ip-protocols',
   ospfAreaAuthentication: 'ospf.area-authentication',
+  ospfRange: 'ospf.area-range',
+  ospfFilter: 'ospf.area-filter',
+  prefixList: 'config.ip-prefix-list',
+  showPrefixList: 'show.ip-prefix-list',
   ifOspfAuthentication: 'ospf.if-authentication',
   showIpOspfBorderRouters: 'show.ip-ospf-border-routers',
 } as const;
@@ -198,6 +202,34 @@ function ospfDatabaseSpecs(): CommandSpec[] {
 
 /** The OSPF command table. */
 export const OSPF_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
+  {
+    ...GLOBAL, since: 'P4', allowNo: true,
+    path: ['ip', 'prefix-list', '<name>', '<entry>'], handler: H.prefixList,
+    help: 'Select IPv4 route prefixes in sequence order',
+    args: { name: wordArg('Prefix list name', { maxLength: 63 }),
+      entry: { ...restArg('[seq N] permit|deny A.B.C.D/L [ge MIN] [le MAX]', 110), optional: true } },
+    objectives: ['P5.ENARSI.ospf-summary'],
+  },
+  {
+    mode: '@exec', privilege: 1, grammars: NFOS_ONLY, requiresAny: OSPF_CAPABILITIES, since: 'P4', filterable: true,
+    path: ['show', 'ip', 'prefix-list', '<name>', '<prefix>'], handler: H.showPrefixList,
+    help: 'List route prefix rules or test a particular prefix',
+    args: { name: wordArg('Prefix list name', { optional: true, maxLength: 63 }),
+      prefix: wordArg('Route to test in A.B.C.D/L notation', { optional: true, maxLength: 18 }) },
+    objectives: ['P5.ENARSI.ospf-summary'],
+  },
+  {
+    ...ROUTER, since: 'P4', path: ['area', '<area>', 'range', '<network>', '<mask>', '<options>'],
+    args: { area: AREA_ARG, network: ipv4Arg('First address of the aggregate'), mask: maskArg('Aggregate mask'),
+      options: { ...restArg('[advertise | not-advertise] [cost N]', 55), optional: true } },
+    help: 'Summarize intra-area routes at the area border', handler: H.ospfRange, objectives: ['P5.ENARSI.ospf-summary'],
+  },
+  {
+    ...ROUTER, since: 'P4', path: ['area', '<area>', 'filter-list', 'prefix', '<name>', '<direction>'],
+    args: { area: AREA_ARG, name: wordArg('IPv4 prefix list', { maxLength: 63 }),
+      direction: choiceArg('Apply to type 3 advertisements entering or leaving the area', ['in', 'out']) },
+    help: 'Filter inter-area network advertisements', handler: H.ospfFilter, objectives: ['P5.ENARSI.ospf-summary'],
+  },
   { ...ROUTER, since: 'P3c', path: ['area', '<area>', 'authentication', '<type>'], args: { area: AREA_ARG, type: choiceArg('Authentication mode (plain password when omitted)', ['message-digest'], true) }, help: 'Require authentication on interfaces in this area', handler: H.ospfAreaAuthentication, objectives: OBJ_ON },
   { ...IF_LINE, since: 'P3c', path: ['ip', 'ospf', 'authentication', '<type>'], args: { type: choiceArg('Override the area authentication mode', ['message-digest', 'null'], true) }, help: 'Set interface OSPF authentication', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'authentication' }, objectives: OBJ_ON },
   { ...IF_LINE, since: 'P3c', noArgsOptional: true, path: ['ip', 'ospf', 'authentication-key', '<key>'], args: { key: secretArg('Shared OSPF password; the first eight bytes are used') }, help: 'Set the OSPF plain-password key', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'authentication-key' }, objectives: OBJ_ON },

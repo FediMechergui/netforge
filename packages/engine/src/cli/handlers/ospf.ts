@@ -57,6 +57,9 @@ import { readEigrpProcess, type EigrpProcessConfig } from '../../protocols/eigrp
 import { readOspfConfig, type OspfConfig, type OspfProcessConfig } from '../../protocols/ospf/config.js';
 import { compareLsdbRows } from '../../protocols/ospf/lsdb.js';
 import { computeOspfRoutes } from '../../protocols/ospf/routes.js';
+import { parseAreaRange, readAreaPolicy } from '../../protocols/ospf/area-policy.js';
+import { validPrefixListName } from '../../core/prefix-list.js';
+import { ipPrefixList, showIpPrefixList } from './prefix-list.js';
 import { fmtDuration, fmtSince, table } from '../format.js';
 import { OSPF_DB_SELF_ARG, OSPF_DB_TYPE_ARG, OSPF_HANDLERS, OSPF_PASSIVE_DEFAULT_ARG, OSPF_SHOW_BRIEF_ARG, OSPF_SHOW_DETAIL_ARG } from '../grammar/ospf.js';
 import { enterMode, fillTemplate, globalContext, MSG_NO_INTERFACE_SELECTED, outcomeOf, selectedInterface } from './common.js';
@@ -273,6 +276,46 @@ const ifIpOspf: CommandHandler = (ctx, args, negate) => {
   const value = args[valueArg];
   if (value === undefined || value === '') return { error: '% A value is required.' };
   return outcomeOf(ctx.config(['ip', 'ospf', setting, value], false));
+};
+
+const areaRange: CommandHandler = (ctx, args, negate) => {
+  const context = ospfContext(ctx);
+  if (!context) return { error: MSG_NO_OSPF_SELECTED };
+  const area = areaDotted(args['area'] ?? '');
+  const network = args['network'] ?? '', mask = args['mask'] ?? '';
+  const options = args['options']?.trim().toLowerCase().split(/\s+/) ?? [];
+  const range = area && parseAreaRange(area, network, mask, options);
+  if (!range) return { error: '% Supply a network and mask, then [advertise | not-advertise] [cost 0-16777214].' };
+  const section = ospfSections(ctx).find(node => node.args[1] === context[2]);
+  for (const node of [...(section?.children ?? [])]) {
+    if (node.key !== 'area' || areaDotted(node.args[0] ?? '') !== range.area || node.args[1] !== 'range'
+      || node.args[2] !== network || node.args[3] !== mask) continue;
+    const error = ctx.config(['area', ...node.args], true);
+    if (error) return { error };
+  }
+  if (negate) return {};
+  const tokens = ['area', range.area, 'range', network, mask];
+  if (!range.advertise) tokens.push('not-advertise');
+  if (range.cost !== undefined) tokens.push('cost', String(range.cost));
+  return outcomeOf(ctx.config(tokens, false));
+};
+
+const areaFilter: CommandHandler = (ctx, args, negate) => {
+  const context = ospfContext(ctx);
+  if (!context) return { error: MSG_NO_OSPF_SELECTED };
+  const area = areaDotted(args['area'] ?? '');
+  const name = args['name'] ?? '', direction = args['direction'] ?? '';
+  if (area === undefined || !validPrefixListName(name) || (direction !== 'out' && direction !== 'in')) {
+    return { error: '% Supply an area, prefix list and direction.' };
+  }
+  const section = ospfSections(ctx).find(node => node.args[1] === context[2]);
+  for (const node of [...(section?.children ?? [])]) {
+    if (node.key !== 'area' || areaDotted(node.args[0] ?? '') !== area || node.args[1] !== 'filter-list'
+      || node.args[4] !== direction || (negate && node.args[3] !== name)) continue;
+    const error = ctx.config(['area', ...node.args], true);
+    if (error) return { error };
+  }
+  return negate ? {} : outcomeOf(ctx.config(['area', area, 'filter-list', 'prefix', name, direction], false));
 };
 
 const areaAuthentication: CommandHandler = (ctx, args, negate) => {
@@ -649,6 +692,15 @@ function ospfProtocolSection(ctx: CommandCtx, cfg: OspfConfig, proc: OspfProcess
   const sv = ospfStateView(ctx);
   const routerId = routerIdShown(ctx, proc, sv);
   const lines = [`Routing process "ospf ${proc.pid}"`, `  Router ID ${routerId}`];
+  const policy = readAreaPolicy(ctx.running.root);
+  for (const range of policy?.ranges ?? []) {
+    lines.push('  Area ' + areaNumber(range.area) + ' range ' + range.network + '/' + range.prefixLen
+      + (range.advertise ? ' advertise' : ' not-advertise') + ' cost ' + (range.cost ?? 'maximum'));
+  }
+  for (const filter of policy?.filters ?? []) {
+    lines.push('  Area ' + areaNumber(filter.area) + ' type 3 filter ' + filter.list + ' ' + filter.direction
+      + (filter.rules.length ? '' : ' (no rules, implicit deny)'));
+  }
   lines.push(proc.networks.length === 0 ? '  Network lines: none' : '  Network lines:');
   for (const n of proc.networks) lines.push(`    ${n.address} ${n.wildcard} area ${areaNumber(n.area)}`);
   const byLine = [...cfg.interfaces.values()].filter((i) => i.area !== undefined && i.area.pid === proc.pid);
@@ -739,6 +791,10 @@ const clearIpOspf: CommandHandler = (ctx) => {
 /** @since P3 Registry fragment: the OSPF lines and shows (`OSPF_HANDLERS` ids). */
 export const ospfHandlers: Readonly<Record<string, CommandHandler>> = {
   [OSPF_HANDLERS.ospfAreaAuthentication]: areaAuthentication,
+  [OSPF_HANDLERS.ospfRange]: areaRange,
+  [OSPF_HANDLERS.ospfFilter]: areaFilter,
+  [OSPF_HANDLERS.prefixList]: ipPrefixList,
+  [OSPF_HANDLERS.showPrefixList]: showIpPrefixList,
   [OSPF_HANDLERS.ifOspfAuthentication]: ifAuthentication,
   [OSPF_HANDLERS.showIpOspfBorderRouters]: showBorderRouters,
   [OSPF_HANDLERS.configRouterOspf]: routerOspf,

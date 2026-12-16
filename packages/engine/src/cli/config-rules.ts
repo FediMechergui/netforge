@@ -291,6 +291,7 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // ── global ip / ipv6 lines ──
   rule('ip dhcp excluded-address <low> <high>', G, 3, 'multi', { group: 'ip', renderSlot: 'dhcp', order: 0 }),
   rule('ip route <rest>', G, 2, 'multi', { group: 'ip', renderSlot: 'ip-post' }),
+  rule('ip prefix-list <name> seq <sequence> <rest>', G, 5, 'single', { group: 'ip', renderSlot: 'ip-post' }),
   // Explicit P4 simulator controls; historical configurations contain none of these lines.
   rule('ip reflexive-list timeout <seconds>', G, 3, 'single', { group: 'ip', renderSlot: 'ip-post' }),
   rule('ip fragmentation overlap <policy>', G, 3, 'single', { group: 'ip', renderSlot: 'ip-pre' }),
@@ -654,6 +655,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // [S5] OSPF authentication: one slot per area in the router section; per interface the mode, the plain key (a secret)
   // and the MD5 keys, one slot per key id (multi-instance: `no ip ospf message-digest-key 1` removes key 1 only)
   rule('area <area> authentication <rest>', ROUTER, 3, 'single'),
+  rule('area <area> range <network> <mask> <rest>', ROUTER, 5, 'single'),
+  rule('area <area> filter-list prefix <name> <direction>', ROUTER, 6, 'multi'),
   rule('ip ospf authentication <rest>', IF, 3, 'single', { group: 'ip' }),
   rule('ip ospf authentication-key <rest>', IF, 3, 'single', { group: 'ip', secretToken: 3, freeTextFrom: 3 }),
   rule('ip ospf message-digest-key <id> md5 <rest>', IF, 4, 'single', { group: 'ip', secretToken: 5, freeTextFrom: 5 }),

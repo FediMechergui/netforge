@@ -182,7 +182,7 @@ export interface RouteRow extends TableRow {
   /** Administrative distance (C/L = 0, S = 1, D = 254; P3: O = 110, [C1] EIGRP = 90). */
   ad: number;
   metric: number;
-  /** @since P5 A routing-protocol summary that discards uncovered component traffic (EIGRP Null0 behavior). */
+  /** @since P5 A routing-protocol summary that discards uncovered component traffic (EIGRP or OSPF Null0 behavior). */
   discard?: boolean;
   /** True for 0.0.0.0/0. */
   isDefault?: boolean;

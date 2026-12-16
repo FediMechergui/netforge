@@ -1,6 +1,28 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENARSI_THEORY: LessonTheoryMap = {
+  'enarsi-ospf-summary': [
+    '## Why one branch disappears', '',
+    'Imagine two clinics behind a branch router. The core needs a return path to each. Yesterday the border router exported two /24 routes. Today the core sees one route and only one clinic replies. Is that one route a correct aggregate, a surviving component or a static shortcut?',
+    '',
+    'Read the route on both sides of the area border router (ABR). The source area still needs detailed paths. On the other side, a type 3 link-state advertisement (LSA) describes the network and the cost from the ABR. The receiving router adds its own shortest-path cost to the ABR and installs an O IA route. A single line in a routing table tells you little until you check its mask, owner, metric and next hop.',
+    '', '## Select routes before combining them', '',
+    'An IPv4 prefix list checks the destination network and prefix length. Entries run in ascending sequence order. The first matching entry decides. A route with no match is denied. For example, `ip prefix-list STORES seq 10 permit 172.20.0.0/20 ge 24 le 26` selects /24, /25 and /26 routes inside the /20. The /20 itself fails the minimum-length test. Without ge or le an entry matches the exact network and length.',
+    '',
+    'Try `show ip prefix-list STORES 172.20.3.0/24` and then test 172.20.16.0/24. Only the first falls inside the /20. Test the boundaries before you attach a list. In NetForge, referencing a missing list also withholds routes until a matching permit entry exists.',
+    '',
+    'On an ABR, `area 20 filter-list prefix STORES out` selects networks leaving area 20. If at least one permitted component remains, a covering range can still be announced. An inbound filter on the receiving area examines the resulting aggregate. Filtering a component does not protect traffic that can follow a covering route. Use forwarding controls when traffic itself must be denied.',
+    '', '## Choose the address block and measure the cost', '',
+    'The statement `area 20 range 172.20.0.0 255.255.240.0` combines reachable intra-area routes in that /20. A range on another area does not combine them. With overlapping ranges the most specific configured range owns each component. The optional `not-advertise` setting hides the owned components and their summary. It does not remove their local paths.',
+    '',
+    'Suppose the ABR reaches two LANs at costs 4 and 11. Its default summary metric is the larger value, 11. A core router two cost units away installs 13. If the expensive component disappears, the costs become 4 and 6. A fixed `cost 11` conceals that change. Either way, once no component remains the ABR flushes the LSA.',
+    '', '## Where packets stop', '',
+    'A /20 covers sixteen /24 blocks. If only two are connected, packets for the other fourteen still arrive at the ABR. A local OSPF discard route to Null0 prevents those packets from following a default back to the core. A real /24 beats the discard by longest prefix. Inspect one assigned destination and one unused destination separately.',
+    '',
+    'In this lab the branch has a reserved /22. Calculate its last address, the two unused /24 blocks and the cost of each installed path. Compare `show ip protocols`, `show ip ospf database summary` and `show ip route ospf`. Check both single-link failures before considering total loss. An unchanged aggregate after the first failure can be correct if the most expensive path survived.',
+    '',
+    'This exercise covers OSPFv2 type 3 policy. Type 4 advertisements identify a path to an autonomous system boundary router. Type 5 advertisements carry external destinations. Neither is selected by this type 3 filter.',
+  ].join('\n'),
   'enarsi-eigrp-policy': [
     '## Give each control one job', '',
     'The branch has two real LANs behind two uplinks. A stub flag tells the core that the branch is a dead end for transit queries. A summary replaces the component announcements on each uplink. R4 still needs a more specific route for each reachable LAN. Check the peer flags at both ends of the core and compare the two LAN lookups before touching the metrics.',

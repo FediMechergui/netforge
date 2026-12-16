@@ -63,6 +63,7 @@ import {
 } from './lsdb.js';
 import { ospfNeighborRole } from './nsm.js';
 import { defaultExternalBody, isAreaBorder, networkLsaBody, routerLsaBody, type OriginIface } from './originate.js';
+import { readAreaPolicy, type AreaPolicy } from './area-policy.js';
 import { computeOspfRoutes, ospfRouteText } from './routes.js';
 
 /** @since P3 The DSCP of every OSPF packet (D7: the classic TOS 0xc0). */
@@ -125,6 +126,7 @@ export function createOspfFamilyV4(): OspfFamily {
   let ipId = 0;
   /** [S5] The authentication of every running interface, resolved at each resync (protocols/ospf/auth.ts). */
   const auths = new Map<PortId, OspfAuth>();
+  let areaPolicy: AreaPolicy | undefined;
   const authOf = (port: PortId): OspfAuth => auths.get(port) ?? OSPF_AUTH_NONE;
 
   // ── the daemon half: configuration, interfaces, RIB watch ───────────────────
@@ -180,6 +182,8 @@ export function createOspfFamilyV4(): OspfFamily {
   function resync(eng: OspfEngine, ctx: ProcessCtx, out: Out): void {
     const c = readOspfConfig(ctx.config);
     const prevMaximumPaths = eng.cfg?.process?.maximumPaths;
+    const previousPolicy = areaPolicy;
+    areaPolicy = readAreaPolicy(ctx.config.root);
     eng.cfg = c;
     const p = c.process;
     if (p === undefined || ipRoutingSwitchedOff(ctx)) {
@@ -211,6 +215,10 @@ export function createOspfFamilyV4(): OspfFamily {
     } else if (eng.lastSpfAt !== undefined && prevMaximumPaths !== undefined && p.maximumPaths !== prevMaximumPaths) {
       // `maximum-paths` changes no LSA, only how many equal-cost paths each route keeps: recompute (the SPF throttle)
       eng.scheduleSpf(ctx, out, `maximum-paths changed to ${p.maximumPaths}`);
+    }
+    if (eng.lastSpfAt !== undefined && (previousPolicy || areaPolicy)
+      && JSON.stringify(previousPolicy) !== JSON.stringify(areaPolicy)) {
+      eng.scheduleSpf(ctx, out, 'inter-area summary policy changed');
     }
     // interfaces (their authentication first: reconcile may send hellos)
     const wanted = wants(ctx, c);
@@ -382,7 +390,7 @@ export function createOspfFamilyV4(): OspfFamily {
       return ctx.ownAddress(w.lsid) !== undefined;
     },
 
-    computeRoutes: computeOspfRoutes,
+    computeRoutes: (lsdb, rid, areas, opts) => computeOspfRoutes(lsdb, rid, areas, areaPolicy ? { ...opts, areaPolicy } : opts),
 
     routesAction(rows): Action {
       return { type: 'request', to: 'ipv4', req: { kind: 'ipv4.routes', owner: NAME, rows: rows as readonly RouteRow[] } };

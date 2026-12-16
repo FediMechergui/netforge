@@ -59,4 +59,13 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
         outcome: 'Diagnose a valid but undesirable route, scope outbound costs by service and prove both standby circuits remain usable.',
         theory: '', lab: 'enarsi-suboptimal', estimatedMinutes: 30, topic: 'Route selection and recursion' }],
   },
+  {
+    id: 'enarsi-ospf-boundaries', title: 'OSPF area boundaries',
+    summary: 'Compare routes on both sides of an area border and troubleshoot the type 3 advertisements between them.',
+    lessons: [{
+      id: 'enarsi-ospf-summary', title: 'Repair a branch summary that hides the wrong network',
+      outcome: 'Filter component prefixes, verify the advertised cost and prove that the summary and discard follow the last reachable component.',
+      theory: '', lab: 'enarsi-ospf-summary', estimatedMinutes: 35, topic: 'OSPF areas and type 3 filtering',
+    }],
+  },
 ];

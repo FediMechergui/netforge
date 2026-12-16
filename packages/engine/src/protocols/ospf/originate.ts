@@ -138,6 +138,7 @@ export function summaryLsasOf(
   areas: readonly OspfAreaId[],
   routes: readonly SummaryRoute[],
   asbrs: readonly SummaryAsbr[],
+  permitInto?: (target: OspfAreaId, route: SummaryRoute) => boolean,
 ): Map<string, OspfLsaBody> {
   const out = new Map<string, OspfLsaBody>();
   if (!abr || !areas.includes(OSPF_BACKBONE_AREA) || areas.length < 2) return out;
@@ -145,7 +146,19 @@ export function summaryLsasOf(
   const targetsOf = (area: OspfAreaId, inter: boolean, hopAreas: readonly OspfAreaId[]): OspfAreaId[] =>
     targets.filter((t) => t !== area && !hopAreas.includes(t) && (!inter || (area === OSPF_BACKBONE_AREA && t !== OSPF_BACKBONE_AREA)));
   for (const target of targets) {
-    const into = routes.filter((r) => r.cost < OSPF_LS_INFINITY && targetsOf(r.area, r.inter, r.hopAreas).includes(target));
+    let into = routes.filter((r) => r.cost < OSPF_LS_INFINITY && targetsOf(r.area, r.inter, r.hopAreas).includes(target));
+    if (permitInto) {
+      // Several source areas can compress to one prefix. Never allocate a
+      // second LSA ID for that same destination on the same ABR.
+      const selected = new Map<string, SummaryRoute>();
+      for (const route of into) {
+        if (!permitInto(target, route)) continue;
+        const key = route.network + '/' + route.prefixLen;
+        const previous = selected.get(key);
+        if (!previous || route.cost < previous.cost) selected.set(key, route);
+      }
+      into = [...selected.values()];
+    }
     into.sort((a, b) => ipv4ToU32(a.network) - ipv4ToU32(b.network) || a.prefixLen - b.prefixLen);
     // Prefer the network ID, then host bits (Appendix E). An already allocated host-bit ID can also
     // be a later prefix's network ID, particularly a /32. Relocate the earlier advertisement instead

@@ -1,10 +1,11 @@
-/** P5 ENARSI exercises over advanced EIGRP behavior. */
+/** P5 ENARSI exercises in enterprise routing. */
 import type { ScenarioInfo } from '../../contracts/scenario.js';
 import type { TopologyDevice } from '../../contracts/topology.js';
 import { pcConfig } from './templates.js';
 import { PC, device, link, section } from './kit.js';
 import { ccna3EigrpFeasibleSuccessor } from './ccna3/eigrp.js';
 import { enarsiRib } from './enarsi-rib.js';
+import { enarsiOspfSummary } from './enarsi-ospf.js';
 
 const baseSolution = ccna3EigrpFeasibleSuccessor.solution ?? {};
 const EIGRP_STUB_LAN = '10.4.0.0/24';
@@ -511,4 +512,4 @@ export const enarsiSuboptimal: ScenarioInfo = {
   },
 };
 
-export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual, enarsiEigrpPolicy, enarsiRib, enarsiSuboptimal];
+export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual, enarsiEigrpPolicy, enarsiRib, enarsiSuboptimal, enarsiOspfSummary];

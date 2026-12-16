@@ -3,6 +3,16 @@ import { checkConsoleLabs } from './check-console-labs.mjs';
 await checkConsoleLabs([
   {
     course: 'CCNP · routing',
+    title: 'Repair a branch summary that hides the wrong network',
+    settleBeforeConfirmation: true,
+    commands: {
+      R2: ['no ip prefix-list BRANCH seq 5', 'ip prefix-list BRANCH seq 5 deny 10.50.0.0/24',
+        'router ospf 1', 'no area 10 range 10.44.0.0 255.255.255.0', 'area 10 range 10.44.0.0 255.255.252.0'],
+    },
+    confirmations: { R2: ['show ip prefix-list BRANCH 10.44.1.0/24', 'permit at sequence 10'] },
+  },
+  {
+    course: 'CCNP · routing',
     title: 'Share a branch summary across unequal links',
     settleBeforeConfirmation: true,
     commands: {

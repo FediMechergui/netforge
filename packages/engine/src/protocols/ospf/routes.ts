@@ -27,6 +27,7 @@ import { AD_OSPF, routeKey, type OspfAreaId, type OspfLsaRow, type RouteRow, typ
 import type { SimTime } from '../../contracts/time.js';
 import { buildSpfGraph, OSPF_BACKBONE_AREA, ospfAreaRoutes, runSpf, type OspfBorderRouter, type OspfRouteEntry, type SpfNextHop, type SpfRootIface } from '../../core/ospf-spf.js';
 import type { OspfLsaBody } from './lsdb.js';
+import { applyAreaPolicy, type ActiveRange, type AreaPolicy } from './area-policy.js';
 import { summaryLsasOf, type SummaryAsbr, type SummaryRoute } from './originate.js';
 
 /** @since P3 One area to compute: its id and the router's interfaces in it (canonical port order). */
@@ -46,6 +47,7 @@ export interface OspfRouteComputation {
   readonly borderRouters: (OspfBorderRouter & { readonly area: OspfAreaId })[];
   /** @since P3c [S4] The summary LSAs this router wants to originate, by LSDB key (empty unless `abr`). */
   readonly summaries: Map<string, OspfLsaBody>;
+  readonly ranges?: readonly ActiveRange[];
 }
 
 /** Route preference (the module header): intra-area 0 < inter-area 1 < E2 2. */
@@ -75,7 +77,7 @@ export function computeOspfRoutes(
   lsdb: readonly OspfLsaRow[],
   routerId: Ipv4Address,
   areas: readonly OspfAreaRoot[],
-  opts: { readonly maximumPaths: number; readonly now: SimTime },
+  opts: { readonly maximumPaths: number; readonly now: SimTime; readonly areaPolicy?: AreaPolicy },
 ): OspfRouteComputation {
   const trees: { area: OspfAreaId; tree: SpfTree }[] = [];
   const best = new Map<string, OspfRouteEntry>();
@@ -131,11 +133,26 @@ export function computeOspfRoutes(
       }
     }
   }
+  const policy = abr && opts.areaPolicy ? applyAreaPolicy(opts.areaPolicy, [...candidates.values()]) : undefined;
+  const discards = new Map<string, RouteRow>();
+  for (const range of policy?.active ?? []) {
+    const { network, prefixLen, metric } = range;
+    const key = routeKey(network, prefixLen);
+    // A real intra-area path of the same length wins. Otherwise prevent a
+    // covering default or a reflected inter-area path from sending holes back.
+    const path = best.get(key);
+    if (path && !path.routeType) continue;
+    if ((discards.get(key)?.metric ?? Infinity) <= metric) continue;
+    if (path) best.delete(key);
+    discards.set(key, { key, network, prefixLen, source: 'O', ad: AD_OSPF, metric, updatedAt: opts.now, discard: true });
+  }
   const routes = [...best.values()].sort((x, y) => ipv4ToU32(x.network) - ipv4ToU32(y.network) || x.prefixLen - y.prefixLen);
   const borderRouters = [...borders.values()].sort((x, y) => ipv4ToU32(x.routerId) - ipv4ToU32(y.routerId));
   const asbrs: SummaryAsbr[] = borderRouters.filter((b) => b.asbr).map((b) => ({ routerId: b.routerId, cost: b.cost, area: b.area, inter: b.inter, hopAreas: [...new Set([...hopAreas(b.nextHops), ...(borderAreas.get(b.routerId) ?? [])])] }));
-  const summaries = summaryLsasOf(routerId, abr, areas.map((a) => a.area), [...candidates.values()], asbrs);
-  return { rows: ospfRouteRows(routes, opts.now), routes, trees, abr, borderRouters, summaries };
+  const summaries = summaryLsasOf(routerId, abr, areas.map((a) => a.area), policy?.exported ?? [...candidates.values()], asbrs, policy?.into);
+  const rows = ospfRouteRows(routes, opts.now);
+  for (const discard of discards.values()) rows.push(discard);
+  return { rows, routes, trees, abr, borderRouters, summaries, ...(policy ? { ranges: policy.active } : {}) };
 }
 
 /** @since P3 The `ipv4.routes` rows of `routes` (the module header), in the order given. */
@@ -163,7 +180,8 @@ export function ospfRouteRows(routes: readonly OspfRouteEntry[], now: SimTime): 
 }
 
 /** @since P3 'O 10.3.0.0/24 [110/3] via 10.0.12.2' — one row in `ip ospf spf` lines ('O IA' @since P3c [S4]). */
-export function ospfRouteText(r: Pick<RouteRow, 'network' | 'prefixLen' | 'metric' | 'routeType' | 'nextHop' | 'iface'>): string {
+export function ospfRouteText(r: Pick<RouteRow, 'network' | 'prefixLen' | 'metric' | 'routeType' | 'nextHop' | 'iface' | 'discard'>): string {
+  if (r.discard) return 'O ' + r.network + '/' + r.prefixLen + ' [' + AD_OSPF + '/' + r.metric + '] discard (Null0)';
   const code = r.routeType === 'E2' ? (r.prefixLen === 0 ? 'O*E2' : 'O E2') : r.routeType === 'IA' ? (r.prefixLen === 0 ? 'O*IA' : 'O IA') : 'O';
   return `${code} ${r.network}/${r.prefixLen} [${AD_OSPF}/${r.metric}] via ${r.nextHop ?? r.iface ?? '?'}`;
 }

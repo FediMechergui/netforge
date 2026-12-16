@@ -141,3 +141,11 @@ The `enarsi-eigrp-policy` lab combines a branch stub, interface summaries, a sco
 The `enarsi-suboptimal` lab starts with two working services sharing the wrong circuit preference. Learners narrow the outbound rules to put each service on its intended circuit. The checker measures both alternatives, unchanged transit metrics and forwarding after each failure. A broad rule can retain service but loses credit for policy scope.
 
 Enterprise Core has 26 task-mapped objectives. Advanced Routing and Services has 22 across seven labs. These additions cover four of the 24 named routing exercises. Named EIGRP, wide metrics, authentication, external routes and IPv6 remain open alongside the other enterprise feature units and P5 gates.
+
+### ENARSI OSPF area summaries and prefix policy — 2026-12-16
+
+`enarsi-ospf-summary` adds five graded objectives to Advanced Routing and Services, bringing the total to 27 across eight labs. A source filter on area 10 must leave both access networks reachable through one /22 and withhold a separate management network. The grader removes the filter in a fresh copy and expects the management route and connectivity to return. Two separate access failures exercise the maximum component metric. Losing both access links must withdraw the summary and the local discard while retaining the serial network.
+
+The IPv4 prefix list evaluator records the examined sequences and first decision. The interactive tester and the OSPFv2 process use the same evaluator. An outbound filter examines component routes before aggregation. An inbound filter sees the resulting type 3 prefixes. An unconfigured list denies every route selected for filtering. A range stays active while it covers an intra-area route, including when its advertisement is suppressed. Inter-area routes do not activate ranges. The implementation follows [OSPFv2 summary origination](https://www.rfc-editor.org/rfc/rfc2328.html#section-12.4.3), [discard entries](https://www.rfc-editor.org/rfc/rfc2328.html#section-11.1) and [Cisco's type 3 filtering command](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/iproute_ospf/command/iro-cr-book.pdf#page=16).
+
+This work covers part of ENT-01 and ENT-02. Other policy families, area types, ASBR aggregation, virtual links, NBMA, extended authentication and OSPFv3 work are still pending.
