@@ -198,6 +198,8 @@ export interface IfaceWant {
   readonly port: PortId;
   readonly area: OspfAreaId;
   readonly areaOptions?: number;
+  /** A change to signing keys can repair an interface without resetting Established neighbours. */
+  readonly refreshHello?: true;
   readonly role: PortRole;
   readonly networkType: OspfNetworkType;
   readonly address?: Ipv4Address;
@@ -371,7 +373,8 @@ export interface OspfFamily<B extends OspfLsaIdentity = V4Body, W extends OspfLs
    * v2 adds the type-1 key or the type-2 fields and keyed-MD5 digest (protocols/ospf/auth.ts), and returns `layers`
    * itself when `i` has no authentication. Absent (v3: no OSPF authentication, IPsec is P4): the layers as built.
    */
-  seal?(ctx: ProcessCtx, proc: Proc, i: Iface, layers: readonly LayerSpec[]): readonly LayerSpec[];
+  seal?(ctx: ProcessCtx, proc: Proc, i: Iface, layers: readonly LayerSpec[]): readonly LayerSpec[] | undefined;
+  signingState?(ctx: ProcessCtx, i: Iface): 'ready' | 'missing' | undefined;
   /**
    * @since P3c [S5] Check a received packet of any type against `i`'s authentication, before it is dispatched;
    * `lastSeq` is the sending neighbour's last accepted cryptographic sequence number. Absent: every packet passes.
@@ -555,6 +558,10 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     const meta: Partial<PduMeta> = { tag, flow: family.flowOf(i, dst), ...(type === OSPF_PACKET.hello ? { background: true } : {}) };
     const built: LayerSpec[] = [...family.packetLayers(proc, i, dst, type, fields), ...inner];
     const layers = family.seal === undefined ? built : family.seal(ctx, proc, i, built);
+    if (layers === undefined) {
+      debug(ctx, family.debug.packet, i.port + ': transmission held because no signing key is active', { port: i.port });
+      return undefined;
+    }
     const pdu = ctx.newPdu(layers, meta);
     debug(ctx, family.debug.packet, `${i.port}: sent ${ospfPacketText(type)} to ${dst}${detail === '' ? '' : `, ${detail}`} (pdu ${pdu.id})`, { port: i.port, dst, type, pdu: pdu.id });
     out.actions.push(family.sendAction(proc, i, dst, type, pdu));
@@ -562,6 +569,12 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
   }
 
   function sendHello(ctx: ProcessCtx, out: Out, i: Iface, why: string): void {
+    const signing = family.signingState?.(ctx, i);
+    if (signing !== undefined) writeIfRow(ctx, i);
+    if (signing === 'missing') {
+      debug(ctx, family.debug.hello, i.port + ': hello held because no signing key is active', { port: i.port });
+      return;
+    }
     const heard = [...i.nbrs.values()].filter((n) => nsmAtLeast(n.state, 'init')).sort(byRid).map((n) => n.routerId);
     const fields = family.helloFields(i, heard);
     if (fields === undefined) return;
@@ -1619,6 +1632,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
       }
       if (w.up && i.state === 'down') interfaceUp(ctx, out, i);
       else if (!w.up && i.state !== 'down') interfaceDown(ctx, out, i, OSPF_ISM_EVENT_NAMES['interface-down'], 'll-down', 'link-down');
+      else if (w.refreshHello && w.up && !i.silent) sendHello(ctx, out, i, 'authentication changed');
       writeIfRow(ctx, i);
     }
     // keep the interface records in canonical port order (§4.5: the StateView lists them that way)

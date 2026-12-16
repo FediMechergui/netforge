@@ -43,6 +43,7 @@ import type { DropReason, MediaType } from '../contracts/link.js';
 import type { ErrDisableCause, PortCounters, SwitchportMode } from '../contracts/port.js';
 import type { FsmMachine, TrafficFlowSpec } from '../contracts/process.js';
 import type { RfBand } from '../contracts/rf.js';
+import { LAB_CLOCK_MAX_MS, LAB_CLOCK_MIN_MS } from '../contracts/clock.js';
 import type { ConceptToolId, LabAssertion, LabFactName, LabFault, LabTask, NeighborProtocol } from '../contracts/scenario.js';
 import type { TraceFilter } from '../contracts/simulation.js';
 import type { HsrpRow, PortSecurityRow, StpRole, StpState } from '../contracts/tables.js';
@@ -391,20 +392,21 @@ function buildLabSchemas() {
   const media = z.enum(MEDIA_TYPES as [MediaType, ...MediaType[]], { error: () => ({ message: `must be one of ${MEDIA_TYPES.join(', ')}` }) });
   const notes = { feedback: longText.optional(), misconception: line.optional() };
 
-  /** A grader fault inside a clone (`LabFault`): exactly one of its four forms. */
+  /** A grader fault inside a clone (`LabFault`): exactly one fault per entry. */
   const labFault = z
     .object(
       {
         cut: obj({ a: device, b: device, aPort: port.optional(), bPort: port.optional() }).optional(),
         powerOff: device.optional(),
         shutdown: obj({ device, port }).optional(),
+        clock: obj({ device, unixMs: integer(LAB_CLOCK_MIN_MS, LAB_CLOCK_MAX_MS) }).optional(),
         config: obj({ device, lines: list(line) }).optional(),
       },
       OBJECT,
     )
     .strict()
     .superRefine((f, ctx) => {
-      if (Object.keys(f).length !== 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must name exactly one fault: cut, powerOff, shutdown or config' });
+      if (Object.keys(f).length !== 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must name exactly one fault: cut, powerOff, shutdown, clock or config' });
     })
     .transform((f) => f as LabFault);
   const after = list(labFault);
@@ -1026,6 +1028,7 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
       named(f.cut.b, [...path, 'cut', 'b']);
     } else if ('powerOff' in f) named(f.powerOff, [...path, 'powerOff']);
     else if ('shutdown' in f) named(f.shutdown.device, [...path, 'shutdown', 'device']);
+    else if ('clock' in f) named(f.clock.device, [...path, 'clock', 'device']);
     else if ('config' in f) named(f.config.device, [...path, 'config', 'device']);
   };
   const faults = (list: readonly LabFault[] | undefined, path: readonly (string | number)[]): void => {

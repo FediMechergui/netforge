@@ -143,7 +143,7 @@ describe('[S5] OSPFv2 authentication', () => {
     expect(cut.fields).toMatchObject({ keyId: 7, cryptoSeq: 1000, mask: '255.255.255.252' });
     expect(cut.fields.digest).toBeUndefined();
     expect(() => encodeLayers([authHello({ auType: 2, cryptoSeq: 1 })])).toThrow(/ospf.keyId is required/);
-    expect(() => encodeLayers([authHello({ auType: 2, keyId: 1, digest: new Uint8Array(15) })])).toThrow(/16 bytes/);
+    expect(() => encodeLayers([authHello({ auType: 2, keyId: 1, digest: new Uint8Array(15) })])).toThrow(/16, 20, 32, 48 or 64 bytes, got 15/);
   });
 
   it('inside IPv4 the trailer is part of the datagram; an update keeps its LSAs bounded by the OSPF length', () => {

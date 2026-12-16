@@ -25,6 +25,7 @@ import { IPPROTO_OSPF, OSPF_ALL_DROUTERS, OSPF_ALL_ROUTERS, type FieldValue, typ
 import type { Action, ProcessCtx } from '../../contracts/process.js';
 import { ospfNbrKey, routeKey, type OspfInterfaceRow, type OspfLsaRow, type OspfNeighborRow, type RouteRow } from '../../contracts/tables.js';
 import type { ProcessEvent } from '../../contracts/transport.js';
+import { selectKeys } from '../../core/key-chain.js';
 import { lsaChecksumAndLength } from '../../core/ospf-lsa.js';
 import { ospfPacketText } from '../../pdu/codecs/ospf.js';
 import { ipRoutingSwitchedOff } from '../ipv4.js';
@@ -224,12 +225,17 @@ export function createOspfFamilyV4(): OspfFamily {
       eng.scheduleSpf(ctx, out, 'inter-area summary policy changed');
     }
     // interfaces (their authentication first: reconcile may send hellos)
-    const wanted = wants(ctx, c);
+    const previous = new Map(auths);
     auths.clear();
-    for (const w of wanted) {
+    const wanted = wants(ctx, c).map((w): IfaceWant => {
       const auth = ospfAuthOf(c, w.port, w.area);
       if (auth.mode !== 'none') auths.set(w.port, auth);
-    }
+      const old = previous.get(w.port);
+      if ((auth.mode === 'key-chain' || old?.mode === 'key-chain') && JSON.stringify(old) !== JSON.stringify(auth)) {
+        return { ...w, refreshHello: true };
+      }
+      return w;
+    });
     eng.reconcile(ctx, out, wanted);
     syncWatch(eng, ctx, out);
   }
@@ -314,16 +320,27 @@ export function createOspfFamilyV4(): OspfFamily {
       ];
     },
 
-    seal(ctx: ProcessCtx, _proc: Proc, i: Iface, layers: readonly LayerSpec[]): readonly LayerSpec[] {
+    signingState(ctx, i) {
       const auth = auths.get(i.port);
+      if (auth?.mode !== 'key-chain') return undefined;
+      return selectKeys(auth.keys, ctx.clock()).send ? 'ready' : 'missing';
+    },
+
+    seal(ctx: ProcessCtx, _proc: Proc, i: Iface, layers: readonly LayerSpec[]): readonly LayerSpec[] | undefined {
+      const auth = auths.get(i.port);
+      if (auth?.mode === 'key-chain') {
+        const { send } = selectKeys(auth.keys, ctx.clock());
+        return send ? ospfSealLayers(layers, auth, ctx.now, send) : undefined;
+      }
       return auth === undefined ? layers : ospfSealLayers(layers, auth, ctx.now);
     },
 
-    authenticate(_ctx: ProcessCtx, i: Iface, pdu: Pdu, p: OspfPacketIn, lastSeq: number | undefined): OspfAdmit {
+    authenticate(ctx: ProcessCtx, i: Iface, pdu: Pdu, p: OspfPacketIn, lastSeq: number | undefined): OspfAdmit {
       const auth = authOf(i.port);
       const o = pdu.layer('ospf');
       if (auth.mode === 'none' && num(p.fields.auType) === 0) return { ok: true };
-      const v = ospfAuthCheck(auth, p.fields, o === undefined ? new Uint8Array(0) : pdu.bytes.subarray(o.offset, o.offset + o.length), lastSeq);
+      const v = ospfAuthCheck(auth, p.fields, o === undefined ? new Uint8Array(0) : pdu.bytes.subarray(o.offset, o.offset + o.length), lastSeq,
+        auth.mode === 'key-chain' ? ctx.clock() : undefined);
       return v.ok ? (v.seq === undefined ? { ok: true } : { ok: true, seq: v.seq }) : { ok: false, text: v.text };
     },
 
@@ -443,6 +460,15 @@ export function createOspfFamilyV4(): OspfFamily {
       const auth = authOf(i.port);
       if (auth.mode !== 'none') row.auth = auth.mode;
       if (auth.mode === 'md5') row.authKeyId = auth.youngest.id;
+      if (auth.mode === 'key-chain') {
+        const { send, receive } = selectKeys(auth.keys, ctx.clock());
+        row.authChain = auth.name;
+        row.authAcceptIds = [...receive.keys()].join(',');
+        if (send) {
+          row.authKeyId = send.id;
+          row.authAlgorithm = send.algorithm;
+        }
+      }
       return row;
     },
 

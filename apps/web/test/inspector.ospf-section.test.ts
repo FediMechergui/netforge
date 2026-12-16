@@ -105,6 +105,18 @@ describe('[S1] the OSPF section facts and words', () => {
 });
 
 describe('[S1] the rendered OSPF section', () => {
+  it('distinguishes a signing key from the accepted IDs and explains a gap in coverage', () => {
+    const inspect = (over: Partial<OspfInterfaceRow>) => {
+      const device = router([ifRow({ auth: 'key-chain', authChain: 'CAMPUS', ...over })], []);
+      return text(renderToStaticMarkup(createElement(OspfSection, { device, port: { id: 'GigabitEthernet0/0' }, now: 0 })));
+    };
+    const during = inspect({ authKeyId: 20, authAlgorithm: 'hmac-sha-384', authAcceptIds: '10,20' });
+    expect(during).toContain('Key chain CAMPUS');
+    expect(during).toContain('Signing key 20 · HMAC-SHA-384');
+    expect(during).toContain('Accepted IDs 10, 20');
+    expect(inspect({ authAcceptIds: '' })).toContain('Signing key No active key Accepted IDs None');
+  });
+
   it('a DR on a LAN with two neighbours and a refused hello', () => {
     const d = router(
       [ifRow({ rejected: { from: '10.0.0.9', routerId: '9.9.9.9', reason: 'area 0.0.0.1 differs from 0.0.0.0', at: 61 * S } })],

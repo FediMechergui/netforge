@@ -161,6 +161,18 @@ export function OspfSection({ device, port, now }: OspfSectionProps) {
             </div>
           )}
         </dd>
+        {iface.auth === 'key-chain' && (
+          <>
+            <dt>Key chain</dt>
+            <dd className="mono">{iface.authChain}</dd>
+            <dt>Signing key</dt>
+            <dd className="mono">
+              {iface.authKeyId === undefined ? 'No active key' : [iface.authKeyId, iface.authAlgorithm?.toUpperCase()].filter(Boolean).join(' · ')}
+            </dd>
+            <dt>Accepted IDs</dt>
+            <dd className="mono">{iface.authAcceptIds?.split(',').join(', ') || 'None'}</dd>
+          </>
+        )}
         <dt>Timers</dt>
         <dd className="mono">
           hello {iface.helloS} s · dead {iface.deadS} s

@@ -1,6 +1,30 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENARSI_THEORY: LessonTheoryMap = {
+  'enarsi-ospf-auth': [
+    '## An up link with a missing route', '',
+    'The office can reach its gateway. Both ends of the link to the archive report up. Yet the gateway has lost its OSPF route to the archive. Start with `show ip ospf neighbor`. If there is no Full neighbor, read `show ip ospf interface gi0/0`. The most recent refused Hello includes the reason and its age. A historical refusal can remain visible after the adjacency recovers, so compare the current neighbor state.',
+    '',
+    '## How a key is selected', '',
+    'The sender puts a key ID and a sequence number in the packet and attaches a digest. The receiver looks up that ID among its accepted keys and computes its own digest. The two routers need the same secret and algorithm for that ID. A matching ID alone cannot authenticate the message. Authentication protects routing updates. It does not encrypt the application data.',
+    '',
+    'In NetForge, `show key chain CAMPUS` lists IDs, algorithms and lifetimes. Compare the two routers without exposing the key strings. A missing accepted ID suggests a schedule or configuration problem. A digest mismatch points to the key material or algorithm. Work with the exercise values supplied in the ticket.',
+    '',
+    '## Plan a two-minute margin', '',
+    'Use 08:00 UTC on 6 January 2025 as the change time. Each router has its own clock. Use `show clock` on both. The lab starts before the change and tests later times in fresh copies.',
+    '',
+    '- Before 07:58, send and accept key 10.',
+    '- From 07:58, accept both keys while continuing to send key 10.',
+    '- At 08:00, switch to sending key 20. Continue accepting key 10 for two minutes.',
+    '- At 08:02, accept only key 20. Keep the retired key configured so the schedule remains inspectable.',
+    '',
+    'Suppose R1 reads 08:00 and R2 reads 07:59. R1 sends key 20 and R2 can verify it. R2 still sends key 10 and R1 can verify it too. Delaying acceptance of key 20 until 08:00 would interrupt one direction. A short interruption may be hidden by the dead timer.',
+    '',
+    '## Practice the change', '',
+    'Enter `key chain CAMPUS`, then select a key with `key 20`. Use `key-string` and `cryptographic-algorithm` to give that ID its own material and algorithm. The two lifetime commands accept a start time and date followed by `infinite`, `duration` in seconds, or an end time and date. For example, `accept-lifetime 07:58:00 6 Jan 2025 infinite` starts verification two minutes early. Times are UTC unless you specify `local`.',
+    '',
+    'An omitted lifetime is always active. Windows include the starting instant and exclude the end. NetForge chooses the eligible sending key with the latest start time, then the higher ID for equal starts. With no usable sending key, the interface sends no OSPF packets. Check both learned LAN routes after recovery and again after the old key expires.',
+  ].join('\n'),
   'enarsi-ospf-summary': [
     '## Why one branch disappears', '',
     'Imagine two clinics behind a branch router. The core needs a return path to each. Yesterday the border router exported two /24 routes. Today the core sees one route and only one clinic replies. Is that one route a correct aggregate, a surviving component or a static shortcut?',

@@ -2709,7 +2709,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     // (the existing `maskSecretTokens`); [S19] (§10.1 `accept.p3.ppp-chap`: the CHAP secret in no trace) in a P3-profile
     // world the global `username <n> [privilege <l>] password <pw>` line (the password CHAP and PAP read) is masked the
     // same way. Every other line, and that line in a P1/P2 world, is traced as typed (P1/P2 bytes unchanged).
-    const traced = key === 'pre-shared-key' || this.masksUserPassword(context, line) ? maskSecretTokens(context, line) : line;
+    const traced = key === 'pre-shared-key' || key === 'key-string' || this.masksUserPassword(context, line) ? maskSecretTokens(context, line) : line;
     this.emitConfigChange(traced.join(' '), negate, context.map((c) => c.slice()), origin, now);
     // P2 (§3.0 "Virtual oper state"): a recompute site after the lines that change what an SVI, a Port-channel or a
     // subinterface derives its state from (the daemons wrote their rows in the fan-out above)

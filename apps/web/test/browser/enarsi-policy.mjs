@@ -3,6 +3,17 @@ import { checkConsoleLabs } from './check-console-labs.mjs';
 await checkConsoleLabs([
   {
     course: 'CCNP · routing',
+    title: 'Rotate the campus routing keys without an outage',
+    settleBeforeConfirmation: true,
+    commands: {
+      R1: ['key chain CAMPUS', 'key 10', 'key-string Cedar10', 'exit', 'key 20', 'key-string Maple20',
+        'cryptographic-algorithm hmac-sha-384', 'accept-lifetime 07:58:00 6 Jan 2025 infinite',
+        'send-lifetime 08:00:00 6 Jan 2025 infinite', 'exit', 'exit'],
+    },
+    confirmations: { R1: ['show ip ospf interface gi0/0', 'fully adjacent 1'] },
+  },
+  {
+    course: 'CCNP · routing',
     title: 'Repair a branch summary that hides the wrong network',
     settleBeforeConfirmation: true,
     commands: {

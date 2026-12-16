@@ -60,12 +60,16 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
         theory: '', lab: 'enarsi-suboptimal', estimatedMinutes: 30, topic: 'Route selection and recursion' }],
   },
   {
-    id: 'enarsi-ospf-boundaries', title: 'OSPF area boundaries',
-    summary: 'Compare routes on both sides of an area border and troubleshoot the type 3 advertisements between them.',
+    id: 'enarsi-ospf-boundaries', title: 'OSPF troubleshooting',
+    summary: 'Repair inter-area advertisements and maintain authenticated adjacencies through a key change.',
     lessons: [{
       id: 'enarsi-ospf-summary', title: 'Repair a branch summary that hides the wrong network',
       outcome: 'Filter component prefixes, verify the advertised cost and prove that the summary and discard follow the last reachable component.',
       theory: '', lab: 'enarsi-ospf-summary', estimatedMinutes: 35, topic: 'OSPF areas and type 3 filtering',
+    }, {
+      id: 'enarsi-ospf-auth', title: 'Rotate the campus routing keys without an outage',
+      outcome: 'Diagnose an authentication refusal, overlap key lifetimes and verify withdrawal after an invalid message digest.',
+      theory: '', lab: 'enarsi-ospf-auth', estimatedMinutes: 35, topic: 'OSPF authentication',
     }],
   },
 ];

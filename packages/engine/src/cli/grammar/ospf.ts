@@ -21,6 +21,7 @@
  * Scope: the `routing` capability (routers and multilayer switches), written as a literal (rule 12: no module-scope
  * read of another module's derived lists). Help strings are original wording (spec §1.6).
  */
+import { HMAC_ALGORITHMS } from '../../core/key-chain.js';
 import type { ArgSpec, CommandSpec, PortRequirement } from '../../contracts/cli.js';
 import type { Capability } from '../../contracts/catalog.js';
 import { choiceArg, debugSpecs, type GrammarDebugCategory, ifaceArg, intArg, ipv4Arg, maskArg, NFOS_ONLY, restArg, secretArg, wordArg } from './core-exec.js';
@@ -28,6 +29,10 @@ import { choiceArg, debugSpecs, type GrammarDebugCategory, ifaceArg, intArg, ipv
 /** Handler ids of the OSPF fragment. Never rename. */
 export const OSPF_HANDLERS = {
   configRouterOspf: 'config.router-ospf',
+  keyChain: 'config.key-chain',
+  chainKey: 'key-chain.key',
+  chainValue: 'key-chain.value',
+  showKeyChain: 'show.key-chain',
   ospfRouterId: 'ospf.router-id',
   ospfNetwork: 'ospf.network',
   ospfPassiveInterface: 'ospf.passive-interface',
@@ -201,8 +206,29 @@ function ospfDatabaseSpecs(): CommandSpec[] {
   return out;
 }
 
+const CHAIN = { ...GLOBAL, allowNo: true, since: 'P4', objectives: ['P5.ENARSI.ospf-auth'] } as const;
+const KEY = { ...CHAIN, mode: 'config-keychain-key', noArgsOptional: true, handler: H.chainValue } as const;
+const NAME = wordArg('Key chain name', { maxLength: 63 });
+
 /** The OSPF command table. */
 export const OSPF_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>([
+  { ...CHAIN, path: ['key', 'chain', '<name>'], args: { name: NAME }, help: 'Configure a chain of timed routing keys',
+    entersMode: 'config-keychain', sessionEffect: 'enter-mode', handler: H.keyChain },
+  { ...CHAIN, mode: 'config-keychain', path: ['key', '<id>'], args: { id: intArg('Key identifier', 1, 255) },
+    help: 'Configure one key', entersMode: 'config-keychain-key', sessionEffect: 'enter-mode', handler: H.chainKey },
+  { ...KEY, path: ['key-string', '<value>'], args: { value: secretArg('Shared simulation key', 128) },
+    help: 'Set the shared key material', fixedArgs: { kind: 'key-string' } },
+  { ...KEY, path: ['cryptographic-algorithm', '<value>'], args: { value: choiceArg('Authentication algorithm', HMAC_ALGORITHMS) },
+    help: 'Select the message authentication algorithm', fixedArgs: { kind: 'cryptographic-algorithm' } },
+  ...['send-lifetime', 'accept-lifetime'].map(kind => ({ ...KEY, path: [kind, '<value>'],
+    args: { value: restArg('[local] time day month year, then infinite, duration seconds or end time and date', 100) },
+    help: kind === 'send-lifetime' ? 'Limit when this key signs packets' : 'Limit when this key verifies packets', fixedArgs: { kind } })),
+  { ...IF_LINE, since: 'P4', path: ['ip', 'ospf', 'authentication', 'key-chain', '<name>'], args: { name: NAME }, noArgsOptional: true,
+    help: 'Authenticate OSPFv2 packets using timed keys', handler: H.ifOspfAuthentication, fixedArgs: { setting: 'key-chain' },
+    objectives: CHAIN.objectives },
+  { mode: '@exec', privilege: 1, grammars: NFOS_ONLY, requiresAny: OSPF_CAPABILITIES, since: 'P4', filterable: true,
+    path: ['show', 'key', 'chain', '<name>'], args: { name: { ...NAME, optional: true } }, handler: H.showKeyChain,
+    help: 'Inspect key identifiers, lifetimes and active send and receive keys', objectives: CHAIN.objectives },
   {
     ...GLOBAL, since: 'P4', allowNo: true,
     path: ['ip', 'prefix-list', '<name>', '<entry>'], handler: H.prefixList,

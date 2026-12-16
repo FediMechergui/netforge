@@ -28,7 +28,7 @@ export function tokenizeConfigLine(text: string): string[] {
   const m = /^banner\s+(\S+)\s+([\s\S]*)$/.exec(text);
   if (m) return ['banner', m[1] as string, m[2] as string];
   // Authentication keys are byte-sensitive: retain internal spaces through save/reload and imports.
-  const ospfKey = /^((?:no\s+)?ip\s+ospf\s+(?:authentication-key|message-digest-key\s+\d+\s+md5))\s+([\s\S]+)$/.exec(text);
+  const ospfKey = /^((?:no\s+)?(?:key-string|ip\s+ospf\s+(?:authentication-key|message-digest-key\s+\d+\s+md5)))\s+([\s\S]+)$/.exec(text);
   if (ospfKey) return [...ospfKey[1]!.split(/\s+/), ospfKey[2]!];
   return text.split(/\s+/).filter((t) => t.length > 0);
 }

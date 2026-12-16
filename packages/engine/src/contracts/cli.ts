@@ -96,6 +96,8 @@ export type CliMode =
   | 'config-dhcp-guard'
   | 'config-nd-inspection'
   | 'config-time-range'
+  | 'config-keychain'
+  | 'config-keychain-key'
   | (string & {});
 
 export type PrivilegeLevel = 0 | 1 | 15;
@@ -619,6 +621,8 @@ export const MODE_PROMPT: Readonly<Record<string, string>> = {
   'config-dhcp-guard': '(config-dhcp-guard)#',
   'config-nd-inspection': '(config-nd-inspection)#',
   'config-time-range': '(config-time-range)#',
+  'config-keychain': '(config-keychain)#',
+  'config-keychain-key': '(config-keychain-key)#',
 };
 
 /** @since P0.5 Mode classes: `exit` pops a config-class mode to its parent; `end` returns to priv-exec; `do` works only in config class. */
@@ -689,6 +693,8 @@ export const MODES: Readonly<Record<string, ModeDef>> = Object.freeze({
   'config-dhcp-guard': { name: 'config-dhcp-guard', class: 'config', parent: 'config', prompt: '(config-dhcp-guard)#', contextKey: 'ipv6 dhcp guard policy', grammars: ['nfos'] },
   'config-nd-inspection': { name: 'config-nd-inspection', class: 'config', parent: 'config', prompt: '(config-nd-inspection)#', contextKey: 'ipv6 nd inspection policy', grammars: ['nfos'] },
   'config-time-range': { name: 'config-time-range', class: 'config', parent: 'config', prompt: '(config-time-range)#', contextKey: 'time-range', grammars: ['nfos'] },
+  'config-keychain': { name: 'config-keychain', class: 'config', parent: 'config', prompt: '(config-keychain)#', contextKey: 'key chain', grammars: ['nfos'] },
+  'config-keychain-key': { name: 'config-keychain-key', class: 'config', parent: 'config-keychain', prompt: '(config-keychain-key)#', contextKey: 'key', grammars: ['nfos'] },
 });
 
 /** @since P0.5 Debug categories are data (`debug <category>` grammar and validation derive from the registry). */

@@ -530,9 +530,13 @@ export interface OspfInterfaceRow extends TableRow {
   /** The last refused hello. */
   rejected?: { from: Ipv4Address; routerId: Ipv4Address; reason: string; at: SimTime };
   /** @since P3c (optional by meaning) [S5] The interface's authentication type; absent = none (every P3a row's bytes). */
-  auth?: 'simple' | 'md5';
-  /** @since P3c (optional by meaning) [S5] The youngest MD5 key id (display); absent without MD5 authentication. */
+  auth?: 'simple' | 'md5' | 'key-chain';
+  /** ID used for transmission. Omitted when no key is available. */
   authKeyId?: number;
+  authChain?: string;
+  authAlgorithm?: string;
+  /** IDs only. No secret material belongs in a table or trace. */
+  authAcceptIds?: string;
 }
 
 /** @since P3 key = ospfNbrKey(port, routerId). Writer: ospf. Written only on state, role, DR/BDR or priority change. */

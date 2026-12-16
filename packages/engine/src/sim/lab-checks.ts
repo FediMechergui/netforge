@@ -189,6 +189,15 @@ function applyFaults(clone: Simulation, faults: readonly ResolvedFault[]): strin
         if (!r.ok) return `${dev.spec.name} refused to shut ${f.port}${r.error === undefined ? '' : `: ${r.error}`}.`;
         break;
       }
+      case 'clock': {
+        const dev = clone.device(f.device);
+        if (!dev?.power || dev.bootedAt === undefined) return 'The clock target is not running.';
+        // The same request as clock set. Never change the student's live router or the host clock.
+        dev.applyActions(SIM_PROCESS_NAME, [{ type: 'request', to: 'ntp', req: { kind: 'ntp.clockSet', unixMs: f.unixMs } }], clone.now);
+        const clock = dev.clockView(clone.now);
+        if (clock.source !== 'user' || clock.unixMs !== f.unixMs) return dev.spec.name + ' could not set its clock.';
+        break;
+      }
       case 'config': {
         // P3 (§2.10): the lines through the clone's configure — the CLI core's headless session, from global config,
         // with pasted-configuration semantics (leading spaces select the context, as in a startup configuration)

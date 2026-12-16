@@ -38,6 +38,8 @@ import { ipv4ToU32, parseIpv4, u32ToIpv4, type Ipv4Address } from '../../contrac
 import type { PortRole } from '../../contracts/catalog.js';
 import type { ConfigAst, ConfigNode } from '../../contracts/config.js';
 import type { PortId } from '../../contracts/ids.js';
+import { readKeyChains } from '../../cli/key-chain-config.js';
+import type { KeyChains } from '../../core/key-chain.js';
 import type { OspfAreaId, OspfNetworkType } from '../../contracts/tables.js';
 import { OSPF_COST_MAX, OSPF_REFERENCE_MBPS_DEFAULT, OSPF_REFERENCE_MBPS_MAX } from './cost.js';
 
@@ -105,7 +107,8 @@ export interface OspfInterfaceConfig {
   /** The `bandwidth` line, kb/s. */
   readonly bandwidthKbps?: number;
   /** @since P3c [S5] `ip ospf authentication` (`simple`), `… message-digest` (`md5`) or `… null` (`null`: none). */
-  readonly authentication?: 'simple' | 'md5' | 'null';
+  readonly authentication?: 'simple' | 'md5' | 'null' | 'key-chain';
+  readonly keyChain?: string;
   /** @since P3c [S5] `ip ospf authentication-key <k>`, as stored (protocols/ospf/auth.ts cuts it to 8 bytes). */
   readonly authKey?: string;
   /** @since P3c [S5] The `ip ospf message-digest-key` lines in configuration order (the last is the youngest). */
@@ -118,6 +121,7 @@ export interface OspfInterfaceConfig {
 
 /** @since P3 Everything OSPF reads from a running configuration. */
 export interface OspfConfig {
+  readonly keyChains?: KeyChains;
   /** Absent without a `router ospf` section. */
   readonly process?: OspfProcessConfig;
   /** Interfaces with at least one of the lines above, in configuration order. */
@@ -242,7 +246,10 @@ function readInterface(port: PortId, node: ConfigNode): OspfInterfaceConfig | un
     }
     if (t[0] !== 'ip' || t[1] !== 'ospf') continue;
     const [, , a, b, c] = t;
-    if (a === 'authentication' && (t.length === 3 || t.length === 4)) {
+    if (a === 'authentication' && b === 'key-chain') {
+      cfg.authentication = 'key-chain';
+      cfg.keyChain = t.length === 5 ? c! : '';
+    } else if (a === 'authentication' && (t.length === 3 || t.length === 4)) {
       if (t.length === 3) cfg.authentication = 'simple';
       else if (b === 'message-digest') cfg.authentication = 'md5';
       else if (b === 'null') cfg.authentication = 'null';
@@ -304,7 +311,9 @@ export function readOspfConfig(config: Pick<ConfigAst, 'root'>): OspfConfig {
       if (cfg !== undefined) interfaces.set(cfg.port, cfg);
     }
   }
-  return process === undefined ? { interfaces } : { process, interfaces };
+  const hasChain = [...interfaces.values()].some(iface => iface.authentication === 'key-chain');
+  const keys = hasChain ? { keyChains: readKeyChains(config.root) } : {};
+  return process === undefined ? { interfaces, ...keys } : { process, interfaces, ...keys };
 }
 
 /** @since P3 True when `port` is passive in `proc` (passive interfaces are advertised but send no hello). */

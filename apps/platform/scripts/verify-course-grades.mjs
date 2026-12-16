@@ -150,6 +150,10 @@ function solve(sim, name, solution) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'enarsi-ospf-auth': {
+    commands: { R1: ['key chain CAMPUS', 'key 20', 'accept-lifetime 08:00:00 6 Jan 2025 infinite', 'exit', 'exit'] },
+    missed: ['stage', 'skew'],
+  },
   'encor-ospf-areas': {
     commands: { R2: ['router ospf 1', 'no area 20 stub no-summary', 'exit'] },
     missed: ['default'],

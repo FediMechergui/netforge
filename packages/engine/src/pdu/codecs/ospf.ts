@@ -14,11 +14,9 @@
  *  • Authentication (header octets 16–23; @since P3c [S5], ARCHITECTURE-P3C §2.3, §3.2):
  *    auType 0 — eight zero octets (no field is decoded, so every P3 capture decodes as before);
  *    auType 1 — `authKey`, at most 8 bytes, zero-padded, in clear (a teaching point, like PAP);
- *    auType 2 — `0(2) keyId(1) 16(1) cryptoSeq(4)`, checksum 0 (RFC 2328 D.4.3: not calculated, so `checksumValid` is
- *    not set), and the 16-byte `digest` as a TRAILER after the OSPF `length` (the layer's `trailerLength`; the packet
- *    length excludes it). The codec never sees a key: the sender encodes the packet, computes the digest over it with
- *    `ospfMd5Digest(packet, key)` (MD5 of the packet ‖ the key zero-padded to 16 bytes) and encodes again with
- *    `digest` set (absent = 16 zero octets). A mutate keeps the decoded digest, so a changed packet no longer matches.
+ *    auType 2 — `0(2) keyId(1) digestLength(1) cryptoSeq(4)`, checksum 0. The declared length excludes the
+ *    digest trailer. RFC 2328 keyed MD5 uses 16 bytes. RFC 5709 HMAC-SHA uses 20, 32, 48 or 64 bytes.
+ *    The sender computes the digest on the encoded packet. A mutation retains the old digest for verification.
  *  • Lists are flat strings (the CAPWAP precedent): `neighbors` holds router ids joined by ','.
  *  • `stopsMeaning`: summary() and topProto() stop here, so a packet is described by its OSPF type.
  *
@@ -61,6 +59,7 @@ import {
 export const OSPF_PACKET = Object.freeze({ hello: 1, dbd: 2, lsr: 3, lsu: 4, lsack: 5 });
 /** LSA types with a body encoder (the `ospf-lsa.lsType` field; the summary types @since P3c [S4]). */
 export const OSPF_LSA_KIND = Object.freeze({ router: 1, network: 2, summary: 3, asbrSummary: 4, external: 5 });
+const digestLengths = [MD5_DIGEST_BYTES, 20, 32, 48, 64];
 /** @since P3c [S5] Authentication types (the `ospf.auType` field, RFC 2328 D.3). */
 export const OSPF_AUTH = Object.freeze({ none: 0, simple: 1, md5: 2 });
 /** @since P3c [S5] Longest simple-password key (the 8-octet authentication field). */
@@ -213,13 +212,13 @@ function decodeOspf(bytes: Uint8Array, offset: number, length: number): DecodedL
   fieldRanges.checksum = [o + 12, 2];
   fieldRanges.auType = [o + 14, 2];
 
-  const md5Auth = fields.auType === OSPF_AUTH.md5;
+  const cryptoAuth = fields.auType === OSPF_AUTH.md5; // Type 2 covers keyed MD5 and HMAC-SHA.
   if (fields.auType === OSPF_AUTH.simple) {
     let n = 0;
     while (n < AUTH_BYTES && bytes[o + AUTH_OFFSET + n] !== 0) n++;
     fields.authKey = UTF8_DECODER.decode(bytes.subarray(o + AUTH_OFFSET, o + AUTH_OFFSET + n));
     fieldRanges.authKey = [o + AUTH_OFFSET, AUTH_BYTES];
-  } else if (md5Auth) {
+  } else if (cryptoAuth) {
     fields.keyId = bytes[o + 18]!;
     fields.cryptoSeq = readU32(bytes, o + 20);
     fieldRanges.keyId = [o + 18, 1];
@@ -233,19 +232,19 @@ function decodeOspf(bytes: Uint8Array, offset: number, length: number): DecodedL
   }
   const complete = declared <= avail;
   const len = complete ? declared : avail;
-  if (complete && !md5Auth) {
+  if (complete && !cryptoAuth) {
     fields.checksumValid = finishChecksum(onesSum(bytes, o + OSPF_HEADER_BYTES, declared - OSPF_HEADER_BYTES, onesSum(bytes, o, 16))) === 0;
   }
   const out: DecodedLayer = { fields, fieldRanges, headerLength: OSPF_HEADER_BYTES, length: len };
-  if (md5Auth && complete) {
+  if (cryptoAuth && complete) {
     const digestLen = bytes[o + 19]!;
-    if (digestLen === MD5_DIGEST_BYTES && declared + MD5_DIGEST_BYTES <= avail) {
-      fields.digest = bytes.slice(o + declared, o + declared + MD5_DIGEST_BYTES);
-      fieldRanges.digest = [o + declared, MD5_DIGEST_BYTES];
-      out.length = declared + MD5_DIGEST_BYTES;
-      out.trailerLength = MD5_DIGEST_BYTES;
+    if (digestLengths.includes(digestLen) && declared + digestLen <= avail) {
+      fields.digest = bytes.slice(o + declared, o + declared + digestLen);
+      fieldRanges.digest = [o + declared, digestLen];
+      out.length = declared + digestLen;
+      out.trailerLength = digestLen;
     } else {
-      out.error = 'OSPF keyed MD5 digest missing or truncated';
+      out.error = digestLen === MD5_DIGEST_BYTES ? 'OSPF keyed MD5 digest missing or truncated' : 'OSPF authentication trailer invalid or truncated';
     }
   }
   const truncated = (): DecodedLayer => ({ ...out, headerLength: len, error: `OSPF ${ospfPacketText(fields.type as number)} truncated` });
@@ -357,8 +356,8 @@ function encodeOspf(fields: Record<string, FieldValue>, payload: Uint8Array): Ui
   let trailer: Uint8Array | undefined;
   if (auType === OSPF_AUTH.md5) {
     const d = bytesField(p, fields, 'digest');
-    if (d.length !== 0 && d.length !== MD5_DIGEST_BYTES) throw new Error(`ospf.digest must be ${MD5_DIGEST_BYTES} bytes, got ${d.length}`);
-    trailer = d.length === MD5_DIGEST_BYTES ? d : new Uint8Array(MD5_DIGEST_BYTES);
+    if (d.length && !digestLengths.includes(d.length)) throw new Error(`ospf.digest must be 16, 20, 32, 48 or 64 bytes, got ${d.length}`);
+    trailer = d.length ? d : new Uint8Array(MD5_DIGEST_BYTES);
   }
   let body: Uint8Array;
   switch (type) {
@@ -420,17 +419,17 @@ function encodeOspf(fields: Record<string, FieldValue>, payload: Uint8Array): Ui
   out.set(routerId, 4);
   out.set(area, 8);
   writeU16(out, 14, auType);
-  // authentication (16..23): zeros (auType 0 and any other type), the key (1) or `0 keyId 16 cryptoSeq` (2)
+  // authentication (16..23): zeros (auType 0 and any other type), the key (1) or `0 keyId digestLength cryptoSeq` (2)
   if (auth) out.set(auth, AUTH_OFFSET);
   if (trailer) {
     out[18] = uint(p, fields, 'keyId', 8, null);
-    out[19] = MD5_DIGEST_BYTES;
+    out[19] = trailer.length;
     writeU32(out, 20, uint(p, fields, 'cryptoSeq', 32, 0));
   }
   out.set(body, OSPF_HEADER_BYTES);
   out.set(payload, OSPF_HEADER_BYTES + body.length);
   if (trailer) {
-    out.set(trailer, total); // keyed MD5: the checksum is not calculated (stays 0)
+    out.set(trailer, total); // cryptographic authentication leaves the checksum at zero
     return out;
   }
   // checksum (12..13) is zero while summing; the authentication field is outside the sum

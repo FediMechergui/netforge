@@ -1,3 +1,5 @@
+import { chainKey, chainValue, keyChain, showKeyChain } from './key-chain.js';
+import { selectKeys, validChainName } from '../../core/key-chain.js';
 import { recoverablePasswordTokens } from './wan.js';
 /**
  * cli/handlers/ospf.ts — OSPFv2 configuration lines and the W2 shows (ARCHITECTURE-P3 §5.1, §5.8, D7, D9, D11; §7 W2
@@ -357,6 +359,13 @@ const ifAuthentication: CommandHandler = (ctx, args, negate) => {
   if (selectedInterface(ctx) === undefined) return { error: MSG_NO_INTERFACE_SELECTED };
   const setting = args['setting']!;
   const head = ['ip', 'ospf', setting];
+  if (setting === 'key-chain') {
+    const name = args['name'] ?? '';
+    const current = readOspfConfig(ctx.running).interfaces.get(selectedInterface(ctx)!)?.keyChain;
+    if (negate && (current === undefined || (name && name !== current))) return {};
+    if (!negate && !validChainName(name)) return { error: '% Supply a valid key chain name.' };
+    return outcomeOf(ctx.config(negate ? ['ip', 'ospf', 'authentication'] : ['ip', 'ospf', 'authentication', 'key-chain', name], negate));
+  }
   if (setting === 'message-digest-key') {
     if (args['id'] === undefined) return { error: '% Supply the key identifier to change or remove.' };
     if (!negate && args['key'] === undefined) return { error: '% Supply md5 and the shared key.' };
@@ -538,6 +547,12 @@ function interfaceBlock(ctx: CommandCtx, r: OspfInterfaceRow, sv: OspfStateView 
   if (r.waitUntil !== undefined) lines.push(`  Waiting for the election, ${fmtDuration(r.waitUntil - ctx.now)} left`);
   lines.push(`  Neighbours ${r.neighbors}, fully adjacent ${r.adjacent}`);
   lines.push(`  Passive: ${r.passive ? 'yes (no hellos are sent)' : 'no'}`);
+  if (r.authChain !== undefined) {
+    const entries = readOspfConfig(ctx.running).keyChains?.get(r.authChain) ?? [];
+    const { send, receive } = selectKeys(entries, ctx.clock());
+    lines.push('  Key chain ' + r.authChain + ', ' + (send ? 'sending key ' + send.id + ' (' + send.algorithm + ')' : 'no active signing key'));
+    lines.push('  Accepted key IDs: ' + ([...receive.keys()].join(', ') || 'none'));
+  }
   if (r.rejected !== undefined) {
     lines.push(`  Last refused hello: from ${r.rejected.from} (router ${r.rejected.routerId}), ${fmtSince(r.rejected.at, ctx.now)} ago: ${r.rejected.reason}`);
   }
@@ -817,6 +832,10 @@ const clearIpOspf: CommandHandler = (ctx) => {
 
 /** @since P3 Registry fragment: the OSPF lines and shows (`OSPF_HANDLERS` ids). */
 export const ospfHandlers: Readonly<Record<string, CommandHandler>> = {
+  [OSPF_HANDLERS.keyChain]: keyChain,
+  [OSPF_HANDLERS.chainKey]: chainKey,
+  [OSPF_HANDLERS.chainValue]: chainValue,
+  [OSPF_HANDLERS.showKeyChain]: showKeyChain,
   [OSPF_HANDLERS.ospfAreaAuthentication]: areaAuthentication,
   [OSPF_HANDLERS.ospfRange]: areaRange,
   [OSPF_HANDLERS.ospfStub]: areaStub,

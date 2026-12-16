@@ -16,6 +16,9 @@
 export const NF_WORLD_EPOCH_UNIX_MS = 1_736_150_400_000;
 /** @since P3 Wed 2020-01-01 00:00:00 UTC: an unset network device's clock at boot (plus uptime). */
 export const NF_CLOCK_UNSET_UNIX_MS = 1_577_836_800_000;
+/** Inclusive UTC bounds for a clock step in a grading copy. Mirrors the 1993–2035 CLI year range. */
+export const LAB_CLOCK_MIN_MS = 725_846_400_000;
+export const LAB_CLOCK_MAX_MS = 2_082_758_399_999;
 /** @since P3 Seconds from the NTP era 0 epoch (1900-01-01) to the Unix epoch (RFC 5905). */
 export const NTP_UNIX_OFFSET_S = 2_208_988_800;
 

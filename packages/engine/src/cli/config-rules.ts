@@ -607,6 +607,13 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('ip tcp adjust-mss <bytes>', IF, 3, 'single', { group: 'ip' }),
 
   // ── [C13] the crypto sections (§2.17, §5.7) ──
+  rule('key chain <name>', G, 3, 'single', { section: { mode: 'config-keychain', separator: true }, ...CRYPTO_SECTION }),
+  rule('key <id>', ['key chain'], 2, 'single', { section: { mode: 'config-keychain-key', separator: false } }),
+  rule('key-string <rest>', ['key'], 1, 'single', { secretToken: 1, freeTextFrom: 1 }),
+  rule('cryptographic-algorithm <algorithm>', ['key'], 1, 'single'),
+  rule('send-lifetime <rest>', ['key'], 1, 'single'),
+  rule('accept-lifetime <rest>', ['key'], 1, 'single'),
+
   rule('crypto ikev2 keyring <name>', G, 4, 'single', { section: { mode: 'config-ikev2-keyring', separator: true }, ...CRYPTO_SECTION }),
   rule('peer <name>', IKE_KEYRING, 2, 'single', {
     section: { mode: 'config-ikev2-keyring-peer', separator: false, childOrder: IKEV2_PEER_CHILD_ORDER },

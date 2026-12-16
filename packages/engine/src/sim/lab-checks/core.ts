@@ -83,6 +83,7 @@
  * the probe session ids are numbered per clone (`lab-check:<n>`), so a check's result depends only on the clone input
  * and the checks run before it in that clone.
  */
+import { LAB_CLOCK_MAX_MS, LAB_CLOCK_MIN_MS } from '../../contracts/clock.js';
 import { isIpv4 } from '../../contracts/addr.js';
 import type { ConfigNode } from '../../contracts/config.js';
 import type { DeviceRuntime } from '../../contracts/device.js';
@@ -704,6 +705,7 @@ function watchProbe(clone: Simulation, from: DeviceId, process: ProbeProcess): {
 export type ResolvedFault =
   | { readonly kind: 'cut'; readonly link: LinkId }
   | { readonly kind: 'power'; readonly device: DeviceId }
+  | { readonly kind: 'clock'; readonly device: DeviceId; readonly unixMs: number }
   | { readonly kind: 'shutdown'; readonly device: DeviceId; readonly port: PortId }
   /** @since P3 A configuration fault: `lines` through the clone's `configure`, in the author's order. */
   | { readonly kind: 'config'; readonly device: DeviceId; readonly lines: readonly string[] };
@@ -717,6 +719,8 @@ export function faultKey(f: ResolvedFault): string {
       return `power:${f.device}`;
     case 'shutdown':
       return `shutdown:${f.device}|${f.port}`;
+    case 'clock':
+      return `clock:${f.device}|${f.unixMs}`;
     case 'config':
       return `config:${f.device}|${JSON.stringify(f.lines)}`;
   }
@@ -789,6 +793,14 @@ export function resolveFaults(sim: Simulation, faults: readonly LabFault[]): { o
       const p = portNamed(d, f.shutdown.port);
       if (p === undefined) return { ok: false, detail: `${f.shutdown.device} has no interface called ${f.shutdown.port}.` };
       add({ kind: 'shutdown', device: d.id, port: p.id });
+    } else if ('clock' in f) {
+      const d = deviceNamed(sim, f.clock.device);
+      if (!d) return { ok: false, detail: 'Unknown clock target ' + f.clock.device + '.' };
+      const ms = f.clock.unixMs;
+      if (!Number.isSafeInteger(ms) || ms < LAB_CLOCK_MIN_MS || ms > LAB_CLOCK_MAX_MS) {
+        return { ok: false, detail: 'The grading clock must be a valid time in 1993–2035.' };
+      }
+      configs.push({ kind: 'clock', device: d.id, unixMs: ms });
     } else if ('config' in f) {
       // P3 (§2.10): applied through `configure` in the clone, after the P2 faults, in the author's order
       const d = deviceNamed(sim, f.config.device);
@@ -797,7 +809,7 @@ export function resolveFaults(sim: Simulation, faults: readonly LabFault[]): { o
       if (!Array.isArray(lines) || lines.some((l) => typeof l !== 'string')) return { ok: false, detail: 'A configuration fault is a list of configuration lines.' };
       configs.push({ kind: 'config', device: d.id, lines: [...(lines as string[])] });
     } else {
-      return { ok: false, detail: 'A fault for a connectivity check is a cut, a powerOff, a shutdown or a config.' };
+      return { ok: false, detail: 'A fault for a connectivity check is a cut, powerOff, shutdown, clock or config.' };
     }
   }
   const keys = [...byKey.keys()].sort();

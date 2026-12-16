@@ -285,7 +285,7 @@ describe('grammar and scope', () => {
     // ARCHITECTURE-P3 §9.2 W2 items 22 and 21b: the P3 modes follow them, in MODES declaration order
     expect(modesOfClass('config').slice(10)).toEqual([
       'config-wlan', 'config-wlc-if', 'config-ext-nacl', 'config-cmap', 'config-pmap', 'config-pmap-c', 'config-router-eigrp',
-      'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-time-range',
+      'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-time-range', 'config-keychain', 'config-keychain-key',
     ]);
     expect(modeForContext([['wlan', '1', 'STAFF', 'LabNet']])).toBe('config-wlan');
     expect(modeForContext([['wlc-interface', 'management']])).toBe('config-wlc-if');

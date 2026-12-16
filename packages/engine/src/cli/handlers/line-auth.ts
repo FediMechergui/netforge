@@ -89,6 +89,9 @@ function storedPasswords(root: ConfigNode): { context: string[][]; line: string[
   }
   for (const entry of configTextLinesOf(root)) {
     const t = entry.tokens;
+    if (!entry.negate && entry.context.at(-1)?.[0] === 'key' && t[0] === 'key-string' && t.length > 1) {
+      out.push({ context: entry.context.map(c => [...c]), line: ['key-string'], value: t.slice(1).join(' ') });
+    }
     if (entry.negate || entry.context.at(-1)?.[0] !== 'interface' || t[0] !== 'ip' || t[1] !== 'ospf') continue;
     const at = t[2] === 'authentication-key' ? 3 : t[2] === 'message-digest-key' && t[4] === 'md5' ? 5 : undefined;
     if (at !== undefined && t.length > at) out.push({ context: entry.context.map((c) => [...c]), line: t.slice(0, at), value: t.slice(at).join(' ') });
