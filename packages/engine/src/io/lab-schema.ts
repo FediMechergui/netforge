@@ -398,6 +398,7 @@ function buildLabSchemas() {
       {
         cut: obj({ a: device, b: device, aPort: port.optional(), bPort: port.optional() }).optional(),
         powerOff: device.optional(),
+        reload: device.optional(),
         shutdown: obj({ device, port }).optional(),
         clock: obj({ device, unixMs: integer(LAB_CLOCK_MIN_MS, LAB_CLOCK_MAX_MS) }).optional(),
         config: obj({ device, lines: list(line) }).optional(),
@@ -406,7 +407,7 @@ function buildLabSchemas() {
     )
     .strict()
     .superRefine((f, ctx) => {
-      if (Object.keys(f).length !== 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must name exactly one fault: cut, powerOff, shutdown, clock or config' });
+      if (Object.keys(f).length !== 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must name exactly one fault: cut, powerOff, reload, shutdown, clock or config' });
     })
     .transform((f) => f as LabFault);
   const after = list(labFault);
@@ -1028,6 +1029,7 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
       named(f.cut.a, [...path, 'cut', 'a']);
       named(f.cut.b, [...path, 'cut', 'b']);
     } else if ('powerOff' in f) named(f.powerOff, [...path, 'powerOff']);
+    else if ('reload' in f) named(f.reload, [...path, 'reload']);
     else if ('shutdown' in f) named(f.shutdown.device, [...path, 'shutdown', 'device']);
     else if ('clock' in f) named(f.clock.device, [...path, 'clock', 'device']);
     else if ('config' in f) named(f.config.device, [...path, 'config', 'device']);

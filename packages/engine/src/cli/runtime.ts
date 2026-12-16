@@ -207,6 +207,7 @@ export const MSG_REMOTE_DEPTH = `% Remote sessions nest at most ${REMOTE_DEPTH_C
  * vty daemon).
  */
 export interface CliRuntimeDepsP3 extends Omit<CliRuntimeDeps, 'resume'> {
+  prepareReplacement?(dev: DeviceRuntime, text: string): import('../contracts/config.js').ConfigAst | string;
   resume?: { sessions: number; headless: number; remote?: number };
   remoteOutput?(device: DeviceId, ev: VtyOutputEvent, now: SimTime): void;
 }
@@ -974,6 +975,8 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       setConfigRegister: (value) => dev.setConfigRegister?.(value) ?? false,
       rommonBoot: () => dev.rommonBoot?.(now) ?? false,
       runningImage: () => dev.runningImage?.(),
+      recovery: dev.recovery,
+      prepareReplacement: (text) => deps.prepareReplacement?.(dev, text) ?? 'This session has no validation environment.',
       mergeConfig: (text) => configure(dev.id, text.split('\n'), { indentation: true, stopOnError: false }),
     };
     return ctx;

@@ -637,9 +637,9 @@ describe('wrong documents are refused with readable messages', () => {
       expect(errorsAfter((d) => (d.tasks[1].assertions[0].then = [follow])), follow.kind).toEqual([`tasks[1].assertions[0].then[0].kind: ${FOLLOW_UP_REFUSAL}`]);
     }
     expect(errorsAfter((d) => (d.tasks[1].assertions[0].after = [{ powerOff: 'PC1', shutdown: { device: 'R1', port: 'Gi0/0' } }]))).toEqual([
-      'tasks[1].assertions[0].after[0]: must name exactly one fault: cut, powerOff, shutdown, clock or config',
+      'tasks[1].assertions[0].after[0]: must name exactly one fault: cut, powerOff, reload, shutdown, clock or config',
     ]);
-    expect(errorsAfter((d) => (d.tasks[1].assertions[0].after = [{}]))).toEqual(['tasks[1].assertions[0].after[0]: must name exactly one fault: cut, powerOff, shutdown, clock or config']);
+    expect(errorsAfter((d) => (d.tasks[1].assertions[0].after = [{}]))).toEqual(['tasks[1].assertions[0].after[0]: must name exactly one fault: cut, powerOff, reload, shutdown, clock or config']);
   });
 
   it('refuses wrong tasks: duplicate ids, unknown or circular dependencies, no assertions, bad points', () => {

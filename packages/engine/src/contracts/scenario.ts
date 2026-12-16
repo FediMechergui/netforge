@@ -82,6 +82,8 @@ export type LabFault =
    */
   | { cut: { a: string; b: string; aPort?: string; bPort?: string } }
   | { powerOff: string }
+  /** Reload from saved configuration in the grader's isolated world. */
+  | { reload: string }
   | { shutdown: { device: string; port: string } }
   /** Step just this device's simulated clock in the grading copy, without changing simulation time. */
   | { clock: { device: string; unixMs: number } }

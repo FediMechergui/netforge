@@ -1,6 +1,28 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-config-archive': [
+    '## The route that survived a restore', '',
+    'A warehouse router reaches an order server through a /24 route. A maintenance change adds a /32 for one server via a temporary next hop. The next hop disappears when the contractor leaves. The /24 still looks healthy, yet orders stop arriving. Which route wins for that one address?', '',
+    'The /32 is more specific. A merge replays the commands in the backup. If the backup contains the /24 and omits the /32, replaying it can leave both entries active. Replacing the configuration removes the extra route. A second stale route can expose a network that should stay private, even while every ordinary connectivity test passes.', '',
+    '## Separate the three copies', '',
+    '- The running configuration controls the current forwarding and management state.',
+    '- The startup configuration is read at the next boot. Saving a bad running state here makes that mistake persistent.',
+    '- An archive holds numbered recovery points. Keep a pre-change copy and a verified post-change copy. On these devices internal flash and USB use independent names and capacities.', '',
+    'Here is an example from a different warehouse. Enter the first group in global configuration mode. Set a retention limit that leaves room for both sides of the change.', '',
+    '```', 'archive', ' path usbflash0:warehouse', ' maximum 5', ' exit', 'end', 'archive config', 'show archive', 'dir usbflash0:', '```', '',
+    'The first version is warehouse-1. Future versions use higher numbers. Once a new version has been written and checked, the device rotates older versions under that prefix. The optional write-memory setting also archives future saves. An archive may contain recoverable credentials. Treat all copies as sensitive and use only classroom values.', '',
+    '## Read a change in the right direction', '',
+    '```', 'show archive config differences running-config flash:planned.cfg', '```', '',
+    'Read from the first argument toward the second. A minus sign marks a removal. A plus sign marks a setting to apply. Check the interface or routing context above each command. Reverse the order and the interpretation changes. A successful comparison establishes the content of the change. Service tests establish its effect.', '',
+    '## Give yourself a way back', '',
+    'NetForge validates a complete file on a disconnected instance of the same model and tests the reverse change there. A refused file leaves the original running configuration intact. A valid file can still remove a needed service path. Keep the console available while checking both the allowed and restricted destinations.', '',
+    '```', 'configure replace flash:planned.cfg force time 3', 'show archive config rollback timer', 'show ip route 192.0.2.25', '```', '',
+    'The force option skips the question. The timer gives the operator three simulated minutes. If the service checks fail, use `configure revert now`. If nobody confirms, the device reverts at the deadline. A fast-forward or Run to idle can cross that deadline. You can restart the timer with `configure revert timer 3`.', '',
+    'Once both paths behave correctly, use `configure confirm` to keep the replacement in RAM. Save a new version with `archive config` and update NVRAM with `write memory`. Compare running-config with startup-config and check the service again after a restart.', '',
+    '## Check your reasoning', '',
+    'The order service works after a confirmed replacement. Payroll is still reachable from the warehouse. Should you save? No. The negative test has failed. Check for an unwanted route, restore the previous version if necessary and correct the proposed change before you save it.',
+  ].join('\n'),
   'encor-assurance': [
     "## Did the other eleven updates disappear?",
     "",

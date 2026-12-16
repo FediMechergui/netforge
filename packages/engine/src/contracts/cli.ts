@@ -97,6 +97,7 @@ export type CliMode =
   | 'config-nd-inspection'
   | 'config-time-range'
   | 'config-ip-sla'
+  | 'config-archive'
   | 'config-track'
   | 'config-route-map'
   | 'config-keychain'
@@ -576,6 +577,8 @@ export interface CommandCtx {
   runningImage?(): { readonly file: string; readonly version: string } | undefined;
   /** @since P3c (optional by meaning) Merge file text through the validated headless CLI; absent on standalone handler contexts. */
   mergeConfig?(text: string): ConfigureResult;
+  readonly recovery?: import('./recovery.js').RecoveryStore;
+  prepareReplacement?(text: string): ConfigAst | string;
 }
 
 export interface CommandOutcome {
@@ -625,6 +628,7 @@ export const MODE_PROMPT: Readonly<Record<string, string>> = {
   'config-nd-inspection': '(config-nd-inspection)#',
   'config-time-range': '(config-time-range)#',
   'config-ip-sla': '(config-ip-sla)#',
+  'config-archive': '(config-archive)#',
   'config-track': '(config-track)#',
   'config-route-map': '(config-route-map)#',
   'config-keychain': '(config-keychain)#',
@@ -700,6 +704,7 @@ export const MODES: Readonly<Record<string, ModeDef>> = Object.freeze({
   'config-nd-inspection': { name: 'config-nd-inspection', class: 'config', parent: 'config', prompt: '(config-nd-inspection)#', contextKey: 'ipv6 nd inspection policy', grammars: ['nfos'] },
   'config-time-range': { name: 'config-time-range', class: 'config', parent: 'config', prompt: '(config-time-range)#', contextKey: 'time-range', grammars: ['nfos'] },
   'config-ip-sla': { name: 'config-ip-sla', class: 'config', parent: 'config', prompt: '(config-ip-sla)#', contextKey: 'ip sla', grammars: ['nfos'] },
+  'config-archive': { name: 'config-archive', class: 'config', parent: 'config', prompt: '(config-archive)#', contextKey: 'archive', grammars: ['nfos'] },
   'config-track': { name: 'config-track', class: 'config', parent: 'config', prompt: '(config-track)#', contextKey: 'track', grammars: ['nfos'] },
   'config-route-map': { name: 'config-route-map', class: 'config', parent: 'config', prompt: '(config-route-map)#', contextKey: 'route-map', grammars: ['nfos'] },
   'config-keychain': { name: 'config-keychain', class: 'config', parent: 'config', prompt: '(config-keychain)#', contextKey: 'key chain', grammars: ['nfos'] },

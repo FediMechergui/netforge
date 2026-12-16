@@ -62,12 +62,12 @@ import type { ConfigNode } from '../contracts/config.js';
 import type { ProcessName, SessionId } from '../contracts/ids.js';
 import { UDP_PORT_TFTP, type FieldValue } from '../contracts/pdu.js';
 import type { Action, DebugEvent, Process, ProcessCtx, ProcessRequest, StateView } from '../contracts/process.js';
-import { IMAGE_HEADER_BYTES, IMAGE_TRANSFER_SCALE, type FileSystemId } from '../contracts/storage.js';
+import { IMAGE_HEADER_BYTES, IMAGE_TRANSFER_SCALE, usbWriteProblem, type FileSystemId } from '../contracts/storage.js';
 import { SEC, type SimTime } from '../contracts/time.js';
 import type { ProcessEvent, SocketErrorCode, SocketId, TftpResultEvent } from '../contracts/transport.js';
 import { configTextLinesOf } from '../cli/config-text.js';
 import { NVRAM_STARTUP_CONFIG, flashUsedBytes, flashWriteProblem, isStoredFileName, storageWriteProblem } from '../device/device.js';
-import { imageHeaderNominalBytes } from '../io/schema.js';
+import { imageHeaderNominalBytes, MAX_TOPOLOGY_FILES_PER_DEVICE } from '../io/schema.js';
 import { TFTP_ERROR, TFTP_MODE_OCTET, TFTP_OPCODE, tftpCodec } from '../pdu/codecs/tftp.js';
 import { dormantTransportEligible, transportHoldRequest } from './ip-upper.js';
 
@@ -668,7 +668,11 @@ export function createTftp(): Process {
       const name = t.role === 'server' ? t.file : local !== undefined && 'fs' in local ? local.path : undefined;
       if (fs !== undefined && fs !== 'nvram' && name !== undefined) {
         const content = new TextDecoder().decode(concat([...t.chunks, data], t.received + data.length));
-        const problem = storageWriteProblem(ctx.files(fs).map((f) => f.path), name, content);
+        const files = ctx.files(fs);
+        const problem = storageWriteProblem(files.map((f) => f.path), name, content) ??
+          (fs === 'usbflash0' ? usbWriteProblem(files, name, imageHeaderNominalBytes(content) ?? new TextEncoder().encode(content).length) : undefined) ??
+          ((fs === 'usbflash0' || fs === 'flash') && !files.some(f => f.path === name) &&
+            ctx.files('flash').length + ctx.files('usbflash0').length >= MAX_TOPOLOGY_FILES_PER_DEVICE ? 'device file limit reached' : undefined);
         if (problem !== undefined) return [packet(t.socket, t.peer, t.peerPort as number, errorFields(TFTP_ERROR.diskFull, problem)), ...abort(ctx, t, problem)];
       }
     }

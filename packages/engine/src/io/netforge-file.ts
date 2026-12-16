@@ -143,6 +143,10 @@ function canonicalDevice(d: TopologyDevice, withConfig: boolean): TopologyDevice
   if (d.files !== undefined && d.files.length > 0) out.files = d.files.map(canonicalFile);
   // @since P3c [S31] (1.4): the configuration register after `files`; an `nvram` without a register is no content
   if (d.nvram !== undefined && d.nvram.configRegister !== undefined) out.nvram = { configRegister: d.nvram.configRegister };
+  if (d.rollback !== undefined) {
+    const { url, before, remainingNs } = d.rollback;
+    out.rollback = { url, before, remainingNs };
+  }
   if (d.endpoint !== undefined) out.endpoint=canonicalSecurity(parsePersistedEndpoint(d.endpoint));
   return out;
 }
@@ -153,7 +157,7 @@ function canonicalDevice(d: TopologyDevice, withConfig: boolean): TopologyDevice
  */
 function canonicalFile(f: NonNullable<TopologyDevice['files']>[number]): NonNullable<TopologyDevice['files']>[number] {
   if (f.fs === undefined && f.nominalBytes === undefined) return { path: f.path, content: f.content };
-  const out: { path: string; content: string; fs?: 'flash'; nominalBytes?: number } = { path: f.path, content: f.content };
+  const out: { path: string; content: string; fs?: 'flash' | 'usbflash0'; nominalBytes?: number } = { path: f.path, content: f.content };
   if (f.fs !== undefined) out.fs = f.fs;
   if (f.nominalBytes !== undefined) out.nominalBytes = f.nominalBytes;
   return out;

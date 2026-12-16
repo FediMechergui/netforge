@@ -575,8 +575,11 @@ export function storedFilesOf(dev: object): readonly StoredFileMeta[] {
  */
 export function deviceStorageOf(dev: object): DeviceStorageView[] | undefined {
   const files = storedFilesOf(dev);
-  if (files.length === 0) return undefined;
-  return [{ fs: STORAGE_FS, files: files.map((f) => ({ fs: f.fs, path: f.path, size: f.size, modifiedAt: f.modifiedAt })) }];
+  const views: DeviceStorageView[] = [];
+  if (files.length) views.push({ fs: STORAGE_FS, files: files.map(f => ({ fs: f.fs, path: f.path, size: f.size, modifiedAt: f.modifiedAt })) });
+  const usb = (dev as FileStoreReader).files?.('usbflash0');
+  if (usb?.length) views.push({ fs: 'usbflash0', files: usb.map(f => ({ ...f })) });
+  return views.length ? views : undefined;
 }
 
 /** Structured-clone-safe snapshot of one device (§3.14 device additions). */
@@ -625,6 +628,8 @@ export function buildDeviceSnapshot(dev: DeviceRuntime, now: SimTime, sources: S
   // P3 (§2.8, optional by meaning): appended last, absent in every P1/P2 golden world
   const clock = deviceClockSnapshot(dev, now);
   if (clock !== undefined) s.clock = clock;
+  const recovery = dev.recovery?.view();
+  if (recovery) s.recovery = recovery;
   const storage = deviceStorageOf(dev);
   if (storage !== undefined) s.storage = storage;
   return s;

@@ -62,7 +62,7 @@ import type { PortId } from '../contracts/ids.js';
 import { MEDIA, type MediaType } from '../contracts/link.js';
 import type { PortSpec } from '../contracts/port.js';
 import { TopologyLoadError, type TopologyLoadProblem } from '../contracts/simulation.js';
-import { IMAGE_HEADER_BYTES } from '../contracts/storage.js';
+import { IMAGE_HEADER_BYTES, USB_CAPACITY } from '../contracts/storage.js';
 import {
   LATEST_TOPOLOGY_SCHEMA_ID,
   NETFORGE_FORMAT_VERSION,
@@ -393,7 +393,35 @@ export const topologyDeviceSchemaV14 = topologyDeviceSchema.extend({
   nvram: topologyNvramSchema.optional(),
 });
 
+// Keep the 1.4 file grammar closed. A USB volume first appears in a 1.5 document.
+const usbFile = topologyFileSchema.extend({
+  fs: z.literal('usbflash0'),
+  nominalBytes: z.number().int().min(1).max(USB_CAPACITY).optional(),
+}).superRefine((file, ctx) => {
+  if (file.nominalBytes !== undefined && file.nominalBytes !== imageHeaderNominalBytes(file.content))
+    ctx.addIssue({ code: 'custom', path: ['nominalBytes'], message: 'USB image size does not match the file header' });
+});
+const filesV15 = z.array(z.union([topologyFileSchemaV14, usbFile])).max(MAX_TOPOLOGY_FILES_PER_DEVICE)
+  .superRefine((files, ctx) => {
+    const seen = new Set<string>();
+    let used = 0;
+    for (const [index, file] of files.entries()) {
+      const id = (file.fs ?? 'files') + ':' + file.path;
+      if (seen.has(id)) ctx.addIssue({ code: 'custom', path: [index, 'path'], message: 'Duplicate file ' + id });
+      seen.add(id);
+      if (file.fs === 'usbflash0') used += imageHeaderNominalBytes(file.content) ?? new TextEncoder().encode(file.content).length;
+    }
+    if (used > USB_CAPACITY) ctx.addIssue({ code: 'custom', message: 'Files exceed the USB volume capacity' });
+  });
+
 const topologyDeviceSchemaV15=topologyDeviceSchemaV14.extend({
+  files: filesV15.optional(),
+  rollback: z.object({
+    url: z.string().max(270).regex(/^(?:(?:flash|usbflash0):[^/\\:\s]{1,255}|(?:nvram:)?startup-config)$/),
+    before: z.string().max(MAX_CONFIG_CHARS).refine(text => /^hostname \S+\s*$/m.test(text) && /\nend\s*$/.test(text),
+      'A rollback needs a complete saved configuration'),
+    remainingNs: z.number().int().min(0).max(120 * 60 * 1_000_000_000),
+  }).strict().optional(),
   endpoint:z.unknown().transform((value,ctx)=>{
     try{return parsePersistedEndpoint(value);}catch(error){ctx.addIssue({code:'custom',message:error instanceof Error?error.message:'Invalid endpoint state.'});return z.NEVER;}
   }).optional(),
@@ -912,6 +940,10 @@ export function validateTopologyAgainstCatalog(t: Topology, catalog: DeviceCatal
       // @since P3 [S32]: the `files:` store belongs to hosts only (D21)
       problems.push({ device: d.id, message: `${deviceLabel(d)} carries files, but a ${model.model} has no files: store (only hosts keep files)` });
     }
+    if (d.rollback && (!model.storage || d.power === false || !d.runningConfig))
+      problems.push({ device: d.id, message: deviceLabel(d) + ' needs a powered storage device and running configuration for rollback' });
+    if (model.storage === undefined && files.some(f => f.fs === 'usbflash0'))
+      problems.push({ device: d.id, message: deviceLabel(d) + ' has no usbflash0: file system' });
     if (model.storage === undefined && files.some((f) => f.fs === 'flash')) {
       // @since P3c [S29]: flash: belongs to the models with `DeviceModel.storage` (routers and switches)
       problems.push({ device: d.id, message: `${deviceLabel(d)} carries flash: files, but a ${model.model} has no flash: file system` });

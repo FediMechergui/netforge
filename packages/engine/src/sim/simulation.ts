@@ -184,6 +184,7 @@ import { createTraceRing } from '../trace/ring.js';
 import { createPduFactory, type PduFactoryImpl } from '../pdu/factory.js';
 import { createCatalog } from '../device/catalog.js';
 import { createDevice } from '../device/device.js';
+import { applyReplacement } from '../device/recovery.js';
 import type { LinkModelImpl } from '../link/link.js';
 import { PROCESS_FACTORIES } from '../protocols/index.js';
 import { createCliRuntime } from '../cli/runtime.js';
@@ -448,7 +449,50 @@ export function createSimulation(opts: SimulationOptions): Simulation {
    * `SimEvent remoteOutput` and delivered by `deliverVtyOutput` in that event's own dispatch, a fresh top-level
    * `applyActions` with its own budget, in production order (W2 fix, verified finding 5).
    */
+  // Validate off-network. No emitted packet, allocated session, clock change or trace belongs to the learner's world.
+  function prepareReplacement(dev: DeviceRuntime, text: string): import('../contracts/config.js').ConfigAst | string {
+    const lines = text.trimEnd().split(/\r?\n/);
+    if (lines.length > 4096 || text.length > MAX_TOPOLOGY_FILE_CHARS) return 'Configuration exceeds the validation budget.';
+    if (lines.pop()?.trim() !== 'end' || !lines.some(l => /^hostname \S+\s*$/.test(l)))
+      return 'Use a complete configuration with a hostname and a final end line.';
+    if (lines.some(l => /^\s*(?:do|end|exit|configure|reload|copy|delete|write|config-register)\b/i.test(l)))
+      return 'Interactive commands cannot appear in a replacement.';
+    try {
+      const sandbox = createSimulation({ seed: 1, catalog, traceCapacity: 256 });
+      const model: TopologyDevice = {
+        id: dev.id, type: dev.spec.type, name: dev.spec.name, position: { logical: [0, 0] },
+        modules: [...dev.modules].map(([slot, module]) => ({ slot, module })),
+      };
+      const files: TopologyFile[] = [];
+      for (const meta of dev.files?.('flash') ?? []) {
+        const f = dev.readFile?.('flash', meta.path);
+        if (f) files.push({ path: f.path, content: f.content, fs: 'flash' });
+      }
+      if (files.length) model.files = files;
+      const topo: Topology = { schema: TOPOLOGY_SCHEMA_ID, seed: 1, devices: [model], links: [] };
+      if (world.profile !== 'P1') topo.profile = world.profile;
+      topo.schema = schemaIdFor(topo);
+      const boot = (runningConfig?: string) => {
+        sandbox.loadTopology({ ...topo, devices: [{ ...model, runningConfig }] });
+        sandbox.runFor(dev.model.bootNs + 1);
+        return sandbox.device(dev.id)!;
+      };
+      boot();
+      const validated = sandbox.configure(dev.id, lines, { indentation: true, stopOnError: true });
+      if (!validated.ok) return 'Invalid configuration at line ' + ((validated.lines.find(l => !l.ok)?.index ?? 0) + 1) + '.';
+      const target = boot(text).running.clone();
+      const probe = boot(dev.running.render());
+      const before = probe.running.clone();
+      if (before.render() !== dev.running.render() || !applyReplacement(probe, target) || !applyReplacement(probe, before))
+        return 'Replacement cannot be applied and reversed cleanly on this device.';
+      return target;
+    } catch {
+      return 'Unable to validate this configuration on the selected hardware.';
+    }
+  }
+
   const cliCore = createCliRuntime({
+    prepareReplacement,
     device: (id) => world.devices.get(id),
     catalog,
     trace: sink,
@@ -864,6 +908,7 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       // (`onBoot` latches the register on a model with storage; a 1.3 document carries none, so DEFAULT_CONFIG_REGISTER
       // stays). The load gate refused a register on a model without nvram:, so the write is never a silent no-op.
       if (d.nvram?.configRegister !== undefined) w.devices.get(d.id)?.setConfigRegister?.(d.nvram.configRegister);
+      if (d.rollback) w.devices.get(d.id)?.recovery?.restoreOnBoot(d.rollback);
     }
     for (const l of topo.links) {
       const spec: AddLinkSpec = { id: l.id, a: l.a, b: l.b, media: l.media, lengthM: l.length_m ?? DEFAULT_LINK_LENGTH_M };
@@ -924,6 +969,11 @@ export function createSimulation(opts: SimulationOptions): Simulation {
       const startup = dev.bootedAt !== undefined ? dev.startup?.render() : (dev.startup?.render() ?? dev.spec.startupConfig);
       if (startup !== undefined) d.config = startup;
       if (dev.bootedAt !== undefined) d.runningConfig = dev.running.render();
+      const rollback = dev.recovery?.checkpoint(w.scheduler.now);
+      if (rollback) {
+        d.rollback = rollback;
+        if (d.runningConfig === undefined && dev.spec.runningConfig !== undefined) d.runningConfig = dev.spec.runningConfig;
+      }
       if ((dev.model.slots ?? []).length > 0) {
         const installed: ModuleInstall[] = [];
         for (const [slot, module] of dev.modules) installed.push({ slot, module });
@@ -948,6 +998,10 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         const f = dev.readFile?.('flash', m.path);
         if (f === undefined) continue;
         files.push(m.nominalBytes === undefined ? { path: m.path, content: f.content, fs: 'flash' } : { path: m.path, content: f.content, fs: 'flash', nominalBytes: m.nominalBytes });
+      }
+      for (const m of dev.files?.('usbflash0') ?? []) {
+        const f = dev.readFile?.('usbflash0', m.path);
+        if (f) files.push({ path: m.path, content: f.content, fs: 'usbflash0', ...(m.nominalBytes === undefined ? {} : { nominalBytes: m.nominalBytes }) });
       }
       if (files.length > 0) d.files = files;
       // P3c [S31] (1.4): the persistent register (the one the next boot reads), only when it is not the default, so a
@@ -986,7 +1040,7 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     if (w.profile !== 'P1') {
       topo.profile = w.profile;
       topo.schema = schemaIdFor(topo);
-    } else if (topo.security!==undefined || devices.some((d) => d.files !== undefined || d.nvram !== undefined || d.endpoint!==undefined)) {
+    } else if (topo.security!==undefined || devices.some((d) => d.files !== undefined || d.nvram !== undefined || d.rollback !== undefined || d.endpoint!==undefined)) {
       // [S32] a P1 world loaded from a 1.3 document with files keeps them, in the schema that can express them;
       // P3c (ruling RC5 (f)): likewise a P1 world with a flash file or a register (1.4)
       topo.schema = schemaIdFor(topo);
@@ -1352,6 +1406,9 @@ export function createSimulation(opts: SimulationOptions): Simulation {
         delete w.securityWake;
         w.security.dispatch(at);
         securityPowerToDevices(w);
+        return;
+      case 'configRevert':
+        w.devices.get(ev.device)?.recovery?.expire(ev.seq, at);
         return;
       case 'timer':
         w.devices.get(ev.device)?.onTimer(ev.process, ev.key, at);

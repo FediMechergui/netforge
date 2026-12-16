@@ -31,6 +31,21 @@ describe('file transfer and image commands', () => {
     expect(w.sim.device('r')!.startup!.render()).toBe(original);
     w.cmd('del r1-backup', w.host); expect(w.sim.device('s')!.readFile!('files', 'r1-backup')).toBeUndefined();
   });
+  it('transfers a backup between a simulated TFTP server and the USB volume without touching internal flash', () => {
+    const w = world();
+    w.cmd('service tftp on', w.host);
+    const device = w.sim.device('r')!, before = device.running.render();
+    w.cmd('copy running-config usbflash0:local.cfg');
+    expect(w.cmd('copy usbflash0:local.cfg tftp://10.0.0.100/offsite.cfg').busy).toBe(true);
+    w.sim.runFor(5 * SEC);
+    expect(w.sim.device('s')!.readFile!('files', 'offsite.cfg')?.content).toBe(before);
+    w.cmd('delete usbflash0:local.cfg');
+    expect(w.cmd('copy tftp://10.0.0.100/offsite.cfg usbflash0:restored.cfg').busy).toBe(true);
+    w.sim.runFor(5 * SEC);
+    expect(device.readFile!('usbflash0', 'restored.cfg')?.content).toBe(before);
+    expect(device.files!('flash')).toHaveLength(0);
+    expect(device.running.render()).toBe(before);
+  });
   it('copies, lists, hashes and deletes local files without changing the configuration register text', () => {
     const w = world(); const config = w.sim.device('r')!.running.render();
     w.cmd('copy running-config flash:backup.cfg');

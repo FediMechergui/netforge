@@ -178,6 +178,9 @@ function applyFaults(clone: Simulation, faults: readonly ResolvedFault[]): strin
       case 'cut':
         clone.injectFault(clone.now, { id: `lab-after-cut:${f.link}`, kind: 'cable-cut', target: { link: f.link } });
         break;
+      case 'reload':
+        clone.device(f.device)?.reload(clone.now);
+        break;
       case 'power':
         clone.injectFault(clone.now, { id: `lab-after-power:${f.device}`, kind: 'power-loss', target: { device: f.device } });
         break;

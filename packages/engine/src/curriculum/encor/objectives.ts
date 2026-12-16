@@ -25,6 +25,11 @@ function assurance(task: string, text: string, ...requires: string[]): EncorObje
     task, text, prerequisites: requires.map(id => 'P5.ENCOR.assurance.' + id), fidelity: 'simulated' };
 }
 
+function recovery(task: string, text: string, ...requires: string[]): EncorObjective {
+  return { id: 'P5.ENCOR.archive.' + task, course: 'encor', lesson: 'encor-config-archive', lab: 'encor-config-archive',
+    task, text, prerequisites: requires.map(id => 'P5.ENCOR.archive.' + id), fidelity: 'simulated' };
+}
+
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   { id: 'P5.ENCOR.tracking.join', text: 'Join the user-facing gateway group before tracking service availability.', course: 'encor',
     lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'join-group', prerequisites: ['P5.ENCOR.first-hop.membership'], fidelity: 'simulated' },
@@ -186,6 +191,11 @@ export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
     course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'policy', prerequisites: ['P5.ENCOR.pbr.track'], fidelity: 'simulated' },
   { id: 'P5.ENCOR.pbr.failover', text: 'Observe policy fallback and restoration when only the remote link fails.',
     course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'failover', prerequisites: ['P5.ENCOR.pbr.policy'], fidelity: 'simulated' },
+  recovery('protect', 'Preserve the exact pre-change state on a bounded archive volume.'),
+  recovery('compare', 'Identify route removals in the correct comparison direction.', 'protect'),
+  recovery('revert', 'Use a timed change window to restore the preceding state explicitly.', 'compare'),
+  recovery('repair', 'Confirm a replacement that restores the permitted path and closes the restricted path.', 'revert'),
+  recovery('restart', 'Verify the archived and saved repair through a cold restart.', 'repair'),
   assurance('time', 'Bind a trusted symmetric key to a time association and verify its source.'),
   assurance('trust', 'Reject unsigned fallback time while keeping the service path available.', 'time'),
   assurance('flows', 'Collect an unsampled ingress flow at a remote IPFIX listener.'),

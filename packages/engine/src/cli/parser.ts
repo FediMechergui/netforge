@@ -760,7 +760,7 @@ export function isHostName(text: string): boolean {
  */
 export function normalizeUrl(text: string): string | null {
   // P3c flat device stores and the interactive TFTP destination have no authority.
-  const local = /^(flash|nvram):([^\s/\\:\x00-\x1f]*)$/i.exec(text);
+  const local = /^(flash|usbflash0|nvram):([^\s/\\:\x00-\x1f]*)$/i.exec(text);
   if (local) return local[2]!.length <= 255 ? `${local[1]!.toLowerCase()}:${local[2]}` : null;
   if (/^tftp:$/i.test(text)) return 'tftp:';
   if (text.length === 0 || /[\s"<>\\^`{|}]/.test(text)) return null;

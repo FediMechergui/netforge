@@ -94,4 +94,13 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
       theory: '', lab: 'encor-assurance', estimatedMinutes: 35, topic: 'Network assurance',
     }],
   },
+  {
+    id: 'encor-change-safety', title: 'Configuration recovery',
+    summary: 'Review a proposed change, rehearse a rollback and keep a verified recovery point on separate storage.',
+    lessons: [{
+      id: 'encor-config-archive', title: 'Recover the dispatch desk without reopening payroll',
+      outcome: 'Keep a numbered backup, distinguish replacement from merge, rehearse rollback and test saved routing policy after a restart.',
+      theory: '', lab: 'encor-config-archive', estimatedMinutes: 35, topic: 'Change safety',
+    }],
+  },
 ];

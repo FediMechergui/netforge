@@ -1,21 +1,22 @@
 /** Files and recovery operate on the device store and the simulated TFTP daemon. */
 import type { CommandCtx, CommandHandler, CommandOutcome } from '../../contracts/cli.js';
-import type { FileSystemId } from '../../contracts/storage.js';
+import { usbWriteProblem, type FileSystemId } from '../../contracts/storage.js';
 import { CLI_MESSAGES } from '../../contracts/cli.js';
 import { md5Hex } from '../../core/md5.js';
 import { flashWriteProblem, isStoredFileName, storageWriteProblem } from '../../device/device.js';
 import { configTextLinesOf } from '../config-text.js';
-import { imageHeaderNominalBytes } from '../../io/schema.js';
+import { imageHeaderNominalBytes, MAX_TOPOLOGY_FILES_PER_DEVICE } from '../../io/schema.js';
 import { normalizeUrl } from '../parser.js';
 import { FILES_HANDLERS as H } from '../grammar/files.js';
 import { outcomeOf } from './common.js';
+import { archiveCommands } from './recovery.js';
 
 type Local = { fs: FileSystemId; path: string } | { config: 'running' | 'startup' };
 type Remote = { server?: string; path?: string };
 const missing = (file: string): CommandOutcome => ({ error: CLI_MESSAGES.fileNotFound.replace('{file}', file) });
 function localOf(text: string): Local | undefined {
   if (text === 'running-config' || text === 'startup-config') return { config: text === 'running-config' ? 'running' : 'startup' };
-  const m = /^(flash|nvram):([^/\\:\s]*)$/.exec(text);
+  const m = /^(flash|usbflash0|nvram):([^/\\:\s]*)$/.exec(text);
   if (m === null) return undefined;
   return { fs: m[1] as FileSystemId, path: m[2]! };
 }
@@ -65,6 +66,14 @@ function writeLocal(ctx: CommandCtx, destination: Local, content: string): Comma
     const problem = storageWriteProblem((ctx.files?.(loc.fs) ?? []).map((f) => f.path), loc.path, content);
     if (problem !== undefined) return { error: `% ${problem}.` };
   }
+  if (loc.fs === 'flash' || loc.fs === 'usbflash0') {
+    const count = (ctx.files?.('flash').length ?? 0) + (ctx.files?.('usbflash0').length ?? 0);
+    if (count >= MAX_TOPOLOGY_FILES_PER_DEVICE && !ctx.readFile?.(loc.fs, loc.path)) return { error: '% Device file limit reached.' };
+  }
+  if (loc.fs === 'usbflash0') {
+    const problem = usbWriteProblem(ctx.files?.(loc.fs) ?? [], loc.path, imageHeaderNominalBytes(content) ?? size);
+    if (problem) return { error: '% ' + problem };
+  }
   if (loc.fs === 'flash' && ctx.model.storage !== undefined) {
     const problem = flashWriteProblem(ctx.model.storage, ctx.files?.('flash') ?? [], loc.path, imageHeaderNominalBytes(content) ?? size);
     if (problem !== undefined) return { error: `% ${problem}.` };
@@ -88,20 +97,20 @@ const dir: CommandHandler = (ctx, args) => {
   if (listing === undefined) return { error: `% This device has no ${fs}: file system.` };
   return { output: [`Directory of ${fs}:`, 'Bytes  Name', ...[...listing.virtual, ...listing.files].map((f) => `${f.nominalBytes ?? f.size}  ${f.path}`), `${listing.used} bytes used${listing.capacity === undefined ? '' : `, ${listing.free} free (${listing.capacity} total)`}`].join('\n') };
 };
-const systems: CommandHandler = (ctx) => ({ output: ['File system  Capacity  Used  Free', ...(['flash', 'nvram', 'files'] as const).flatMap((fs) => {
+const systems: CommandHandler = (ctx) => ({ output: ['File system  Capacity  Used  Free', ...(['flash', 'nvram', 'usbflash0', 'files'] as const).flatMap((fs) => {
   const d = ctx.dir?.(fs); return d === undefined ? [] : [`${fs}:  ${d.capacity ?? 'unbounded'}  ${d.used}  ${d.free ?? 'unbounded'}`];
 })].join('\n') });
 const remove: CommandHandler = (ctx, args) => {
   const loc = localOf(args['file']!);
-  if (loc === undefined || !('fs' in loc) || loc.fs !== 'flash' || !validName(loc.path)) return { error: '% Delete requires flash:<file>.' };
-  if (ctx.model.storage?.image.file === loc.path || ctx.runningImage?.()?.file === loc.path) return { error: '% The running image cannot be deleted.' };
-  if (ctx.readFile?.('flash', loc.path) === undefined) return missing(args['file']!);
-  ctx.act([{ type: 'storage', op: 'delete', fs: 'flash', path: loc.path }]);
-  return { output: `Deleted flash:${loc.path}.` };
+  if (loc === undefined || !('fs' in loc) || (loc.fs !== 'flash' && loc.fs !== 'usbflash0') || !validName(loc.path)) return { error: '% Delete requires flash:<file> or usbflash0:<file>.' };
+  if (loc.fs === 'flash' && (ctx.model.storage?.image.file === loc.path || ctx.runningImage?.()?.file === loc.path)) return { error: '% The running image cannot be deleted.' };
+  if (ctx.readFile?.(loc.fs, loc.path) === undefined) return missing(args['file']!);
+  ctx.act([{ type: 'storage', op: 'delete', fs: loc.fs, path: loc.path }]);
+  return { output: `Deleted ${loc.fs}:${loc.path}.` };
 };
 const verify: CommandHandler = (ctx, args) => {
   const loc = localOf(args['file']!);
-  if (loc === undefined || !('fs' in loc) || loc.fs !== 'flash') return { error: '% Verify requires flash:<file>.' };
+  if (loc === undefined || !('fs' in loc) || (loc.fs !== 'flash' && loc.fs !== 'usbflash0')) return { error: '% Verify requires a flash or USB file.' };
   const content = readLocal(ctx, loc);
   return content === undefined ? missing(args['file']!) : { output: `MD5 (${args['file']}) = ${md5Hex(content)}` };
 };
@@ -121,4 +130,4 @@ const configure: CommandHandler = (ctx, args, negate) => {
 const register: CommandHandler = (ctx, args) => ctx.setConfigRegister?.(Number(args['value'])) ? { output: `Configuration register will be 0x${Number(args['value']).toString(16)} at the next boot.` } : { error: '% This device cannot store that configuration register.' };
 const boot: CommandHandler = (ctx) => ctx.rommonBoot?.() ? { output: 'Booting the selected image.' } : { error: '% This device is not halted in ROM monitor.' };
 const service: CommandHandler = (ctx, args) => outcomeOf(ctx.config(['service', args['service']!, args['state']!], false, []));
-export const filesHandlers: Readonly<Record<string, CommandHandler>> = { [H.filesCopy]: copy, [H.filesDir]: dir, [H.filesDelete]: remove, [H.filesSystems]: systems, [H.filesConfig]: configure, [H.filesVerify]: verify, [H.filesRegister]: register, [H.filesBoot]: boot, [H.filesService]: service };
+export const filesHandlers: Readonly<Record<string, CommandHandler>> = { [H.filesArchive]: archiveCommands, [H.filesCopy]: copy, [H.filesDir]: dir, [H.filesDelete]: remove, [H.filesSystems]: systems, [H.filesConfig]: configure, [H.filesVerify]: verify, [H.filesRegister]: register, [H.filesBoot]: boot, [H.filesService]: service };

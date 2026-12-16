@@ -19,7 +19,15 @@ import type { SimTime } from './time.js';
  * @since P3 [S32] The file systems a device has: hosts' `files:` only in P3a. 'flash' and 'nvram' @since P3c [S29]
  * (routers' and switches' stores; `nvram:` holds only a virtual `startup-config`).
  */
-export type FileSystemId = 'files' | 'flash' | 'nvram';
+export type FileSystemId = 'files' | 'flash' | 'nvram' | 'usbflash0';
+
+/** A separate simulated removable volume on storage-equipped NFOS devices. */
+export const USB_CAPACITY = 16 * 1024 * 1024;
+
+export function usbWriteProblem(files: readonly StoredFileMeta[], path: string, size: number): string | undefined {
+  const used = files.reduce((n, f) => n + (f.path === path ? 0 : f.nominalBytes ?? f.size), 0);
+  return used + size > USB_CAPACITY ? 'not enough space on usbflash0:' : undefined;
+}
 
 /** @since P3c [S30] An image copy moves `ceil(nominalBytes / IMAGE_TRANSFER_SCALE)` wire bytes. */
 export const IMAGE_TRANSFER_SCALE = 1024;
@@ -70,7 +78,7 @@ export interface TopologyFile {
   readonly path: string;
   readonly content: string;
   /** @since P3c (optional by meaning) [S29] The file system of a router's or switch's file; absent = 'files'. Schema 1.4 only. */
-  readonly fs?: 'flash';
+  readonly fs?: 'flash' | 'usbflash0';
   /** @since P3c (optional by meaning) [S30] An image file's nominal size. Schema 1.4 only. */
   readonly nominalBytes?: number;
 }

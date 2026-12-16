@@ -151,6 +151,7 @@ function solve(sim, name, solution) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'encor-config-archive': { commands: { EDGE: ['ip route 198.51.100.0 255.255.255.0 10.1.12.2'] }, missed: ['repair', 'restart'] },
   'encor-assurance': { commands: { EDGE: ['no ntp authenticate'] }, missed: ['trust'] },
   'encor-pbr': {
     commands: { EDGE: ['track 99 interface GigabitEthernet0/1 line-protocol', 'route-map EXPRESS permit 10',
@@ -187,15 +188,23 @@ async function verify(lab) {
   sim.runToIdle();
   const scores = [];
   const partial = afterSolution[lab.name];
-  const states = partial ? ['initial', 'solved', 'partial'] : ['initial', 'solved'];
+  const recovery = lab.name === 'encor-config-archive';
+  const states = recovery ? ['initial', 'unsaved', 'solved', 'partial'] : partial ? ['initial', 'solved', 'partial'] : ['initial', 'solved'];
   for (const state of states) {
-    if (state === 'solved') solve(sim, lab.name, solution);
+    if (state === 'unsaved') {
+      assert.equal(solution.EDGE.at(-1), 'do write memory');
+      solve(sim, lab.name, { EDGE: solution.EDGE.slice(0, -1) });
+    }
+    if (state === 'solved') solve(sim, lab.name, recovery ? { EDGE: solution.EDGE.slice(-1) } : solution);
     if (state === 'partial') solve(sim, lab.name, partial.commands);
     const topology = sim.exportTopology();
     const evidence = { topology, journal: sim.journal(), at: sim.position() };
     const local = engine.evaluateLab(sim, lab);
     if (state === 'solved') {
       assert.equal(local.score, local.total, 'Unmet tasks: ' + local.results.filter(entry => !entry.pass).map(entry => entry.task));
+    } else if (state === 'unsaved') {
+      assert.equal(local.score, 75);
+      assert.deepEqual(local.results.filter(entry => !entry.pass).map(entry => entry.task), ['restart']);
     } else if (state === 'partial') {
       assert.deepEqual(local.results.filter(entry => !entry.pass).map(entry => entry.task), partial.missed);
       assert.ok(local.score > 0 && local.score < local.total);

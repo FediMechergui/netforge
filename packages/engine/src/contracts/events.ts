@@ -46,6 +46,7 @@ export type SimEventBody =
    * keepalives, rescans, DHCP lease T1/T2/expiry, DHCP restart pause), so `runToIdle` does not wait for it.
    */
   | { kind: 'timer'; device: DeviceId; process: ProcessName; key: string; periodic?: boolean }
+  | { kind: 'configRevert'; device: DeviceId }
   /** Physical link went up/down (cable connect/disconnect, port shutdown, fault). */
   | { kind: 'linkState'; link: LinkId; up: boolean }
   /** A line was submitted on a CLI session (used when the UI drives the CLI through sim time). */

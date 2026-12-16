@@ -40,6 +40,7 @@ import type { InspectorTab } from '../store/types';
 import { CAPABILITY_VOCAB, GUI_PANEL_VOCAB, categoryLabel, portRoleLabel } from '../vocab/categories';
 import { CellTowerPanel } from './CellTowerPanel';
 import { ConfigView } from './ConfigView';
+import { RecoveryView } from './RecoveryView';
 import { FsmStrip } from './FsmStrip';
 import { HomeRouterPanel } from './HomeRouterPanel';
 import { PathControl } from './PathControl';
@@ -627,6 +628,7 @@ function ConfigTab({ device, highlight, nonce }: { device: DeviceSnapshot; highl
           {settings !== undefined ? ` (${GUI_PANEL_VOCAB[settings].label})` : ''} has stored.
         </div>
       )}
+      {device.recovery && <RecoveryView key={device.id} state={device.recovery} />}
       <ConfigView
         key={device.id}
         running={device.runningConfig}

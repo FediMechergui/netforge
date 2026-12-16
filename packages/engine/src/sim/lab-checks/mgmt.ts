@@ -5,7 +5,7 @@ import type { FactReader } from './facts.js';
 
 export const MGMT_FACT_READERS: Partial<Record<LabFactName, FactReader>> = {
   'storage.file': { type: 'number', source: 'device file-system listing (size in bytes)', read({ dev, subject }) {
-    const match = /^(flash|nvram|files):(.+)$/.exec(subject ?? '');
+    const match = /^(flash|usbflash0|nvram|files):(.+)$/.exec(subject ?? '');
     if (match === null) return { problem: 'storage.file needs a subject such as flash:backup.cfg or nvram:startup-config.' };
     const listing = dev.dir?.(match[1] as FileSystemId);
     return { value: listing === undefined ? undefined : [...listing.virtual, ...listing.files].find((file) => file.path === match[2])?.size };

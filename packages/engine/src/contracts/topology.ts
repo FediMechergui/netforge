@@ -131,6 +131,7 @@ export interface TopologyDevice {
    * DEFAULT_CONFIG_REGISTER (0x2102). Absent on every P1/P2/P3a document.
    */
   nvram?: { configRegister?: number };
+  rollback?: import('./recovery.js').SavedRollback;
   /** P4 (1.5): explicitly authored endpoint state on a model with the host capability. */
   endpoint?: PersistedEndpoint;
 }
@@ -228,7 +229,7 @@ export interface Topology {
  * its bytes.
  */
 export function schemaIdFor(t: Topology): TopologySchemaId {
-  if (t.security !== undefined || t.devices.some((d) => d.endpoint !== undefined)) return TOPOLOGY_SCHEMA_ID_1_5;
+  if (t.security !== undefined || t.devices.some((d) => d.endpoint !== undefined || d.rollback !== undefined || d.files?.some(f => f.fs === 'usbflash0'))) return TOPOLOGY_SCHEMA_ID_1_5;
   if (t.devices.some(hasV14Content)) return TOPOLOGY_SCHEMA_ID_1_4;
   if (t.profile === 'P3' || t.devices.some((d) => d.files !== undefined && d.files.length > 0)) return TOPOLOGY_SCHEMA_ID_1_3;
   return t.profile !== undefined ? TOPOLOGY_SCHEMA_ID_1_2 : TOPOLOGY_SCHEMA_ID_1_1;

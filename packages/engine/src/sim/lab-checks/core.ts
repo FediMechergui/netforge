@@ -714,6 +714,7 @@ function watchProbe(clone: Simulation, from: DeviceId, process: ProbeProcess): {
 export type ResolvedFault =
   | { readonly kind: 'cut'; readonly link: LinkId }
   | { readonly kind: 'power'; readonly device: DeviceId }
+  | { readonly kind: 'reload'; readonly device: DeviceId }
   | { readonly kind: 'clock'; readonly device: DeviceId; readonly unixMs: number }
   | { readonly kind: 'shutdown'; readonly device: DeviceId; readonly port: PortId }
   /** @since P3 A configuration fault: `lines` through the clone's `configure`, in the author's order. */
@@ -726,6 +727,8 @@ export function faultKey(f: ResolvedFault): string {
       return `cut:${f.link}`;
     case 'power':
       return `power:${f.device}`;
+    case 'reload':
+      return `reload:${f.device}`;
     case 'shutdown':
       return `shutdown:${f.device}|${f.port}`;
     case 'clock':
@@ -792,6 +795,10 @@ export function resolveFaults(sim: Simulation, faults: readonly LabFault[]): { o
         links = on.links;
       }
       for (const link of links) add({ kind: 'cut', link });
+    } else if ('reload' in f) {
+      const d = deviceNamed(sim, f.reload);
+      if (d === undefined) return { ok: false, detail: 'Unknown device for reload: ' + f.reload };
+      add({ kind: 'reload', device: d.id });
     } else if ('powerOff' in f) {
       const d = deviceNamed(sim, f.powerOff);
       if (d === undefined) return { ok: false, detail: `There is no device called ${f.powerOff} in this topology.` };
@@ -818,7 +825,7 @@ export function resolveFaults(sim: Simulation, faults: readonly LabFault[]): { o
       if (!Array.isArray(lines) || lines.some((l) => typeof l !== 'string')) return { ok: false, detail: 'A configuration fault is a list of configuration lines.' };
       configs.push({ kind: 'config', device: d.id, lines: [...(lines as string[])] });
     } else {
-      return { ok: false, detail: 'A fault for a connectivity check is a cut, powerOff, shutdown, clock or config.' };
+      return { ok: false, detail: 'A fault for a connectivity check is a cut, powerOff, reload, shutdown, clock or config.' };
     }
   }
   const keys = [...byKey.keys()].sort();

@@ -245,7 +245,8 @@ import type {
   StateView,
 } from '../contracts/process.js';
 import type { PortQosView } from '../contracts/snapshot.js';
-import { DEFAULT_CONFIG_REGISTER, type FileSystemId, type FileSystemListing, type StoredFile, type StoredFileInput, type StoredFileMeta } from '../contracts/storage.js';
+import { ConfigurationRecovery } from './recovery.js';
+import { DEFAULT_CONFIG_REGISTER, USB_CAPACITY, usbWriteProblem, type FileSystemId, type FileSystemListing, type StoredFile, type StoredFileInput, type StoredFileMeta } from '../contracts/storage.js';
 import type { L2ChangedEvent, LogRecordEvent } from '../contracts/transport.js';
 import { CHANNELS, type BssSettings, type ChannelWidthMhz, type RadioSettings, type RfBand, type WifiSecurity } from '../contracts/rf.js';
 import {
@@ -1071,6 +1072,7 @@ export function createDeviceTables(
 // ── the runtime ───────────────────────────────────────────────────────────────
 
 class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
+  readonly recovery?: ConfigurationRecovery;
   readonly id: DeviceId;
   readonly model: DeviceModel;
   readonly spec: DeviceSpec;
@@ -1224,6 +1226,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     if (spec.startupConfig !== undefined) this.startup = this.parseSavedConfig(spec.startupConfig);
     if (spec.runningConfig !== undefined && spec.power) this.pendingRunning = this.parseSavedConfig(spec.runningConfig);
 
+    if (model.storage) this.recovery = new ConfigurationRecovery(this, deps.scheduler);
     if (spec.power) this.setPower(true, now);
   }
 
@@ -1407,7 +1410,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
    */
   hasFileStore(fs: FileSystemId): boolean {
     if (fs === HOST_STORE_FS) return this.effectiveCaps.includes('host');
-    return (fs === 'flash' || fs === 'nvram') && this.model.storage !== undefined;
+    return (fs === 'flash' || fs === 'nvram' || fs === 'usbflash0') && this.model.storage !== undefined;
   }
 
   /** @since P3c [S29] The stored files of `fs` by path; empty for a file system with no stored file. */
@@ -1452,6 +1455,10 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   dir(fs: FileSystemId): FileSystemListing | undefined {
     if (!this.hasFileStore(fs)) return undefined;
     const files = this.files(fs);
+    if (fs === 'usbflash0') {
+      const used = files.reduce((n, f) => n + (f.nominalBytes ?? f.size), 0);
+      return Object.freeze({ fs, files, virtual: Object.freeze([]), used, free: USB_CAPACITY - used, capacity: USB_CAPACITY });
+    }
     const storage = this.model.storage;
     if (fs === 'flash' && storage !== undefined) {
       const image = storage.image;
@@ -1624,6 +1631,9 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const storage = this.model.storage;
     const problem =
       storageWriteProblem(new Set(store.keys()), a.path, file.content) ??
+      (!store.has(a.path) && [...this.fileStore.values()].reduce((sum, entries) => sum + entries.size, 0) >= MAX_TOPOLOGY_FILES_PER_DEVICE
+        ? 'device file limit reached' : undefined) ??
+      (a.fs === 'usbflash0' ? usbWriteProblem(this.files(a.fs), a.path, nominalBytes ?? size) : undefined) ??
       (a.fs === 'flash' && storage !== undefined
         ? flashWriteProblem(storage, this.files('flash'), a.path, nominalBytes ?? size)
         : undefined);
@@ -1838,6 +1848,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
 
     // 4. booted; let the link model bring the physical ports up, then derive virtual oper state
     this.bootedAt = now;
+    this.recovery?.booted(now, text => this.parseSavedConfig(text));
     this.trace.emit({ t: now, kind: 'deviceState', device: this.id, power: true, booted: true });
     // P3 [S25]: the start log of the extended-logging default (P3 worlds only), before the ports come up
     if (this.extendedLogging) this.emitLog(EXTENDED_LOG_SEVERITY, FACILITY_SYS, systemStartedMessage(this.model.model), now, LOG_MNEMONIC_BOOTED);
@@ -2962,6 +2973,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     this.linkLogged.clear();
     this.lineLogged.clear();
     this.lastConfigLog = undefined;
+    this.recovery?.reset();
     this.configPending = false; // ruling R47: a change lost with the running configuration logs nothing
     for (const name of this.tables.names()) this.tables.get(name)?.clear('cleared');
     this.hostname = this.spec.name;
@@ -3002,6 +3014,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
 
   saveConfig(): void {
     this.startup = this.runningAst.clone();
+    this.recovery?.onWriteMemory(this.clock);
   }
 
   eraseStartup(): void {
