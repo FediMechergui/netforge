@@ -1,6 +1,26 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-distribution-triangle': [
+    '## Establish the physical and logical paths',
+    'Draw the triangle first. A pair of distribution switches can share two physical links in one negotiated channel. A third switch can reach each of them directly. Count the channel once when you draw the spanning tree, but inspect each member when checking resilience.',
+    'On both distribution switches, compare `show etherchannel summary` with the member settings in `show running-config`. A channel can be up even when only one member carries frames. Check the trunk mode and the allowed VLANs on the logical port and its members before changing spanning-tree priorities.',
+    '## Predict both trees',
+    'A different root in each VLAN lets an access switch use one uplink for office traffic and the other for lab traffic. The secondary root should beat the access switch in a tie on the redundant segment. In each instance look for one forwarding root port and one blocked alternate on the access switch.',
+    'A missing VLAN can make a port disappear from that tree entirely. A blocked alternate still belongs to its tree. Check membership before interpreting a missing row as a loop-prevention decision.',
+    '## Distinguish two outages',
+    'Losing one member should leave a usable logical channel. Losing the whole channel removes an edge from the triangle. The remaining topology needs both access uplinks forwarding in each VLAN. Allow time for classic spanning tree to converge, then check the role changes and traffic in both directions. A successful ping in one VLAN can hide pruning in the other.',
+  ].join('\n\n'),
+  'encor-campus-design': [
+    '## Write the traffic matrix first',
+    'List each pair that must communicate, each pair that must stay isolated and the failure each requirement must survive. A staff workstation needs the service across the routed boundary. Two training-room hosts need each other. Neither training host needs a routed exit.',
+    'Two classrooms can use addresses from the same IP range when they occupy separate layer-two segments. A training PC treats a staff address in its own prefix as local. Its address-resolution broadcast stays inside the training VLAN. Verify that both training hosts can still reach one another so that a disconnected host cannot masquerade as successful isolation.',
+    '## Identify the real failure domain',
+    'Two routers can share a gateway address on the staff side and another on the service side. Whole-router failure removes that router from both groups. An isolated service-uplink failure leaves the router answering staff-side hellos while it has lost its forwarding path.',
+    'A line-protocol tracking object follows the directly connected link. Select a decrement large enough for the surviving peer to take priority. With priorities 120 and 100, a decrement of 10 would leave the unhealthy router ahead. The peer also needs preemption to replace an active router that is still sending hellos.',
+    '## Explain the residual risks',
+    'Test each router and the preferred uplink independently, then repeat the prohibited flows after a failure. The access and service switches are still shared dependencies. A link-state object also cannot detect an upstream outage that leaves the local line up. Those risks would require separate design changes.',
+  ].join('\n\n'),
   'encor-first-hop': [
     '## Keep the gateway identity stable',
     '',

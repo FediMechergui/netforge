@@ -49,6 +49,22 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
         estimatedMinutes: 20,
         topic: 'Campus switching',
       },
+      {
+        id: 'encor-distribution-triangle', title: 'Repair the distribution triangle',
+        outcome: 'Correct a channel mismatch and VLAN pruning, then distinguish member recovery from spanning-tree reconvergence.',
+        theory: '', lab: 'encor-campus-switching', estimatedMinutes: 38, topic: 'Campus switching',
+      },
+    ],
+  },
+  {
+    id: 'encor-architecture', title: 'Campus architecture',
+    summary: 'Plan access boundaries and test which failures a redundant design survives.',
+    lessons: [
+      {
+        id: 'encor-campus-design', title: 'Protect the campus service boundary',
+        outcome: 'Separate two groups sharing an address plan and maintain staff access through both device and uplink failures.',
+        theory: '', lab: 'encor-campus-design', estimatedMinutes: 35, topic: 'Campus architecture',
+      },
     ],
   },
 ];

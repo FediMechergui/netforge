@@ -9,6 +9,12 @@ export interface EncorObjective {
   readonly fidelity: 'simulated' | 'conceptual' | 'manual-rubric';
 }
 
+function campusObjective(lab: string, task: string, text: string, prerequisite: string): EncorObjective {
+  const lesson = lab === 'encor-campus-switching' ? 'encor-distribution-triangle' : lab;
+  return { id: 'P5.ENCOR.campus.' + task, text, course: 'encor', lesson, lab, task,
+    prerequisites: ['P5.ENCOR.' + prerequisite], fidelity: 'simulated' };
+}
+
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   {
     id: 'P5.ENCOR.first-hop.membership',
@@ -140,4 +146,12 @@ export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
     prerequisites: ['P5.ENCOR.switching.vlan10-root', 'P5.ENCOR.switching.vlan20-root'],
     fidelity: 'simulated',
   },
+  campusObjective('encor-campus-switching', 'bundle', 'Repair the two-member LACP trunk between distribution switches.', 'switching.member-consistency'),
+  campusObjective('encor-campus-switching', 'transport', 'Restore the exact VLAN set and verify both conversations.', 'campus.bundle'),
+  campusObjective('encor-campus-switching', 'trees', 'Place the root-facing and alternate uplinks for each VLAN.', 'switching.loop-free-paths'),
+  campusObjective('encor-campus-switching', 'outages', 'Distinguish physical member loss from loss of the complete logical channel.', 'campus.trees'),
+  campusObjective('encor-campus-design', 'staff', 'Use a virtual first hop for staff access to a routed service.', 'first-hop.virtual-gateway'),
+  campusObjective('encor-campus-design', 'isolate', 'Preserve local training traffic in a separate layer-two domain.', 'campus.staff'),
+  campusObjective('encor-campus-design', 'routers', 'Verify required and forbidden flows during independent router failures.', 'campus.isolate'),
+  campusObjective('encor-campus-design', 'path', 'Change gateway ownership during an uplink-only failure.', 'first-hop.interface-tracking'),
 ];

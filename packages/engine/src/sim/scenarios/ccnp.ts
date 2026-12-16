@@ -3,6 +3,7 @@ import type { ScenarioInfo } from '../../contracts/scenario.js';
 import { ccna2HsrpGateway } from './ccna2/fhrp.js';
 import { ccna2EtherchannelLacp } from './ccna2/etherchannel.js';
 import { ccna2StpRootPlacement } from './ccna2/stp.js';
+import { encorCampusDesign, encorCampusSwitching } from './encor-campus.js';
 
 /** First ENCOR vertical slice: a virtual gateway with preemption and observed failover. */
 export const encorFirstHop: ScenarioInfo = {
@@ -99,4 +100,6 @@ export const encorCampusStp: ScenarioInfo = {
   description: 'Place a predictable spanning-tree root per VLAN, identify the required blocked ports, and configure a second switch as the backup root.',
 };
 
-export const ENCOR_LABS: readonly ScenarioInfo[] = [encorFirstHop, encorHsrpInterfaceTracking, encorCampusEtherchannel, encorCampusStp];
+export const ENCOR_LABS: readonly ScenarioInfo[] = [
+  encorFirstHop, encorHsrpInterfaceTracking, encorCampusEtherchannel, encorCampusStp, encorCampusSwitching, encorCampusDesign,
+];
