@@ -10,6 +10,7 @@
  * `show standby [brief]` reads the `hsrp` table (writer: hsrp) and the timers from the running config. Every string
  * is original wording (spec §1.6).
  */
+import { removeTrack, slaTrackLines } from './path-control.js';
 import { parseIpv4 } from '../../contracts/addr.js';
 import type { CommandCtx, CommandHandler } from '../../contracts/cli.js';
 import type { PortId } from '../../contracts/ids.js';
@@ -134,11 +135,16 @@ const timers: CommandHandler = (ctx, args, negate) => {
 const trackObject: CommandHandler = (ctx, args, negate) => {
   const objectId = Number(args['object']);
   if (!Number.isInteger(objectId) || objectId < 1 || objectId > 500) return { error: '% Track object numbers are 1-500.' };
-  if (negate) return outcomeOf(ctx.config(['track', String(objectId)], true));
+  if (negate) return removeTrack(ctx, objectId);
   const rawIface = args['iface'];
   if (rawIface === undefined || rawIface === '') return { error: '% Give an interface to track.' };
   const iface = ctx.ports.has(rawIface) ? rawIface : ctx.resolvePort(rawIface);
   if (iface === undefined) return { error: `% Unknown interface ${rawIface}.` };
+  const existing = ctx.running.root.children.find(n => n.key === 'track' && n.args[0] === String(objectId) && n.args[1] === 'ip');
+  if (existing) {
+    const error = ctx.config(['track', ...existing.args], true);
+    if (error) return { error };
+  }
   return outcomeOf(ctx.config(['track', String(objectId), 'interface', iface, 'line-protocol'], false));
 };
 
@@ -173,8 +179,10 @@ const showTrack: CommandHandler = (ctx, args) => {
   const requested = args['object'] === undefined ? undefined : Number(args['object']);
   if (requested !== undefined && (!Number.isInteger(requested) || requested < 1 || requested > 500)) return { error: '% Track object numbers are 1-500.' };
   const rows = configured.filter((object) => requested === undefined || object.objectId === requested);
+  const monitored = slaTrackLines(ctx, requested);
+  if (!rows.length && monitored.length) return { output: monitored.join('\n') };
   if (rows.length === 0) return { output: requested === undefined ? 'No interface tracking objects are configured.' : `Track object ${requested} is not configured.` };
-  return { output: table([['Object', 'Interface', 'Line protocol'], ...rows.map((object) => [String(object.objectId), object.iface, object.up ? 'Up' : 'Down'])]) };
+  return { output: table([['Object', 'Interface', 'Line protocol'], ...rows.map((object) => [String(object.objectId), object.iface, object.up ? 'Up' : 'Down'])]) + (monitored.length ? '\n' + monitored.join('\n') : '') };
 };
 
 // ── show standby ────────────────────────────────────────────────────────────────────────────────────────────────

@@ -96,6 +96,9 @@ export type CliMode =
   | 'config-dhcp-guard'
   | 'config-nd-inspection'
   | 'config-time-range'
+  | 'config-ip-sla'
+  | 'config-track'
+  | 'config-route-map'
   | 'config-keychain'
   | 'config-keychain-key'
   | (string & {});
@@ -621,6 +624,9 @@ export const MODE_PROMPT: Readonly<Record<string, string>> = {
   'config-dhcp-guard': '(config-dhcp-guard)#',
   'config-nd-inspection': '(config-nd-inspection)#',
   'config-time-range': '(config-time-range)#',
+  'config-ip-sla': '(config-ip-sla)#',
+  'config-track': '(config-track)#',
+  'config-route-map': '(config-route-map)#',
   'config-keychain': '(config-keychain)#',
   'config-keychain-key': '(config-keychain-key)#',
 };
@@ -693,6 +699,9 @@ export const MODES: Readonly<Record<string, ModeDef>> = Object.freeze({
   'config-dhcp-guard': { name: 'config-dhcp-guard', class: 'config', parent: 'config', prompt: '(config-dhcp-guard)#', contextKey: 'ipv6 dhcp guard policy', grammars: ['nfos'] },
   'config-nd-inspection': { name: 'config-nd-inspection', class: 'config', parent: 'config', prompt: '(config-nd-inspection)#', contextKey: 'ipv6 nd inspection policy', grammars: ['nfos'] },
   'config-time-range': { name: 'config-time-range', class: 'config', parent: 'config', prompt: '(config-time-range)#', contextKey: 'time-range', grammars: ['nfos'] },
+  'config-ip-sla': { name: 'config-ip-sla', class: 'config', parent: 'config', prompt: '(config-ip-sla)#', contextKey: 'ip sla', grammars: ['nfos'] },
+  'config-track': { name: 'config-track', class: 'config', parent: 'config', prompt: '(config-track)#', contextKey: 'track', grammars: ['nfos'] },
+  'config-route-map': { name: 'config-route-map', class: 'config', parent: 'config', prompt: '(config-route-map)#', contextKey: 'route-map', grammars: ['nfos'] },
   'config-keychain': { name: 'config-keychain', class: 'config', parent: 'config', prompt: '(config-keychain)#', contextKey: 'key chain', grammars: ['nfos'] },
   'config-keychain-key': { name: 'config-keychain-key', class: 'config', parent: 'config-keychain', prompt: '(config-keychain-key)#', contextKey: 'key', grammars: ['nfos'] },
 });

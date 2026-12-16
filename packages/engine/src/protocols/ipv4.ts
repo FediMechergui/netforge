@@ -147,6 +147,8 @@ import {
   type MacAddress,
 } from '../contracts/addr.js';
 import { L3_ROLES, ROLE_TRAITS, defaultRoleFor } from '../contracts/catalog.js';
+import { IpSla } from './ip-sla.js';
+import { IngressPolicy, monitorChanged, policyChanged } from './path-policy.js';
 import { IpFragmentReceiver } from './ip-fragments.js';
 import { ipfixAttachmentChanged, monitoredIpfixPorts } from './ipfix.js';
 import type { PortRole } from '../contracts/catalog.js';
@@ -275,6 +277,7 @@ export interface StaticLine {
   readonly iface?: PortId;
   readonly ad: number;
   readonly permanent: boolean;
+  readonly track?: number;
   readonly isDefault: boolean;
 }
 
@@ -533,12 +536,20 @@ export function parseStaticRoute(ctx: Pick<ProcessCtx, 'ports'>, args: readonly 
     permanent = true;
     i++;
   }
+  let track: number | undefined;
+  if (rest[i] === 'track' && !permanent) {
+    const id = rest[i + 1];
+    if (!id || !/^\d{1,3}$/.test(id) || +id < 1 || +id > 500) return { ok: false, reason: 'invalid tracking object' };
+    track = +id;
+    i += 2;
+  }
   if (i < rest.length) return { ok: false, reason: `unexpected token ${rest[i] ?? ''}` };
   const parts = ['ip', 'route', network, prefixLenToMask(prefixLen)];
   if (iface !== undefined) parts.push(iface);
   if (nextHop !== undefined) parts.push(nextHop);
   if (ad !== AD_STATIC) parts.push(String(ad));
   if (permanent) parts.push('permanent');
+  if (track !== undefined) parts.push('track', String(track));
   const def: StaticLine = {
     line: parts.join(' '),
     key: routeKey(network, prefixLen),
@@ -546,6 +557,7 @@ export function parseStaticRoute(ctx: Pick<ProcessCtx, 'ports'>, args: readonly 
     prefixLen,
     ad,
     permanent,
+    ...(track === undefined ? {} : { track }),
     isDefault: prefixLen === 0 && network === '0.0.0.0',
     ...(nextHop !== undefined ? { nextHop } : {}),
     ...(iface !== undefined ? { iface } : {}),
@@ -561,6 +573,8 @@ export function parseStaticRoute(ctx: Pick<ProcessCtx, 'ports'>, args: readonly 
 export function createIpv4(): Process {
   let monitoredPorts: ReadonlyMap<PortId, string> = new Map();
   const reassembly = new IpFragmentReceiver(4);
+  const monitors = new IpSla();
+  const policies = new IngressPolicy();
   let nextIdentification = 1;
   const interfaces = new Map<PortId, IfaceAddress>();
   /** Static route lines by canonical text, in configuration order. */
@@ -963,6 +977,7 @@ export function createIpv4(): Process {
    */
   function usable(ctx: ProcessCtx, entry: StaticEntry, depth: number, visiting: Set<string>): boolean {
     const s = entry.def;
+    if (s.track !== undefined && !monitors.isUp(ctx, s.track)) return false;
     if (s.permanent) return true;
     if (s.iface !== undefined) {
       const l3 = exitAddress(ctx, s.iface);
@@ -1571,12 +1586,13 @@ export function createIpv4(): Process {
     if (isIpv4Broadcast(dst) || isIpv4Multicast(dst)) {
       return [drop(ctx, pdu, 'not-for-me', 'broadcast and multicast packets are never forwarded', port)];
     }
-    const route = ctx.lpm(dst).winner;
+    const policy = policies.route(ctx, port, pdu, monitors);
+    const route = policy ? undefined : ctx.lpm(dst).winner;
     if (route?.discard) {
       const cause = routeCause(route, ctx);
       return [drop(ctx, pdu, 'no-route', `destination ${dst} is covered by ${cause}`, port), icmpError(pdu, ICMP_DEST_UNREACHABLE, ICMP_UNREACH_NET, port)];
     }
-    const resolved = route ? resolveEgress(ctx, route, src, dst) : undefined;
+    const resolved = policy ?? (route ? resolveEgress(ctx, route, src, dst) : undefined);
     const egress = resolved?.egress;
     if (egress !== undefined && egress.nextHop === dst) {
       const l3 = ctx.ports.get(egress.iface)?.l3.ipv4;
@@ -1587,13 +1603,13 @@ export function createIpv4(): Process {
     if (ttl <= 1) {
       return [drop(ctx, pdu, 'ttl-expired', `ttl ${ttl} reached zero in transit`, port), icmpError(pdu, ICMP_TIME_EXCEEDED, ICMP_TTL_EXCEEDED_TRANSIT, port)];
     }
-    if (!route || resolved === undefined) {
+    if (resolved === undefined) {
       return [drop(ctx, pdu, 'no-route', `no route to ${dst}`, port), icmpError(pdu, ICMP_DEST_UNREACHABLE, ICMP_UNREACH_NET, port)];
     }
     const cause = resolved.cause;
     if (!egress) {
       return [
-        drop(ctx, pdu, 'no-route', `next hop ${route.nextHop ?? dst} of ${cause} is not on a connected network`, port),
+        drop(ctx, pdu, 'no-route', `next hop ${route?.nextHop ?? dst} of ${cause} is not on a connected network`, port),
         icmpError(pdu, ICMP_DEST_UNREACHABLE, ICMP_UNREACH_NET, port),
       ];
     }
@@ -1601,7 +1617,7 @@ export function createIpv4(): Process {
     forwarded++;
     debug(ctx, CAT_PACKET, `forward ${describe(pdu.layer('ipv4') ?? ip)} via ${egress.iface} next hop ${egress.nextHop} (${cause})`, {
       pdu: pdu.id,
-      route: route.key,
+      route: route?.key ?? cause,
       nextHop: egress.nextHop,
       iface: egress.iface,
       inPort: port,
@@ -1838,7 +1854,9 @@ export function createIpv4(): Process {
       syncForwarding(ctx);
       syncTransport(ctx);
       syncAccessGroups(ctx);
-      return [...reassembly.configure(ctx), ...withWatches(ctx, syncFromConfig(ctx))];
+      policies.configure(ctx);
+      const timers = monitors.configure(ctx);
+      return [...reassembly.configure(ctx), ...withWatches(ctx, syncFromConfig(ctx)), ...timers];
     },
 
     onPdu(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
@@ -1876,7 +1894,17 @@ export function createIpv4(): Process {
     },
 
     onTimer(ctx: ProcessCtx, key: string): Action[] {
-      return reassembly.timer(ctx, key);
+      if (!key.startsWith('sla:')) return reassembly.timer(ctx, key);
+      const actions = monitors.timer(ctx, key);
+      settleStatics(ctx);
+      return withWatches(ctx, actions);
+    },
+
+    onEvent(ctx, ev): Action[] {
+      if (ev.kind !== 'icmp.result' || !ev.token.startsWith('sla-')) return [];
+      const actions = monitors.result(ctx, ev);
+      settleStatics(ctx);
+      return withWatches(ctx, actions);
     },
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
@@ -1884,12 +1912,19 @@ export function createIpv4(): Process {
       syncForwarding(ctx);
       syncTransport(ctx);
       if (isAccessGroupDelta(delta)) syncAccessGroups(ctx);
-      return [...reassembly.configure(ctx), ...withWatches(ctx, configDelta(ctx, delta))];
+      if (policyChanged(delta)) policies.configure(ctx);
+      const actions = configDelta(ctx, delta);
+      if (monitorChanged(delta)) {
+        actions.push(...monitors.configure(ctx));
+        settleStatics(ctx);
+      }
+      return [...reassembly.configure(ctx), ...withWatches(ctx, actions)];
     },
 
     onLinkChange(ctx: ProcessCtx, port: PortId, up: boolean): Action[] {
       const actions = reconcile(ctx, port, up);
       if (!up) withdrawPathsVia(ctx, port);
+      if ([...statics.values()].some(s => s.def.track !== undefined)) settleStatics(ctx);
       return withWatches(ctx, actions);
     },
 
@@ -1911,6 +1946,9 @@ export function createIpv4(): Process {
         ifaces.push(view);
       }
       const state: Record<string, unknown> = { forwarding, interfaces: ifaces, staticRoutes: statics.size, forwarded, delivered, sent, dropped };
+      if (monitors.configured) state.ipSla = monitors.snapshot();
+      const policiesView = policies.snapshot();
+      if (policiesView) state.policies = policiesView;
       const fragments = reassembly.snapshot();
       if (fragments) state.reassembly = fragments;
       if (dhcpPorts.length > 0) state.dhcp = dhcpPorts.slice();

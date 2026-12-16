@@ -5,6 +5,7 @@ import { pcConfig } from './templates.js';
 import { PC, device, link, section } from './kit.js';
 import { ccna3EigrpFeasibleSuccessor } from './ccna3/eigrp.js';
 import { enarsiRib } from './enarsi-rib.js';
+import { enarsiTrack } from './path-control.js';
 import { enarsiOspfNssa } from './enarsi-nssa.js';
 import { enarsiOspfAuth } from './enarsi-auth.js';
 import { enarsiOspfSummary } from './enarsi-ospf.js';
@@ -514,4 +515,4 @@ export const enarsiSuboptimal: ScenarioInfo = {
   },
 };
 
-export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual, enarsiEigrpPolicy, enarsiRib, enarsiSuboptimal, enarsiOspfSummary, enarsiOspfAuth, enarsiOspfNssa];
+export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual, enarsiEigrpPolicy, enarsiRib, enarsiSuboptimal, enarsiOspfSummary, enarsiOspfAuth, enarsiOspfNssa, enarsiTrack];

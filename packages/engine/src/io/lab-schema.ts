@@ -664,6 +664,7 @@ function buildLabSchemas() {
       family: family.optional(),
       via: list(device).optional(),
       notVia: list(device).optional(),
+      afterRestoreMs: integer(0, 300_000).optional(),
       after: after.optional(),
       settleMs: atLeastZero().optional(),
       tunnelAt: obj({ device, tunnel: oneOf<Member<'path', 'tunnelAt'>['tunnel']>({ gre: true, ipsec: true }) }).optional(),
@@ -1071,6 +1072,8 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         devices(a.via, [...path, 'via']);
         devices(a.notVia, [...path, 'notVia']);
         faults(a.after, path);
+        if (a.afterRestoreMs !== undefined && (a.after?.length !== 1 || !('shutdown' in a.after[0]!)))
+          add([...path, 'afterRestoreMs'], 'recovery requires a single interface shutdown');
         if (a.tunnelAt !== undefined) named(a.tunnelAt.device, [...path, 'tunnelAt', 'device']);
         break;
       case 'traffic':

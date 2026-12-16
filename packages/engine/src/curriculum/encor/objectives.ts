@@ -173,4 +173,12 @@ export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   areaObjective('default', 'Verify the type 3 default metric and suppress other summaries toward the branch.', 'boundary'),
   areaObjective('return', 'Aggregate the floor networks into one return route at the border.'),
   areaObjective('outage', 'Predict cost changes and withdrawal after losing one or both components.', 'default', 'return'),
+  { id: 'P5.ENCOR.pbr.probe', text: 'Measure reachability of the far side of a transit link with scheduled ICMP echoes.',
+    course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'probe', prerequisites: [], fidelity: 'simulated' },
+  { id: 'P5.ENCOR.pbr.track', text: 'Publish a delayed reachability change to forwarding consumers.',
+    course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'track', prerequisites: ['P5.ENCOR.pbr.probe'], fidelity: 'simulated' },
+  { id: 'P5.ENCOR.pbr.policy', text: 'Apply a verified next hop to a single client and service while preserving ordinary routing for other packets.',
+    course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'policy', prerequisites: ['P5.ENCOR.pbr.track'], fidelity: 'simulated' },
+  { id: 'P5.ENCOR.pbr.failover', text: 'Observe policy fallback and restoration when only the remote link fails.',
+    course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'failover', prerequisites: ['P5.ENCOR.pbr.policy'], fidelity: 'simulated' },
 ];

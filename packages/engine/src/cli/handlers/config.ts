@@ -167,6 +167,7 @@ export interface RouteTail {
   /** Administrative distance 1–255 (absent = 1). */
   distance?: number;
   permanent: boolean;
+  track?: number;
 }
 
 /**
@@ -176,7 +177,15 @@ export interface RouteTail {
  */
 export function parseRouteTail(tail: string, hopIsInterface: boolean): RouteTail | string {
   const out: RouteTail = { permanent: false };
-  for (const tok of tail.trim().split(/\s+/).filter((t) => t.length > 0)) {
+  const tokens = tail.trim().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]!;
+    if (tok.toLowerCase() === 'track') {
+      const id = tokens[++i];
+      if (!id || !/^\d{1,3}$/.test(id) || +id < 1 || +id > 500 || out.track || out.permanent) return MSG_BAD_ROUTE_OPTION;
+      out.track = +id;
+      continue;
+    }
     const address = parseIpv4(tok);
     if (address !== null && !/^\d{1,3}$/.test(tok)) {
       if (!hopIsInterface) return MSG_ROUTE_TWO_HOPS;
@@ -190,7 +199,7 @@ export function parseRouteTail(tail: string, hopIsInterface: boolean): RouteTail
       out.distance = n;
       continue;
     }
-    if ('permanent'.startsWith(tok.toLowerCase()) && !out.permanent) {
+    if ('permanent'.startsWith(tok.toLowerCase()) && !out.permanent && !out.track) {
       out.permanent = true;
       continue;
     }
@@ -239,10 +248,12 @@ const ipRoute: CommandHandler = (ctx, args, negate) => {
     ...head,
     ...(tail.distance !== undefined && tail.distance !== 1 ? [String(tail.distance)] : []),
     ...(tail.permanent ? ['permanent'] : []),
+    ...(tail.track ? ['track', String(tail.track)] : []),
   ];
   if (!negate) return outcomeOf(ctx.config(line, false, globalContext()));
   // `no ip route N M hop [via]`: every stored line for that destination and hop, whatever its distance or flag.
   const matches = storedIpRoutes(ctx).filter((stored) => {
+    if (tail.track && (stored.at(-2) !== 'track' || stored.at(-1) !== String(tail.track))) return false;
     if (stored.length < head.length) return false;
     for (let i = 0; i < head.length; i++) if (stored[i] !== head[i]) return false;
     // without a typed via, a stored fully specified route (an address right after the interface) is another route

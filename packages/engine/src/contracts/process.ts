@@ -252,7 +252,8 @@ export type ProcessRequest =
   | { kind: 'icmp6.error'; original: Pdu; type: number; code: number; param?: number; inPort?: PortId }
 
   // ── P1: probes (traceroute ICMP mode); result = ProcessEvent 'icmp.result' to owner ──
-  | { kind: 'icmp.probe'; owner: ProcessName; token: string; target: Ipv4Address; ttl: number; timeoutNs: SimTime; sizeBytes?: number }
+  | { kind: 'icmp.probe'; owner: ProcessName; token: string; target: Ipv4Address; ttl: number; timeoutNs: SimTime; sizeBytes?: number; source?: Ipv4Address }
+  | { kind: 'icmp.cancelProbe'; owner: ProcessName; token: string }
   | { kind: 'icmp6.probe'; owner: ProcessName; token: string; target: Ipv6Address; hopLimit: number; timeoutNs: SimTime; sizeBytes?: number }
 
   // ── P1: sockets (udp) — ids chosen by the owner ('<owner>#<n>') ──

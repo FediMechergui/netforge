@@ -1,0 +1,15 @@
+.path-control { line-height: 1.45; overflow-wrap: anywhere; }
+.path-control .pc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.path-control .pc-head strong { color: var(--accent); }
+.path-control .pc-sample, .path-control .pc-binding { padding-block: 8px; border-bottom: 1px solid var(--border); }
+.path-control .pc-pending { margin-top: 3px; padding-inline-start: 6px; border-inline-start: 3px solid var(--warn); }
+.path-control summary { cursor: pointer; padding-block: 5px; font-weight: 600; }
+.path-control p { margin: 3px 0 7px; }
+.path-control .pc-fields { display: grid; gap: 7px; grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); }
+.path-control .pc-fields label { display: grid; gap: 3px; min-width: 0; }
+.path-control input, .path-control select { width: 100%; min-width: 0; border-radius: 4px; padding: 5px 6px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; }
+.path-control :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.path-control .pc-trail { margin-top: 8px; background: var(--bg-2); padding: 7px 9px; border-radius: 4px; }
+.path-control .pc-trail ol { margin: 6px 0 0; padding: 0; list-style: none; }
+.path-control .pc-trail li { padding-inline-start: 8px; border-inline-start: 2px solid var(--border-strong); margin-top: 4px; }
+.path-control .pc-trail li[data-match=true] { border-inline-start-color: var(--accent); }

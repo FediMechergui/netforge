@@ -52,6 +52,7 @@ import { ERRDISABLE_GRAMMAR, ERRDISABLE_HANDLERS } from './errdisable.js';
 import { NAT_DEBUG_CATEGORIES, NAT_DEBUG_OBJECTIVES, NAT_GRAMMAR, NAT_HANDLERS } from './nat.js';
 import { ACL_GRAMMAR, ACL_HANDLERS } from './acl.js';
 import { DHCPV6_DEBUG_CATEGORIES, DHCPV6_DEBUG_OBJECTIVES, DHCPV6_GRAMMAR, DHCPV6_HANDLERS } from './dhcpv6.js';
+import { PATH_GRAMMAR, PATH_HANDLERS } from './path-control.js';
 import { HSRP_DEBUG_CATEGORIES, HSRP_DEBUG_OBJECTIVES, HSRP_GRAMMAR, HSRP_HANDLERS } from './hsrp.js';
 import { WLC_DEBUG_CATEGORIES, WLC_DEBUG_OBJECTIVES, WLC_GRAMMAR, WLC_HANDLERS } from './wlc.js';
 // P3 (ARCHITECTURE-P3 §7 W2 cli): the MUST fragments (cli part 1) and the approved items' aggregate (cli part 2)
@@ -358,6 +359,7 @@ export const HANDLERS = Object.freeze({
   ...ACL_DYNAMIC_HANDLERS,
   ...TELEMETRY_HANDLERS,
   ...RSPAN_HANDLERS,
+  ...PATH_HANDLERS,
 });
 
 /** P4 commands are appended without changing earlier fragments or stage defaults. */
@@ -405,6 +407,7 @@ export const GRAMMAR_FRAGMENTS: Readonly<Record<string, readonly CommandSpec[]>>
   // P3c (ARCHITECTURE-P3C §7 W0): one empty fragment per W3a builder area
   ...P3C_GRAMMAR_FRAGMENTS,
   ...P4_GRAMMAR_FRAGMENTS,
+  'path-control': PATH_GRAMMAR,
 });
 
 /** The full built-in command table: every fragment concatenated in `GRAMMAR_FRAGMENTS` order (P1, then P2, then P3). */

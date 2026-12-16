@@ -76,4 +76,13 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
       theory: '', lab: 'encor-ospf-areas', estimatedMinutes: 30, topic: 'OSPF area types',
     }],
   },
+  {
+    id: 'encor-path-control', title: 'Policy-based routing',
+    summary: 'Apply an ingress policy to a selected source and service, track a remote circuit and prove that other traffic stays on the ordinary route.',
+    lessons: [{
+      id: 'encor-pbr', title: 'Give the service desk a monitored express path',
+      outcome: 'Apply an ingress policy to a selected source and service, track a remote circuit and prove that other traffic stays on the ordinary route.',
+      theory: '', lab: 'encor-pbr', estimatedMinutes: 35, topic: 'Policy-based routing',
+    }],
+  },
 ];

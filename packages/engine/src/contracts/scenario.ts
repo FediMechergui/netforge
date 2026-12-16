@@ -439,6 +439,8 @@ export type LabAssertion = (
       family?: 4 | 6;
       via?: readonly string[];
       notVia?: readonly string[];
+      /** Restore a single shutdown after settleMs, then wait this long in the same isolated world before tracing. */
+      afterRestoreMs?: number;
       after?: readonly LabFault[];
       settleMs?: number;
       tunnelAt?: { device: string; tunnel: 'gre' | 'ipsec' };

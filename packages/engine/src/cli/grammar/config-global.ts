@@ -84,7 +84,7 @@ export const CONFIG_GLOBAL_GRAMMAR: readonly CommandSpec[] = Object.freeze<Comma
       network: ipv4Arg('Destination network address'),
       mask: maskArg('Destination network mask'),
       nexthop: wordArg('Next-hop address (A.B.C.D) or exit interface'),
-      [ROUTE_TAIL_ARG]: { type: 'rest', help: 'Optional: next-hop address after an exit interface, distance 1-255, permanent', optional: true },
+      [ROUTE_TAIL_ARG]: { type: 'rest', help: 'Optional: next-hop address after an exit interface, distance 1-255, permanent or track 1-500', optional: true },
     },
     handler: H.configIpRoute,
     allowNo: true,

@@ -48,6 +48,7 @@ import { errdisableHandlers } from './errdisable.js';
 import { natHandlers } from './nat.js';
 import { aclHandlers } from './acl.js';
 import { dhcpv6Handlers } from './dhcpv6.js';
+import { pathHandlers } from './path-control.js';
 import { hsrpHandlers } from './hsrp.js';
 import { wlcHandlers } from './wlc.js';
 import { ospfHandlers } from './ospf.js';
@@ -99,6 +100,7 @@ export const P2_HANDLER_REGISTRY: Record<string, CommandHandler> = {
   ...aclHandlers,
   ...dhcpv6Handlers,
   ...hsrpHandlers,
+  ...pathHandlers,
   ...wlcHandlers,
 };
 

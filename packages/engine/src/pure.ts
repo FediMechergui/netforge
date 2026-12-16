@@ -48,6 +48,8 @@ export type { EgressClassSpec } from './contracts/link.js';
 // ── P3c core (ARCHITECTURE-P3C §7 W1a core): IPv6 access lists [S11], the ACL placement advisor and impact preview
 //    [S23], and the longest-prefix match over plain RIB rows for the route-path overlay [S7] ──
 export * from './core/acl6.js';
+export { evaluatePath, readPolicies, hopStatus, policyAddress, type PathDecision } from './core/path-policy.js';
+export { readMonitors } from './core/ip-sla.js';
 export * from './core/acl-placement.js';
 export * from './core/lpm.js';
 export * from './core/lpm6.js';

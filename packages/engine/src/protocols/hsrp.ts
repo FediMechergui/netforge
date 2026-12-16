@@ -240,8 +240,12 @@ export function createHsrp(): Process {
     const p = ctx.ports.get(iface);
     return p !== undefined && p.operUp ? p.l3.ipv4?.address : undefined;
   };
+  const activeSlaTracks = new Set<number>();
   const priorityOf = (ctx: ProcessCtx, cfg: HsrpGroupConfig): number => {
-    const decrement = cfg.tracks.reduce((sum, tracked) => sum + (tracked.iface === undefined || ctx.ports.get(tracked.iface)?.operUp !== true ? tracked.decrement : 0), 0);
+    const decrement = cfg.tracks.reduce((sum, t) => {
+      const up = t.iface ? ctx.ports.get(t.iface)?.operUp : activeSlaTracks.has(t.objectId);
+      return sum + (up ? 0 : t.decrement);
+    }, 0);
     return Math.max(0, cfg.priority - decrement);
   };
   const me = (ctx: ProcessCtx, g: Group): Peer => ({ ip: addressOf(ctx, g.cfg.iface) ?? IPV4_ANY, priority: g.effectivePriority });
@@ -630,6 +634,12 @@ export function createHsrp(): Process {
     },
 
     onEvent(ctx: ProcessCtx, ev: ProcessEvent): Action[] {
+      if (ev.kind === 'ext.track.changed' && typeof ev.id === 'number') {
+        const id = ev.id;
+        if (ev.up === true) activeSlaTracks.add(id);
+        else activeSlaTracks.delete(id);
+        return [...groups.values()].some(g => g.cfg.tracks.some(t => t.objectId === id)) ? sync(ctx, 'track ' + id) : [];
+      }
       if (ev.kind === 'sock.error') {
         debug(ctx, `socket ${ev.socket}: ${ev.code}${ev.detail !== undefined ? ` (${ev.detail})` : ''}`, { socket: ev.socket, code: ev.code });
         return [];

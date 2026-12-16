@@ -150,6 +150,15 @@ function solve(sim, name, solution) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'encor-pbr': {
+    commands: { EDGE: ['track 99 interface GigabitEthernet0/1 line-protocol', 'route-map EXPRESS permit 10',
+      'set ip next-hop verify-availability 10.12.0.2 10 track 99', 'exit'] },
+    missed: ['failover'],
+  },
+  'enarsi-track': {
+    commands: { EDGE: ['track 20 ip sla 20 reachability', 'delay down 5 up 1', 'exit'] },
+    missed: ['hold', 'recover'],
+  },
   'enarsi-ospf-nssa': {
     commands: { R2: ['router ospf 1', 'area 30 nssa translate type7 suppress-fa', 'exit'] },
     missed: ['translate'],

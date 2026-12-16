@@ -43,6 +43,9 @@ export const ACL_SOURCE_FORM_ARG = 'form'; // any | host | address
 
 /** Highest number `access-list <n>` accepts; the handler checks the standard ranges (1-99, 1300-1999). */
 export const ACL_NUMBER_MAX = 1999;
+/** @since P3 Largest list number (extended 2000-2699); the handler checks the four ranges (`aclNumberRange`). */
+export const ACL_P3_NUMBER_MAX = 2699;
+const P3_NUMBER_ARG = intArg('List number: 1-99 or 1300-1999 (standard), 100-199 or 2000-2699 (extended)', 1, ACL_P3_NUMBER_MAX);
 
 const H = ACL_HANDLERS;
 
@@ -97,7 +100,7 @@ export const ACL_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>(
     ...GLOBAL_LINE,
     path: ['access-list', '<number>'],
     help: 'Remove a whole numbered list (no access-list <n>)',
-    args: { number: NUMBER_ARG },
+    args: { number: P3_NUMBER_ARG },
     handler: H.configAccessList,
     hidden: true,
     objectives: ['CCNA2.8.1'],
@@ -198,8 +201,6 @@ export const ACL_FORM = Object.freeze({
   evaluateName: 'evaluateName',
 } as const);
 
-/** @since P3 Largest list number (extended 2000-2699); the handler checks the four ranges (`aclNumberRange`). */
-export const ACL_P3_NUMBER_MAX = 2699;
 /** @since P3 Largest sequence number (a positive 32-bit signed integer, `CONFIG_SEQ_MAX`). */
 export const ACL_SEQ_MAX = 2_147_483_647;
 /** @since P3 Port operators of an extended entry (besides `range`). */
@@ -239,7 +240,6 @@ const tcpPortNames = (): readonly string[] => ACL_TCP_PORT_NAMES.map(([n]) => n)
 const udpPortNames = (): readonly string[] => ACL_UDP_PORT_NAMES.map(([n]) => n).sort();
 const icmpNames = (): readonly string[] => ACL_ICMP_NAMES.map(([n]) => n).sort();
 
-const P3_NUMBER_ARG = intArg('List number: 1-99 or 1300-1999 (standard), 100-199 or 2000-2699 (extended)', 1, ACL_P3_NUMBER_MAX);
 const P3_ACTION_ARG = choiceArg('permit: match and allow; deny: match and refuse', ['permit', 'deny']);
 const SEQ_ARG = intArg('Sequence number of the entry (its place in the list)', 1, ACL_SEQ_MAX);
 const LOG_ARG: ArgSpec = choiceArg('log: report the first packet of each flow, then a count every 5 minutes', ['log'], true);

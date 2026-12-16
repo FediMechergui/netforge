@@ -153,6 +153,8 @@ const EXPECTED_IDS = [
   'nd-inspection.policy', 'nd-inspection.setting', 'nd-inspection.attach', 'nd-inspection.binding', 'nd-inspection.show',
   'pvlan.role', 'pvlan.association', 'pvlan.port', 'pvlan.map', 'pvlan.trunk', 'pvlan.show',
   'acl-dynamic.reflexive-timeout', 'acl-dynamic.time-range', 'acl-dynamic.time-setting', 'acl-dynamic.time-show',
+  'config.ip-sla', 'config.ip-sla-schedule', 'ip-sla.echo', 'ip-sla.number', 'config.track-sla', 'track.delay',
+  'config.route-map', 'route-map.match', 'route-map.next-hop', 'if.ip-policy', 'show.ip-sla', 'show.route-map', 'show.ip-policy', 'show.ip-policy-test',
   'config.track-object', 'if.standby-track', 'show.track',
   'eigrp.stub', 'eigrp.variance', 'eigrp.offsetList', 'if.ip-summary-address-eigrp',
   'ospf.area-nssa', 'ospf.redistribute-static',
@@ -206,7 +208,7 @@ describe('HANDLERS', () => {
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh',
       'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan', 'acl-dynamic', 'telemetry', 'rspan',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'private-vlan', 'acl-dynamic', 'telemetry', 'rspan', 'path-control',
     ]);
   });
 });

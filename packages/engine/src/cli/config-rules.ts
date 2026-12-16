@@ -253,7 +253,21 @@ function rule(
 export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // ── global identity lines ──
   rule('hostname <name>', G, 1, 'single', { renderSlot: 'hostname' }),
-  // P5 HSRP object tracking: one global line-protocol target per object id.
+  // P5. Tracking object IDs are shared by HSRP, static routes and policy next hops.
+  rule('ip sla schedule <id> <rest>', G, 4, 'single', { renderSlot: 'ip-post', order: 6 }),
+  rule('ip sla <id>', G, 3, 'single', { section: { mode: 'config-ip-sla', separator: true }, ...CRYPTO_SECTION }),
+  rule('icmp-echo <rest>', ['ip sla'], 1, 'single'),
+  rule('frequency <seconds>', ['ip sla'], 1, 'single'),
+  rule('timeout <ms>', ['ip sla'], 1, 'single'),
+  rule('threshold <ms>', ['ip sla'], 1, 'single'),
+  rule('request-data-size <bytes>', ['ip sla'], 1, 'single'),
+  rule('track <object> ip sla <id> <mode>', G, 2, 'single', { section: { mode: 'config-track', separator: true }, ...CRYPTO_SECTION }),
+  rule('delay <rest>', ['track'], 1, 'single'),
+  rule('route-map <name> <action> <seq>', G, 4, 'single', { section: { mode: 'config-route-map', separator: true }, ...CRYPTO_SECTION }),
+  rule('match ip address <rest>', ['route-map'], 3, 'single'),
+  rule('set ip next-hop verify-availability <address> <order> track <id>', ['route-map'], 6, 'single'),
+  rule('set ip next-hop <rest>', ['route-map'], 3, 'single'),
+  rule('ip policy route-map <name>', IF, 3, 'single', { group: 'ip' }),
   rule('track <object> interface <interface> line-protocol', G, 2, 'single'),
   rule('service <name>', G, 2, 'single', { renderSlot: 'service' }),
   rule('enable secret <rest>', G, 2, 'single', { renderSlot: 'enable', secretToken: 2 }),

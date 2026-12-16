@@ -43,6 +43,7 @@ import type { PduSummary, TraceEvent } from '../../contracts/trace.js';
 import { normalizeIpv6 } from '../../core/addr6.js';
 import { SIM_PROCESS_NAME } from '../simulation.js';
 import {
+  LAB_AFTER_SETTLE_EVENTS,
   LAB_FLOOD_DROP_REASONS,
   LAB_PING_COUNT,
   LAB_PING_MAX_EVENTS,
@@ -137,6 +138,19 @@ export function checkPath(sim: Simulation, host: CloneHost, a: PathAssertion): C
   if (!resolved.ok) return fail(resolved.detail);
   const fromId = from.id;
   const toId = to.id;
+  if (a.afterRestoreMs !== undefined) {
+    const ms = a.afterRestoreMs, fault = resolved.faults[0];
+    if (resolved.faults.length !== 1 || fault?.kind !== 'shutdown' || !Number.isInteger(ms) || ms < 0 || ms > 300_000)
+      return fail('A recovery path needs one interface shutdown and a wait between 0 and 300000 ms.');
+    return host.run(resolved.faults, settleNsOf(a.settleMs), canonicalJson(a), (entry, session) => {
+      if (!entry.clone) return fail(entry.error ?? 'Could not create a copy for path recovery.');
+      const result = entry.clone.configure(fault.device, ['interface ' + fault.port, 'no shutdown', 'exit']);
+      if (!result.ok) return fail('Could not restore the interface for the path check.');
+      if (entry.clone.runFor(ms * MS, { maxEvents: LAB_AFTER_SETTLE_EVENTS }).stopped === 'maxEvents')
+        return fail('The recovery wait exceeded the event bound.');
+      return pathInClone(entry, session(), a, fromId, toId, plan);
+    }, { isolated: true });
+  }
   return host.run(resolved.faults, settleNsOf(a.settleMs), canonicalJson(a), (entry, session) => pathInClone(entry, session(), a, fromId, toId, plan));
 }
 

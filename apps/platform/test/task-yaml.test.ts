@@ -33,6 +33,26 @@ describe('YAML task authoring',()=>{
       {kind:'expression',source:'config("R1", "hostname").includes("Campus")'},
     ]});
   });
+  it('preserves both intervals in recovery path checks and rejects an ambiguous restore', () => {
+    const source = `tasks:
+  - id: restore
+    points: 10
+    assertions:
+      - path:
+          from: R1
+          to: R1
+          after:
+            - shutdown: {device: R1, port: GigabitEthernet0/1}
+          settleMs: 14000
+          afterRestoreMs: 4200`;
+    expect(parseTaskYaml(source, fixture())[0]!.assertions[0]).toEqual({
+      kind: 'path', from: 'R1', to: 'R1', after: [{ shutdown: { device: 'R1', port: 'GigabitEthernet0/1' } }],
+      settleMs: 14000, afterRestoreMs: 4200,
+    });
+    expect(() => parseTaskYaml(source.replace('shutdown: {device: R1, port: GigabitEthernet0/1}', 'powerOff: R1'), fixture())).toThrow(/afterRestoreMs/);
+    expect(() => parseTaskYaml(source.replace('4200', '4200.5'), fixture())).toThrow(/afterRestoreMs/);
+  });
+
   it('parses timing bounds without silently discarding unsupported conditions',()=>{
     const task={id:'recover',points:10,assertions:[{timing:{fault:{powerOff:'R1'},protocol:'routing',only:'ospf',within_seconds:60}}]};
     expect(parseTaskYaml(JSON.stringify({tasks:[task]}),fixture())[0]!.assertions[0]).toMatchObject({kind:'convergence',withinMs:60000});

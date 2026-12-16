@@ -71,6 +71,10 @@ export function aclEntryTokens(action: string | undefined, form: string | undefi
 /** `access-list <n> permit|deny …` / `no access-list <n> [entry]`. */
 const accessList: CommandHandler = (ctx, args, negate) => {
   const number = args['number'] ?? '';
+  // The original whole-list grammar also matches extended numbers. Remove both ways of defining that list.
+  if (negate && args[ACL_ACTION_ARG] === undefined && isExtendedAclNumber(number)) {
+    return ipAccessListExtended(ctx, { name: number }, true);
+  }
   if (!isStandardAclNumber(number)) return { error: MSG_ACL_NUMBER };
   const n = String(Number(number));
   const action = args[ACL_ACTION_ARG];

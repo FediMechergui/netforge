@@ -63,6 +63,7 @@ export async function checkConsoleLabs(labs) {
       await check.click();
       await page.getByText(/^Checked: \d+ of 100 points\.$/).waitFor();
       assert.match(await page.locator('.dock-panel').filter({ has: check }).innerText(), /Checked: 100 of 100 points\./);
+      if (lab.verifyInspector) await lab.verifyInspector(page);
       assert.deepEqual(errors, []);
       console.log(`${lab.title}: ${initial}/100 at entry, 100/100 after console configuration.`);
       await page.close();

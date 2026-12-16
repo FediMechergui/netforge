@@ -334,7 +334,8 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
     family: 4,
     via: ['R1', 'R2'],
     notVia: ['SW1'],
-    after: [{ cut: { a: 'R1', b: 'R2' } }],
+    after: [{ shutdown: { device: 'R1', port: 'GigabitEthernet0/1' } }],
+    afterRestoreMs: 8000,
     settleMs: 30000,
     tunnelAt: { device: 'R2', tunnel: 'ipsec' },
     feedback: 'f',
@@ -603,6 +604,23 @@ describe('wrong documents are refused with readable messages', () => {
       'topology.devices[1].name: another device is already named "R1" (a lab names its devices, so names must be unique)',
       'tasks[1].assertions[0].from: unknown device "PC1"',
     ]);
+  });
+
+  it('limits path recovery to one interface shutdown and a bounded wait', () => {
+    const shutdown = { shutdown: { device: 'R1', port: 'GigabitEthernet0/1' } };
+    const check = (extra: Record<string, unknown>) => {
+      const d = jsonCopy(baseDoc()) as Json;
+      d.tasks[0].assertions[0] = { kind: 'path', from: 'PC1', to: 'R1', afterRestoreMs: 0, ...extra };
+      const result = validateLabDocument(d);
+      return result.ok ? [] : result.errors;
+    };
+    for (const extra of [{}, { after: [{ powerOff: 'PC1' }] }, { after: [shutdown, shutdown] }]) {
+      expect(check(extra)).toEqual(['tasks[0].assertions[0].afterRestoreMs: recovery requires a single interface shutdown']);
+    }
+    for (const afterRestoreMs of [-1, 0.5, 300001]) {
+      expect(check({ after: [shutdown], afterRestoreMs })[0]).toContain('afterRestoreMs');
+    }
+    expect(check({ after: [shutdown], afterRestoreMs: 300000 })).toEqual([]);
   });
 
   it('refuses a follow-up check that pings again, and a grader fault that is not exactly one fault', () => {

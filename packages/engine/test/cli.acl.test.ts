@@ -158,6 +158,19 @@ describe('numbered entries', () => {
     expect(r.running.render()).not.toContain('eq domain');
   });
 
+  it('removes both forms of a numbered extended list without disturbing its neighbours', () => {
+    const r = router();
+    typed(r, 'config', 'access-list 2100 permit ip any any');
+    typed(r, 'config', 'access-list 2101 deny ip any any');
+    typed(r, 'config', 'ip access-list extended 2100');
+    const inList = router({ context: [['ip', 'access-list', 'extended', '2100']], running: r.running });
+    typed(inList, 'config-ext-nacl', '5 deny ip host 10.0.0.66 any');
+    expect(readAcls(r.running).get('2100')?.entries).toHaveLength(2);
+    expect(typed(r, 'config', 'no access-list 2100')).toEqual({});
+    expect(readAcls(r.running).has('2100')).toBe(false);
+    expect(readAcls(r.running).get('2101')?.entries).toHaveLength(1);
+  });
+
   it('refuse a form of the other list type and numbers outside the ranges', () => {
     const r = router();
     expect(typed(r, 'config', 'access-list 10 permit tcp any any')).toEqual({ error: MSG_ACL_TYPE_MISMATCH('10', 'standard') });

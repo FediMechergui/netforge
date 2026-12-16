@@ -42,6 +42,7 @@ import { CellTowerPanel } from './CellTowerPanel';
 import { ConfigView } from './ConfigView';
 import { FsmStrip } from './FsmStrip';
 import { HomeRouterPanel } from './HomeRouterPanel';
+import { PathControl } from './PathControl';
 import { ModulesPanel } from './ModulesPanel';
 import { revealDockTab, toastError } from './PacketInspector';
 import { fmtBps, portAddress, PortLed, portStatus } from './PortInspector';
@@ -250,6 +251,7 @@ export function DeviceInspector({ device }: { device: DeviceSnapshot }) {
         {tab === 'processes' && (
           <>
             <FsmStrip device={device.id} machines={DEVICE_FSM_MACHINES} hideWhenEmpty />
+            <PathControl device={device} />
             <ProcessesTab processes={device.processes} booted={device.booted} />
           </>
         )}
@@ -654,7 +656,7 @@ function ProcessesTab({ processes, booted }: { processes: readonly StateView[]; 
   return (
     <>
       {processes.map((p) => {
-        const entries = Object.entries(p.state);
+        const entries = Object.entries(p.state).filter(([key]) => p.process !== 'ipv4' || (key !== 'ipSla' && key !== 'policies'));
         return (
           <section key={p.process} className="insp-section">
             <div className="panel-title">{p.process}</div>

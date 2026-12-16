@@ -39,6 +39,10 @@ export { DEFAULT_METRES_PER_UNIT } from './contracts/topology.js';
 
 // core
 export * from './core/acl.js';
+export { evaluatePath, readPolicies, hopStatus, policyAddress, type PathDecision } from './core/path-policy.js';
+export { readMonitors } from './core/ip-sla.js';
+export type { MonitorSnapshot } from './protocols/ip-sla.js';
+export type { PolicyBinding } from './protocols/path-policy.js';
 // core — P3c W1a [S11] the IPv6 ACL core and [S23] the placement advisor (pure; also on @netforge/engine/pure)
 export * from './core/acl6.js';
 export * from './core/acl-placement.js';

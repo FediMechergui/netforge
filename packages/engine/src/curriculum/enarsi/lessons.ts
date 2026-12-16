@@ -76,4 +76,13 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
       theory: '', lab: 'enarsi-ospf-nssa', estimatedMinutes: 40, topic: 'NSSA translation',
     }],
   },
+  {
+    id: 'enarsi-path-control', title: 'Path control',
+    summary: 'Diagnose a false health signal and coordinate a tracked static route, policy fallback and delayed restoration.',
+    lessons: [{
+      id: 'enarsi-track', title: 'Recover both services after a distant failure',
+      outcome: 'Diagnose a false health signal and coordinate a tracked static route, policy fallback and delayed restoration.',
+      theory: '', lab: 'enarsi-track', estimatedMinutes: 45, topic: 'Path control',
+    }],
+  },
 ];

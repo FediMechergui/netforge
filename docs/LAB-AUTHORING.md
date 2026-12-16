@@ -46,6 +46,34 @@ traffic quality checks. Task `depends_on` and `feedback_on_fail` alias `dependsO
 `feedback_on_fail` aliases `feedback`. Conflicting aliases are refused. Private fault definitions remain separate;
 student packages do not expose assertion expressions, solutions or hidden fault schedules.
 
+## Testing a route after a link comes back
+
+Add a `path` assertion with one `shutdown` fault. The grader applies the shutdown to a copy of the submission,
+waits `settleMs`, restores the interface and waits `afterRestoreMs` before tracing the packet. Use a whole
+number from 0 to 300000 for the second wait. Omitting it leaves the interface down for the check.
+
+This example expects the desk to stay on the backup path for the first 4.2 seconds after restoration.
+To check eventual recovery, add a second assertion that requires FAST after 15 seconds instead.
+Use the device names and interface in your own topology.
+
+```yaml
+tasks:
+  - id: wait-for-stability
+    description: Keep portal traffic on the backup until the primary path is stable.
+    points: 20
+    assertions:
+      - path:
+          from: DESK
+          to: HUB
+          toAddress: 192.0.2.10
+          must_traverse: [EDGE, REGULAR]
+          must_not_traverse: [FAST]
+          after:
+            - shutdown: {device: FAST, port: GigabitEthernet0/1}
+          settleMs: 14000
+          afterRestoreMs: 4200
+```
+
 ## Custom predicates
 
 The **Add a check → Read-only JavaScript expression** form and YAML share one interpreter. It parses its own syntax

@@ -340,7 +340,7 @@ export function createIcmpv4(): Process {
       count: Math.max(1, Math.floor(req.count)),
       timeoutNs: req.timeoutNs,
       sizeBytes: Math.max(ECHO_OVERHEAD, Math.floor(req.sizeBytes)),
-      id: nextJobId++,
+      id: nextJobId++ & 0xffff,
       seq: 0,
       sent: 0,
       received: 0,
@@ -432,7 +432,8 @@ export function createIcmpv4(): Process {
       probes.delete(req.token);
       actions.push({ type: 'cancelTimer', key: probeKey(req.token) });
     }
-    const src = ctx.sourceFor(req.target)?.address;
+    const preferred = ctx.sourceFor(req.target)?.address;
+    const src = preferred === undefined || (req.source !== undefined && !ctx.ownAddress(req.source)) ? undefined : req.source ?? preferred;
     if (src === undefined) {
       debug(ctx, `probe ${req.token} to ${req.target}: no route from this device`, { token: req.token, owner: req.owner, target: req.target });
       const ev: ProbeResultEvent = { kind: 'icmp.result', token: req.token, outcome: 'no-route', sentAt: ctx.now };
@@ -442,7 +443,7 @@ export function createIcmpv4(): Process {
     const ttl = Math.max(1, Math.min(255, Math.floor(req.ttl)));
     const sizeBytes = Math.max(ECHO_OVERHEAD, Math.floor(req.sizeBytes ?? ICMP_PROBE_DEFAULT_SIZE));
     probesSent++;
-    const probe: Probe = { owner: req.owner, token: req.token, target: req.target, ttl, id: nextJobId++, seq: probesSent & 0xffff, sentAt: ctx.now };
+    const probe: Probe = { owner: req.owner, token: req.token, target: req.target, ttl, id: nextJobId++ & 0xffff, seq: probesSent & 0xffff, sentAt: ctx.now };
     probes.set(probe.token, probe);
     const pdu = ctx.newPdu(
       [
@@ -666,6 +667,10 @@ export function createIcmpv4(): Process {
           return buildError(ctx, req);
         case 'icmp.probe':
           return startProbe(ctx, req);
+        case 'icmp.cancelProbe':
+          if (probes.get(req.token)?.owner !== req.owner) return [];
+          probes.delete(req.token);
+          return [{ type: 'cancelTimer', key: probeKey(req.token) }];
         default:
           return [];
       }
