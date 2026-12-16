@@ -28,7 +28,7 @@
  *   network (2): `mask(4) attached(4)*`
  *   summary (3, 4): `mask(4) 0(1) metric(3)` (@since P3c [S4]; RFC 2328 A.4.4: the mask is 0.0.0.0 in a type 4; any
  *                 TOS entries after the first word pair are kept inside the layer, not decoded)
- *   external (5): `mask(4) E|0(1) metric(3) forward(4) tag(4)`
+ *   external (5, 7): `mask(4) E|0(1) metric(3) forward(4) tag(4)`
  *  • The layer knows it is a header copy from the enclosing packet type (`ctx.outer`, the nearest `ospf` layer: 2
  *    DBD or 5 LSAck). A header copy carries the FULL LSA's `checksum` and `length`, which its 20 bytes cannot
  *    recompute, so both are required on encode; in an LSU (or with no enclosing packet) they are derived: the length
@@ -58,7 +58,7 @@ import {
 /** OSPF packet types (the `ospf.type` field). */
 export const OSPF_PACKET = Object.freeze({ hello: 1, dbd: 2, lsr: 3, lsu: 4, lsack: 5 });
 /** LSA types with a body encoder (the `ospf-lsa.lsType` field; the summary types @since P3c [S4]). */
-export const OSPF_LSA_KIND = Object.freeze({ router: 1, network: 2, summary: 3, asbrSummary: 4, external: 5 });
+export const OSPF_LSA_KIND = Object.freeze({ router: 1, network: 2, summary: 3, asbrSummary: 4, external: 5, nssa: 7 });
 const digestLengths = [MD5_DIGEST_BYTES, 20, 32, 48, 64];
 /** @since P3c [S5] Authentication types (the `ospf.auType` field, RFC 2328 D.3). */
 export const OSPF_AUTH = Object.freeze({ none: 0, simple: 1, md5: 2 });
@@ -579,6 +579,7 @@ function decodeLsa(bytes: Uint8Array, offset: number, length: number, ctx?: Code
       fieldRanges.metric = [b + 5, 3];
       break;
     }
+    case OSPF_LSA_KIND.nssa:
     case OSPF_LSA_KIND.external: {
       if (b + 16 > end) {
         error = 'external LSA body truncated';
@@ -653,6 +654,7 @@ function encodeLsaBody(type: number, fields: Readonly<Record<string, FieldValue>
       body[7] = metric & 0xff;
       return body;
     }
+    case OSPF_LSA_KIND.nssa:
     case OSPF_LSA_KIND.external: {
       const body = new Uint8Array(16);
       body.set(ipField(p, fields, 'mask', null), 0);
@@ -667,7 +669,7 @@ function encodeLsaBody(type: number, fields: Readonly<Record<string, FieldValue>
       return body;
     }
     default:
-      throw new Error(`ospf-lsa: LSA type ${type} has no body encoder (1 router, 2 network, 3 and 4 summary, 5 external)`);
+      throw new Error(`ospf-lsa: LSA type ${type} has no body encoder (1 router, 2 network, 3 and 4 summary, 5 external, 7 NSSA external)`);
   }
 }
 

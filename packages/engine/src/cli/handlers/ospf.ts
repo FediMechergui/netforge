@@ -59,6 +59,8 @@ import { readEigrpProcess, type EigrpProcessConfig } from '../../protocols/eigrp
 import { readOspfConfig, type OspfConfig, type OspfProcessConfig } from '../../protocols/ospf/config.js';
 import { compareLsdbRows } from '../../protocols/ospf/lsdb.js';
 import { computeOspfRoutes } from '../../protocols/ospf/routes.js';
+import { editNssa, nssaWords, parseNssa, parseStaticPolicy, staticWords } from '../../protocols/ospf/external-policy.js';
+import { OSPF_NP_BIT } from '../../core/ospf-lsa.js';
 import { parseAreaRange, readAreaPolicy } from '../../protocols/ospf/area-policy.js';
 import { validPrefixListName } from '../../core/prefix-list.js';
 import { ipPrefixList, showIpPrefixList } from './prefix-list.js';
@@ -280,12 +282,46 @@ const ifIpOspf: CommandHandler = (ctx, args, negate) => {
   return outcomeOf(ctx.config(['ip', 'ospf', setting, value], false));
 };
 
+const areaNssa: CommandHandler = (ctx, args, negate) => {
+  const context = ospfContext(ctx);
+  if (!context) return { error: MSG_NO_OSPF_SELECTED };
+  const area = areaDotted(args['area'] ?? '');
+  if (!area || area === '0.0.0.0') return { error: '% An NSSA must be outside the backbone.' };
+  const words = args['options']?.trim().split(/\s+/) ?? [];
+  const options = parseNssa(words);
+  if (!options) return { error: '% Check the NSSA options, metric, metric type and translation settings.' };
+  const section = ospfSections(ctx).find(node => node.args[1] === context[2]);
+  const previous = readAreaPolicy(ctx.running.root)?.stubs?.find(s => s.area === area);
+  if (negate && !previous?.nssa) return {};
+  if (!negate && previous && !previous.nssa) return { error: '% Remove the stub setting before enabling NSSA.' };
+  const next = editNssa(previous?.nssa ?? {}, options, negate);
+  if (previous?.nssa) {
+    for (const node of [...(section?.children ?? [])]) {
+      if (node.key !== 'area' || areaDotted(node.args[0] ?? '') !== area || node.args[1] !== 'nssa') continue;
+      const error = ctx.config(['area', ...node.args], true);
+      if (error) return { error };
+    }
+  }
+  if (negate && !words.length) return {};
+  return outcomeOf(ctx.config(['area', area, 'nssa', ...nssaWords(next)], false));
+};
+
+const redistributeStatic: CommandHandler = (ctx, args, negate) => {
+  if (!ospfContext(ctx)) return { error: MSG_NO_OSPF_SELECTED };
+  const policy = parseStaticPolicy(args['options']?.trim().split(/\s+/) ?? []);
+  if (!policy) return { error: '% Use [subnets] [metric 0-16777214] [metric-type 1|2] [tag 0-4294967295] [nssa-only].' };
+  return outcomeOf(ctx.config(['redistribute', 'static', ...staticWords(policy)], negate));
+};
+
 const areaStub: CommandHandler = (ctx, args, negate) => {
   const context = ospfContext(ctx);
   if (!context) return { error: MSG_NO_OSPF_SELECTED };
   const area = areaDotted(args['area'] ?? '');
   if (!area || area === '0.0.0.0') return { error: '% Use a non-backbone area for a stub.' };
   const kind = args['kind']!;
+  if (!negate && kind === 'stub' && readAreaPolicy(ctx.running.root)?.stubs?.some(s => s.area === area && s.nssa)) {
+    return { error: '% Remove the NSSA setting before enabling stub.' };
+  }
   const value = kind === 'stub' ? args['mode'] : args['cost'];
   if (kind === 'default-cost' && !negate && value === undefined) return { error: '% Supply the default cost.' };
   const section = ospfSections(ctx).find(node => node.args[1] === context[2]);
@@ -476,9 +512,11 @@ const showIpOspf: CommandHandler = (ctx) => {
     const ports = new Set(ifRows.filter((r) => r.area === area).map((r) => r.port));
     const full = nbrRows.filter((n) => ports.has(n.port) && n.state === 'full').length;
     const stub = stubs?.find(entry => entry.area === area);
-    const kind = stub ? (stub.noSummary ? ' (stub, no-summary)' : ' (stub)') : '';
+    const role = ifRows.find(row => row.area === area && row.nssaTranslator)?.nssaTranslator;
+    const kind = stub ? ' (' + (stub.nssa ? 'NSSA' : 'stub') + (stub.noSummary ? ', no-summary' : '') + ')' : '';
     const label = area === '0.0.0.0' ? `Area ${area} (backbone)` : `Area ${area}${kind}`;
     lines.push(`  ${label}: ${ports.size} interface${ports.size === 1 ? '' : 's'}, ${full} fully adjacent neighbour${full === 1 ? '' : 's'}`);
+    if (role) lines.push('    Type 7 translator ' + role);
   }
   if (areas.length === 0) lines.push('  No interface runs OSPF yet.');
   return { output: lines.join('\n') };
@@ -547,6 +585,7 @@ function interfaceBlock(ctx: CommandCtx, r: OspfInterfaceRow, sv: OspfStateView 
   if (r.waitUntil !== undefined) lines.push(`  Waiting for the election, ${fmtDuration(r.waitUntil - ctx.now)} left`);
   lines.push(`  Neighbours ${r.neighbors}, fully adjacent ${r.adjacent}`);
   lines.push(`  Passive: ${r.passive ? 'yes (no hellos are sent)' : 'no'}`);
+  if (r.areaType === 'nssa') lines.push('  NSSA' + (r.nssaTranslator ? ', translator ' + r.nssaTranslator : ''));
   if (r.authChain !== undefined) {
     const entries = readOspfConfig(ctx.running).keyChains?.get(r.authChain) ?? [];
     const { send, receive } = selectKeys(entries, ctx.clock());
@@ -601,8 +640,8 @@ export function lsaChecksumHex(checksum: number): string {
   return `0x${(checksum & 0xffff).toString(16).padStart(4, '0')}`;
 }
 
-const LSA_TYPE_WORD: Readonly<Record<number, string>> = Object.freeze({ 1: 'router', 2: 'network', 3: 'summary', 4: 'ASBR summary', 5: 'external' });
-const LSA_TYPE_OF_WORD: Readonly<Record<string, number>> = Object.freeze({ router: 1, network: 2, summary: 3, 'asbr-summary': 4, external: 5 });
+const LSA_TYPE_WORD: Readonly<Record<number, string>> = Object.freeze({ 1: 'router', 2: 'network', 3: 'summary', 4: 'ASBR summary', 5: 'external', 7: 'NSSA external' });
+const LSA_TYPE_OF_WORD: Readonly<Record<string, number>> = Object.freeze({ router: 1, network: 2, summary: 3, 'asbr-summary': 4, external: 5, 'nssa-external': 7 });
 
 /** The heading of one database section: `Router LSAs, area 0.0.0.0 (type 1)`, `External LSAs (type 5)`. */
 function sectionTitle(scope: string, type: number): string {
@@ -635,7 +674,7 @@ function lsaSummaryRow(r: OspfLsaRow, now: SimTime): string[] {
   const row = [r.lsid, r.advRouter, String(lsaAgeAt(r, now)), lsaSeqHex(r.seq), lsaChecksumHex(r.checksum)];
   if (r.type === 1) row.push(String(r.links?.length ?? 0));
   if (r.type === 3 || r.type === 4) row.push(String(r.metric ?? 0));
-  if (r.type === 5) row.push(`${r.external?.e2 === false ? 'E1' : 'E2'} ${r.metric ?? 0}`);
+  if (r.type === 5 || r.type === 7) row.push((r.type === 7 ? 'N' : 'E') + (r.external?.e2 === false ? '1 ' : '2 ') + (r.metric ?? 0));
   return row;
 }
 
@@ -658,8 +697,9 @@ function lsaBlock(r: OspfLsaRow, now: SimTime): string {
     lines.push(`    Mask ${maskText(r.mask)}, inter-area metric ${r.metric ?? 0}`);
   } else if (r.type === 4) {
     lines.push(`    AS boundary router ${r.lsid}, inter-area metric ${r.metric ?? 0}`);
-  } else if (r.type === 5) {
+  } else if (r.type === 5 || r.type === 7) {
     lines.push(`    Mask ${maskText(r.mask)}, metric type ${r.external?.e2 === false ? 1 : 2}, metric ${r.metric ?? 0}`);
+    if (r.type === 7) lines.push('    Propagation bit ' + ((r.options & OSPF_NP_BIT) ? 'set' : 'clear'));
     lines.push(`    Forwarding address ${r.external?.forward ?? '0.0.0.0'}, tag ${r.external?.tag ?? 0}`);
   }
   return lines.join('\n');
@@ -693,7 +733,7 @@ const showIpOspfDatabase: CommandHandler = (ctx, args) => {
     }
     const head = ['Link ID', 'Advertised by', 'Age', 'Sequence', 'Checksum'];
     if (sec.type === 1) head.push('Links');
-    if (sec.type === 3 || sec.type === 4 || sec.type === 5) head.push('Metric');
+    if (sec.type === 3 || sec.type === 4 || sec.type === 5 || sec.type === 7) head.push('Metric');
     out.push(table([head, ...sec.rows.map((r) => lsaSummaryRow(r, ctx.now))], { gap: 2, minWidths: [15, 15, 4, 10, 8] }));
   }
   return { output: out.join('\n') };
@@ -732,7 +772,12 @@ function ospfProtocolSection(ctx: CommandCtx, cfg: OspfConfig, proc: OspfProcess
   const routerId = routerIdShown(ctx, proc, sv);
   const lines = [`Routing process "ospf ${proc.pid}"`, `  Router ID ${routerId}`];
   const policy = readAreaPolicy(ctx.running.root);
+  if (policy?.redistributeStatic) lines.push(['  Redistributing static', ...staticWords(policy.redistributeStatic)].join(' '));
   for (const stub of policy?.stubs ?? []) {
+    if (stub.nssa) {
+      lines.push(['  Area', areaNumber(stub.area), 'NSSA', ...nssaWords(stub.nssa)].join(' '));
+      continue;
+    }
     lines.push('  Area ' + areaNumber(stub.area) + ' stub' + (stub.noSummary ? ' no-summary' : '') + ' default cost ' + stub.defaultCost);
   }
   for (const range of policy?.ranges ?? []) {
@@ -838,6 +883,8 @@ export const ospfHandlers: Readonly<Record<string, CommandHandler>> = {
   [OSPF_HANDLERS.showKeyChain]: showKeyChain,
   [OSPF_HANDLERS.ospfAreaAuthentication]: areaAuthentication,
   [OSPF_HANDLERS.ospfRange]: areaRange,
+  [OSPF_HANDLERS.ospfNssa]: areaNssa,
+  [OSPF_HANDLERS.ospfStatic]: redistributeStatic,
   [OSPF_HANDLERS.ospfStub]: areaStub,
   [OSPF_HANDLERS.ospfFilter]: areaFilter,
   [OSPF_HANDLERS.prefixList]: ipPrefixList,

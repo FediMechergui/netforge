@@ -173,10 +173,9 @@ export interface RouteRow extends TableRow {
   /**
    * @since P3 (optional by meaning) The OSPF route type of an 'O' row (D11): 'E2' for an external type-2 route (MUST:
    * `default-information originate`); absent on an 'O' row = intra-area, absent on every other source (P1/P2 bytes).
-   * ([C6] 'E1' and [C4] 'N1' | 'N2' are not approved.) 'IA' @since P3c (optional by meaning) [S4] (a value widening):
-   * an inter-area route from a summary LSA, rendered `O IA`.
+   * IA is inter-area. E1/E2 are AS-wide and N1/N2 are area-scoped NSSA routes.
    */
-  routeType?: 'E2' | 'IA';
+  routeType?: 'E1' | 'E2' | 'N1' | 'N2' | 'IA';
   nextHop?: Ipv4Address;
   iface?: PortId;
   /** Administrative distance (C/L = 0, S = 1, D = 254; P3: O = 110, [C1] EIGRP = 90). */
@@ -531,6 +530,9 @@ export interface OspfInterfaceRow extends TableRow {
   rejected?: { from: Ipv4Address; routerId: Ipv4Address; reason: string; at: SimTime };
   /** @since P3c (optional by meaning) [S5] The interface's authentication type; absent = none (every P3a row's bytes). */
   auth?: 'simple' | 'md5' | 'key-chain';
+  /** The area excludes AS-wide externals. */
+  areaType?: 'stub' | 'nssa';
+  nssaTranslator?: 'forced' | 'elected' | 'standby' | 'retiring';
   /** ID used for transmission. Omitted when no key is available. */
   authKeyId?: number;
   authChain?: string;
@@ -555,10 +557,9 @@ export interface OspfNeighborRow extends TableRow {
 export const ospfNbrKey = (port: PortId, routerId: Ipv4Address): string => `${port}|${routerId}`;
 
 /**
- * @since P3 MUST: 1 router, 2 network, 5 external. 3 (summary network) and 4 (summary ASBR) @since P3c [S4]. ([C4] 7 is
- * not approved.)
+ * OSPFv2 router, network, network summary, ASBR summary, AS external and NSSA external LSAs.
  */
-export type OspfLsaType = 1 | 2 | 3 | 4 | 5;
+export type OspfLsaType = 1 | 2 | 3 | 4 | 5 | 7;
 /** @since P3 One link of a router LSA (virtual links: P5). */
 export interface OspfRouterLink {
   kind: 'p2p' | 'transit' | 'stub';
@@ -584,7 +585,7 @@ export interface OspfLsaRow extends TableRow {
   options: number;
   self: boolean;
   /** Type 1. */
-  flags?: { b: boolean; e: boolean; v: boolean };
+  flags?: { b: boolean; e: boolean; v: boolean; nt?: true };
   links?: readonly OspfRouterLink[];
   /** Type 2 (mask also types 3 and 5 @since P3c [S4]). */
   mask?: Ipv4Address;
@@ -963,7 +964,7 @@ export interface Ospf6LsaRow extends TableRow {
   /** @since P3c (optional by meaning) [S6] Options in router, network, link and inter-area-router LSAs. */
   options?: number;
   /** @since P3c (optional by meaning) [S6] Router-LSA B/E/V flags. */
-  flags?: { b: boolean; e: boolean; v: boolean };
+  flags?: { b: boolean; e: boolean; v: boolean; nt?: true };
   /** @since P3c (optional by meaning) [S6] Inter-area or external metric. */
   metric?: number;
   /** @since P3c (optional by meaning) [S6] Router ID advertised by an inter-area-router LSA. */

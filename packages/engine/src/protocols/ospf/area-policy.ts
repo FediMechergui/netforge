@@ -4,6 +4,7 @@ import type { ConfigNode } from '../../contracts/config.js';
 import { routeKey, type OspfAreaId } from '../../contracts/tables.js';
 import { OSPF_BACKBONE_AREA, OSPF_LS_INFINITY } from '../../core/ospf-spf.js';
 import { evaluatePrefixList, prefixCovers, readPrefixLists, validPrefixListName, type Ipv4Prefix, type PrefixRule } from '../../core/prefix-list.js';
+import { parseNssa, parseStaticPolicy, type NssaOptions, type StaticPolicy } from './external-policy.js';
 import { parseOspfArea } from './config.js';
 import type { SummaryRoute } from './originate.js';
 
@@ -22,11 +23,14 @@ export interface StubArea {
   readonly area: OspfAreaId;
   readonly noSummary: boolean;
   readonly defaultCost: number;
+  /** NSSA and ordinary stub areas both exclude types 4 and 5. */
+  readonly nssa?: NssaOptions;
 }
 export interface AreaPolicy {
   readonly ranges: readonly AreaRange[];
   readonly filters: readonly AreaFilter[];
   readonly stubs?: readonly StubArea[];
+  readonly redistributeStatic?: StaticPolicy;
 }
 
 export const stubOf = (policy: AreaPolicy | undefined, area: OspfAreaId) => policy?.stubs?.find(stub => stub.area === area);
@@ -49,14 +53,30 @@ export function readAreaPolicy(root: ConfigNode): AreaPolicy | undefined {
   if (!section) return undefined;
   const ranges = new Map<string, AreaRange>(), filters = new Map<string, AreaFilter>();
   const stubs = new Map<OspfAreaId, boolean>(), defaultCosts = new Map<OspfAreaId, number>();
+  const nssas = new Map<OspfAreaId, NssaOptions>();
+  let redistributeStatic: StaticPolicy | undefined;
   let lists: ReturnType<typeof readPrefixLists> | undefined;
   for (const item of section.children) {
+    if (item.key === 'redistribute' && item.args[0] === 'static') {
+      redistributeStatic = parseStaticPolicy(item.args.slice(1));
+    }
     if (item.key !== 'area') continue;
     const [id, kind, first, second, ...options] = item.args;
     const area = parseOspfArea(id);
     if (!area) continue;
+    if (area !== OSPF_BACKBONE_AREA && kind === 'nssa') {
+      const opts = parseNssa(item.args.slice(2));
+      if (opts) {
+        stubs.set(area, !!opts.noSummary);
+        nssas.set(area, opts);
+      }
+      continue;
+    }
     if (area !== OSPF_BACKBONE_AREA && second === undefined) {
-      if (kind === 'stub' && (first === undefined || first === 'no-summary')) stubs.set(area, first === 'no-summary');
+      if (kind === 'stub' && (first === undefined || first === 'no-summary')) {
+        stubs.set(area, first === 'no-summary');
+        nssas.delete(area);
+      }
       if (kind === 'default-cost' && first && /^\d{1,8}$/.test(first) && +first < OSPF_LS_INFINITY) defaultCosts.set(area, +first);
     }
     if (!first || !second) continue;
@@ -70,10 +90,12 @@ export function readAreaPolicy(root: ConfigNode): AreaPolicy | undefined {
       filters.set(area + ' ' + direction, { area, direction, list: second, rules });
     }
   }
-  if (!ranges.size && !filters.size && !stubs.size) return undefined;
+  if (!ranges.size && !filters.size && !stubs.size && !redistributeStatic) return undefined;
   return {
     ranges: [...ranges.values()].sort((a, b) => b.prefixLen - a.prefixLen), filters: [...filters.values()],
-    ...(stubs.size ? { stubs: [...stubs].map(([area, noSummary]) => ({ area, noSummary, defaultCost: defaultCosts.get(area) ?? 1 })) } : {}),
+    ...(redistributeStatic ? { redistributeStatic } : {}),
+    ...(stubs.size ? { stubs: [...stubs].map(([area, noSummary]) => ({ area, noSummary, defaultCost: defaultCosts.get(area) ?? 1,
+      ...(nssas.has(area) ? { nssa: nssas.get(area)! } : {}) })) } : {}),
   };
 }
 

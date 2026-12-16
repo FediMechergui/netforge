@@ -138,7 +138,7 @@ function headerText(r: OspfLsaRow): string {
 function areaHeaders(dev: DeviceRuntime, area: string): string[] {
   const rows = dev.tables.get<OspfLsaRow>('ospf-lsdb')?.rows() ?? [];
   const stub = stubOf(readAreaPolicy(dev.running.root), area);
-  return sortedLsdb(lsdbForArea(rows, area, !!stub)).map(headerText);
+  return sortedLsdb(lsdbForArea(rows, area, stub?.nssa ? 'nssa' : !!stub)).map(headerText);
 }
 
 /** ospf.lsdbSynced (file header). */
@@ -162,8 +162,8 @@ export const OSPF_FACT_READERS: Partial<Record<LabFactName, FactReader>> = {
     const areas = new Set((interfaceRows(dev) ?? []).filter((row) => row.state !== 'down').map((row) => row.area));
     return { value: areas.has('0.0.0.0') && areas.size > 1 };
   } },
-  'ospf.asbr': { type: 'boolean', source: 'ospf-lsdb (self-originated type 5)', read({ dev }) {
-    return { value: (dev.tables.get<OspfLsaRow>('ospf-lsdb')?.rows() ?? []).some((row) => row.type === 5 && row.self && row.maxAge !== true) };
+  'ospf.asbr': { type: 'boolean', source: 'ospf-lsdb (self-originated type 5 or 7)', read({ dev }) {
+    return { value: (dev.tables.get<OspfLsaRow>('ospf-lsdb')?.rows() ?? []).some((row) => (row.type === 5 || row.type === 7) && row.self && row.maxAge !== true) };
   } },
   'ospfv3.routerId': { type: 'address', source: 'ospf6-interfaces.routerId', read({ dev }) {
     return { value: dev.tables.get<Ospf6InterfaceRow>('ospf6-interfaces')?.rows()[0]?.routerId };

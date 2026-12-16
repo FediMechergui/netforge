@@ -3,6 +3,19 @@ import { checkConsoleLabs } from './check-console-labs.mjs';
 await checkConsoleLabs([
   {
     course: 'CCNP · routing',
+    title: 'Recover a partner route across an NSSA',
+    settleBeforeConfirmation: true,
+    commands: {
+      R1: ['router ospf 1', 'no area 30 stub', 'area 30 nssa', 'redistribute static subnets metric 35 metric-type 2 tag 230', 'exit'],
+      R2: ['router ospf 1', 'no area 30 nssa translate type7', 'area 30 nssa default-information-originate metric 8 metric-type 2', 'exit'],
+    },
+    confirmations: {
+      R1: ['show ip ospf database nssa-external', 'Forwarding address 10.30.12.1, tag 230'],
+      R2: ['show ip ospf database external self-originate', 'Forwarding address 10.30.12.1, tag 230'],
+    },
+  },
+  {
+    course: 'CCNP · routing',
     title: 'Rotate the campus routing keys without an outage',
     settleBeforeConfirmation: true,
     commands: {

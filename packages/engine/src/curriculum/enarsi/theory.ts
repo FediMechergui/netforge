@@ -1,6 +1,27 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENARSI_THEORY: LessonTheoryMap = {
+  'enarsi-ospf-nssa': [
+    '## Why a working link can still lose a partner', '',
+    'In a normal OSPF area, routers learn outside destinations from type 5 advertisements. A stub area excludes those advertisements. What happens if the branch itself owns a route to a partner? A not-so-stubby area (NSSA) lets the branch advertise that route locally as type 7. The border router can then publish a type 5 advertisement to the rest of the network.',
+    '',
+    'Start with the two ends of the branch link. A stub and an NSSA both clear the external capability bit in Hellos. Only the NSSA sets the N bit. A mismatch prevents an adjacency even with correct addresses, timers and authentication. Compare `show ip ospf interface gi0/0` on both sides, remove the conflicting area setting, and check for a Full neighbor.',
+    '',
+    '## Follow one prefix across the border', '',
+    'Suppose a warehouse router has an installed static route for 172.18.40.0/24. Under its OSPF process, `redistribute static subnets metric 25 metric-type 2 tag 420` gives the imported prefix an external metric of 25 and a label of 420. The label identifies the source for later policy decisions. It adds nothing to the cost.',
+    '',
+    '1. At the border, `show ip ospf database nssa-external` should show the warehouse router as the advertiser. The P bit requests propagation. The forwarding address must be nonzero and reachable within this area.',
+    '2. A border router with a path to the backbone translates the selected advertisement. By default an eligible router with the highest router ID wins. A forced translator announces that role. During a handover the previous elected translator may briefly continue advertising.',
+    '3. On the backbone, `show ip ospf database external` should name the translator as advertiser. Compare the mask, metric type, tag and forwarding address. A router needs an internal path to the forwarding address. Suppression replaces that address with zero and directs traffic through the translator. That may still pass a ping.',
+    '',
+    'An NSSA type 2 route displays as O N2 inside the NSSA and O E2 after translation. For two paths with metric 25, an internal distance of 6 beats one of 11. The displayed external metric remains 25. With metric type 1 the costs become 31 and 36 and the route codes are O N1 and O E1.',
+    '',
+    '## Provide a return path', '',
+    'An external default on the backbone stays outside the NSSA. On a border router, `area 40 nssa default-information-originate metric 6 metric-type 2` supplies an area-local default. Its P bit is clear. An ordinary NSSA also receives inter-area summaries. With `no-summary`, the border substitutes an inter-area default for those summaries. Compare both the route code and the destination before deciding whether a repair is correct.',
+    '',
+    '## Diagnose a withdrawal', '',
+    'In this exercise, R1’s partner route specifies both the handoff interface and the next hop. This prevents a failed next hop from resolving through the new default. Watch the source in `show ip route static`, then the type 7 at R2 and the translated type 5 at R3. When the source disappears, both advertisements should age out or be flushed, while the branch neighbor and the return default stay available.',
+  ].join('\n'),
   'enarsi-ospf-auth': [
     '## An up link with a missing route', '',
     'The office can reach its gateway. Both ends of the link to the archive report up. Yet the gateway has lost its OSPF route to the archive. Start with `show ip ospf neighbor`. If there is no Full neighbor, read `show ip ospf interface gi0/0`. The most recent refused Hello includes the reason and its age. A historical refusal can remain visible after the adjacency recovers, so compare the current neighbor state.',

@@ -105,6 +105,13 @@ describe('[S1] the OSPF section facts and words', () => {
 });
 
 describe('[S1] the rendered OSPF section', () => {
+  it('shows the translator role during an NSSA handover', () => {
+    const device = router([ifRow({ area: '0.0.0.30', areaType: 'nssa', nssaTranslator: 'retiring' })], []);
+    const info = text(renderToStaticMarkup(createElement(OspfSection, { device, port: { id: 'GigabitEthernet0/0' }, now: 0 })));
+    expect(info).toContain('NSSA');
+    expect(info).toContain('Type 7 translator retiring');
+  });
+
   it('distinguishes a signing key from the accepted IDs and explains a gap in coverage', () => {
     const inspect = (over: Partial<OspfInterfaceRow>) => {
       const device = router([ifRow({ auth: 'key-chain', authChain: 'CAMPUS', ...over })], []);

@@ -9,19 +9,20 @@
  *   3. subnet       broadcast networks only: the source address is on the interface's subnet;
  *   4. hello        the hello interval equals the interface's;
  *   5. dead         the dead interval equals the interface's;
- *   6. auth         the authentication type equals the interface's (0, none: [S5] authentication is not approved);
- *   7. e-bit        the E bit of the options agrees (every P3a area carries external routes: E set);
+ *   6. auth         the authentication type equals the interface's;
+ *   7. e/n bits     both ends agree on the external and NSSA capabilities;
  *   8. router-id    the hello does not carry this router's own router id (a duplicate router id).
  * Every text is original wording.
  */
 import { ipv4ToU32, prefixLenToMaskU32, type Ipv4Address } from '../../contracts/addr.js';
 import type { OspfAreaId, OspfNetworkType } from '../../contracts/tables.js';
+import { OSPF_NP_BIT } from '../../core/ospf-lsa.js';
 
 /** @since P3 The OSPF options E bit (external routing capability). */
 export const OSPF_OPTION_E = 0x02;
 
 /** @since P3 Why a hello was refused. */
-export type OspfHelloReject = 'area' | 'mask' | 'subnet' | 'hello' | 'dead' | 'auth' | 'instance-id' | 'e-bit' | 'router-id';
+export type OspfHelloReject = 'area' | 'mask' | 'subnet' | 'hello' | 'dead' | 'auth' | 'instance-id' | 'e-bit' | 'n-bit' | 'router-id';
 
 /** @since P3 The fields of a received hello the checks read (from the ospf layer and the IPv4 source). */
 export interface OspfHelloSeen {
@@ -87,6 +88,9 @@ export function checkOspfHello(iface: OspfHelloIface, hello: OspfHelloSeen): Osp
   const e = (iface.options ?? OSPF_OPTION_E) & OSPF_OPTION_E;
   if ((hello.options & OSPF_OPTION_E) !== e) {
     return refuse('e-bit', `external routing capability (E bit) ${e === 0 ? 'set' : 'clear'}, this interface has it ${e === 0 ? 'clear' : 'set'}`);
+  }
+  if (((hello.options ^ (iface.options ?? OSPF_OPTION_E)) & OSPF_NP_BIT) !== 0) {
+    return refuse('n-bit', 'NSSA capability (N bit) differs between the two ends of this link');
   }
   if (hello.routerId === iface.routerId) return refuse('router-id', `the neighbour uses this router's own router ID ${iface.routerId}`);
   return { ok: true };

@@ -352,7 +352,7 @@ export type LabAssertion = (
       ad?: number;
       none?: boolean;
       metric?: number;
-      routeType?: 'E2' | 'IA' | 'OI' | 'OE2';
+      routeType?: 'E1' | 'E2' | 'N1' | 'N2' | 'IA' | 'OI' | 'OE2';
       minPaths?: number;
     }
   /** @since P2 A NAT translation row (or the count of matching rows). */

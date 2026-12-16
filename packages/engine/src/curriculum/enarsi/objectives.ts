@@ -9,9 +9,11 @@ export interface EnarsiObjective {
   readonly fidelity: 'simulated' | 'conceptual' | 'manual-rubric';
 }
 
-function authObjective(task: string, text: string, prior?: string): EnarsiObjective {
-  return { id: 'P5.ENARSI.ospf-auth.' + task, text, course: 'enarsi', lesson: 'enarsi-ospf-auth', lab: 'enarsi-ospf-auth',
-    task, prerequisites: prior ? ['P5.ENARSI.ospf-auth.' + prior] : [], fidelity: 'simulated' };
+function ospfObjective(topic: 'auth' | 'nssa', task: string, text: string, prior?: string): EnarsiObjective {
+  const lesson = 'enarsi-ospf-' + topic;
+  const prefix = 'P5.ENARSI.ospf-' + topic + '.';
+  return { id: prefix + task, text, course: 'enarsi', lesson, lab: lesson, task,
+    prerequisites: prior ? [prefix + prior] : [], fidelity: 'simulated' };
 }
 
 export const ENARSI_OBJECTIVES: readonly EnarsiObjective[] = [
@@ -102,9 +104,14 @@ export const ENARSI_OBJECTIVES: readonly EnarsiObjective[] = [
     course: 'enarsi', lesson: 'enarsi-ospf-summary', lab: 'enarsi-ospf-summary', task: 'survive', prerequisites: ['P5.ENARSI.ospf-summary.discard'], fidelity: 'simulated' },
   { id: 'P5.ENARSI.ospf-summary.withdraw', text: 'Verify withdrawal of the summary and discard after loss of the last component.',
     course: 'enarsi', lesson: 'enarsi-ospf-summary', lab: 'enarsi-ospf-summary', task: 'withdraw', prerequisites: ['P5.ENARSI.ospf-summary.survive'], fidelity: 'simulated' },
-  authObjective('repair', 'Repair an OSPFv2 authentication failure while keeping authenticated routing enabled.'),
-  authObjective('stage', 'Accept the next key before the first packet signed with that key.', 'repair'),
-  authObjective('skew', 'Demonstrate full adjacencies and forwarding with either router clock ahead.', 'stage'),
-  authObjective('retire', 'Stop accepting the old key when its window expires.', 'skew'),
-  authObjective('reject', 'Distinguish a matching key ID from a valid digest and verify route withdrawal.', 'retire'),
+  ospfObjective('auth', 'repair', 'Repair an OSPFv2 authentication failure while keeping authenticated routing enabled.'),
+  ospfObjective('auth', 'stage', 'Accept the next key before the first packet signed with that key.', 'repair'),
+  ospfObjective('auth', 'skew', 'Demonstrate full adjacencies and forwarding with either router clock ahead.', 'stage'),
+  ospfObjective('auth', 'retire', 'Stop accepting the old key when its window expires.', 'skew'),
+  ospfObjective('auth', 'reject', 'Distinguish a matching key ID from a valid digest and verify route withdrawal.', 'retire'),
+  ospfObjective('nssa', 'area', 'Diagnose an NSSA capability mismatch and recover summary reachability.'),
+  ospfObjective('nssa', 'export', 'Advertise an installed static subnet as a tagged type 7 route.', 'area'),
+  ospfObjective('nssa', 'translate', 'Verify translator selection, forwarding address and type 5 scope on the backbone.', 'export'),
+  ospfObjective('nssa', 'return', 'Supply a local type 7 default and prove traffic works in both directions.', 'translate'),
+  ospfObjective('nssa', 'withdraw', 'Withdraw the translated route on loss of the source while preserving the branch adjacency.', 'return'),
 ];

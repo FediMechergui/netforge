@@ -281,7 +281,9 @@ export function ribSourceCode(r: Pick<RouteRow, 'source' | 'routeType' | 'isDefa
 /** @since P3 (R52) The badge's title: what the code means, the OSPF external type included. */
 export function ribSourceTitle(r: Pick<RouteRow, 'source' | 'routeType'>): string {
   const title = SOURCE_TITLE[r.source];
-  return r.source === 'O' && r.routeType === 'E2' ? `${title} (external, type 2)` : r.source === 'O' && r.routeType === 'IA' ? `${title} (inter-area)` : title;
+  if (r.source !== 'O' || !r.routeType) return title;
+  if (r.routeType === 'IA') return title + ' (inter-area)';
+  return title + ' (' + (r.routeType.startsWith('N') ? 'NSSA ' : '') + 'external, type ' + r.routeType[1] + ')';
 }
 
 function ribColumns(shortOf: (port: string) => string): Column<RouteRow>[] {

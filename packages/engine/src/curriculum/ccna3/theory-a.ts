@@ -325,7 +325,7 @@ export const CCNA3_THEORY_A: LessonTheoryMap = {
     '',
     '- Open **Joining two OSPF areas**. Assign R1–R2 to area 1 and R2–R3 to area 0. R2 becomes an ABR only with an active backbone interface and an active interface in another area.',
     '- Read `show ip ospf database summary` and `show ip ospf database asbr-summary`; compare R1 and R2. The type 3 gives R1 an inter-area route; the type 4 identifies the path to R3, the ASBR.',
-    '- Check `show ip route ospf` for `O IA` and ping between PC1 and PC3. Allow 45 seconds for boot and about a minute for convergence. Stub/NSSA areas, type 7 and virtual links remain theory.',
+    '- Check `show ip route ospf` for `O IA` and ping between PC1 and PC3. Allow 45 seconds for boot and about a minute for convergence. The advanced routing lessons cover stub areas, NSSA and type 7 translation. Virtual links remain conceptual here.',
     '- **OSPF adjacencies** in the **View** menu draws the areas as zones.',
   ),
 

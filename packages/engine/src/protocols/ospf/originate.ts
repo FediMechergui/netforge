@@ -166,65 +166,9 @@ export function summaryLsasOf(
     }
     // A stub default belongs only to its target area. Use the same ID allocator
     // as all other summaries so e.g. 0.0.0.0/32 can coexist with it.
-    if (stub) into.push({ area: OSPF_BACKBONE_AREA, network: '0.0.0.0', prefixLen: 0, cost: stub.defaultCost, inter: false, hopAreas: [] });
+    if (stub && (!stub.nssa || stub.noSummary)) into.push({ area: OSPF_BACKBONE_AREA, network: '0.0.0.0', prefixLen: 0, cost: stub.defaultCost, inter: false, hopAreas: [] });
     into.sort((a, b) => ipv4ToU32(a.network) - ipv4ToU32(b.network) || a.prefixLen - b.prefixLen);
-    // Prefer the network ID, then host bits (Appendix E). An already allocated host-bit ID can also
-    // be a later prefix's network ID, particularly a /32. Relocate the earlier advertisement instead
-    // of silently overwriting it. Each search visits at most one candidate per existing allocation.
-    const owners = new Map<number, SummaryRoute>();
-    const ids = new Map<SummaryRoute, number>();
-    const allocate = (r: SummaryRoute, visited: Set<SummaryRoute>, blocked: Set<number>): boolean => {
-      if (visited.has(r)) return false;
-      visited.add(r);
-      const first = ipv4ToU32(r.network);
-      const last = (first | ~ipv4ToU32(prefixLenToMask(r.prefixLen))) >>> 0;
-      const candidates = [first];
-      for (let id = last; id > first && candidates.length <= into.length; id--) candidates.push(id);
-      const assign = (id: number): void => {
-        const old = ids.get(r);
-        if (old !== undefined && owners.get(old) === r) owners.delete(old);
-        owners.set(id, r);
-        ids.set(r, id);
-      };
-      for (const id of candidates) {
-        if (!blocked.has(id) && !owners.has(id)) { assign(id); return true; }
-      }
-      for (const id of candidates) {
-        if (blocked.has(id)) continue;
-        const owner = owners.get(id);
-        if (owner !== undefined && allocate(owner, visited, new Set([...blocked, id]))) { assign(id); return true; }
-      }
-      return false;
-    };
-    // The least-specific prefix keeps its network ID when possible. A fully covered prefix can be
-    // redundant when more prefixes exist than usable IDs (e.g. /31 plus both /32s); keep specifics.
-    for (const r of into) {
-      if (allocate(r, new Set(), new Set())) continue;
-      const net = ipv4ToU32(r.network);
-      const covering = [...ids.keys()].filter((old) => old.prefixLen < r.prefixLen &&
-        ((net & ipv4ToU32(prefixLenToMask(old.prefixLen))) >>> 0) === ipv4ToU32(old.network))
-        .sort((a, b) => b.prefixLen - a.prefixLen);
-      for (const old of covering) {
-        const mask = ipv4ToU32(prefixLenToMask(old.prefixLen));
-        const start = ipv4ToU32(old.network);
-        const end = (start | ~mask) >>> 0;
-        const specifics = [...ids.keys(), r].filter((s) => s.prefixLen > old.prefixLen &&
-          ((ipv4ToU32(s.network) & mask) >>> 0) === start).sort((a, b) => ipv4ToU32(a.network) - ipv4ToU32(b.network));
-        let next = start;
-        for (const s of specifics) {
-          if (ipv4ToU32(s.network) > next) break;
-          next = Math.max(next, ((ipv4ToU32(s.network) | ~ipv4ToU32(prefixLenToMask(s.prefixLen))) >>> 0) + 1);
-        }
-        if (next <= end) continue;
-        const oldId = ids.get(old)!;
-        owners.delete(oldId);
-        ids.delete(old);
-        if (allocate(r, new Set(), new Set())) break;
-        // A failed attempt must preserve every previous advertisement.
-        owners.set(oldId, old);
-        ids.set(old, oldId);
-      }
-    }
+    const ids = allocateLinkStateIds(into);
     for (const r of into) {
       const id = ids.get(r);
       if (id === undefined) continue;
@@ -296,4 +240,66 @@ export function defaultExternalBody(routerId: Ipv4Address): OspfLsaBody {
 export function lsaGenAt(lastOriginatedAt: SimTime | undefined, now: SimTime): SimTime {
   if (lastOriginatedAt === undefined) return now;
   return Math.max(now, lastOriginatedAt + LSA_MIN_INTERVAL_NS);
+}
+
+/** Shared by summaries, redistributed routes and translated externals. Narrower prefixes can need the same ID. */
+export function allocateLinkStateIds<T extends { network: Ipv4Address; prefixLen: number }>(into: readonly T[]): Map<T, number> {
+  // Prefer the network ID, then host bits (Appendix E). An already allocated host-bit ID can also
+  // be a later prefix's network ID, particularly a /32. Relocate the earlier advertisement instead
+  // of silently overwriting it. Each search visits at most one candidate per existing allocation.
+  const owners = new Map<number, T>();
+  const ids = new Map<T, number>();
+  const allocate = (r: T, visited: Set<T>, blocked: Set<number>): boolean => {
+    if (visited.has(r)) return false;
+    visited.add(r);
+    const first = ipv4ToU32(r.network);
+    const last = (first | ~ipv4ToU32(prefixLenToMask(r.prefixLen))) >>> 0;
+    const candidates = [first];
+    for (let id = last; id > first && candidates.length <= into.length; id--) candidates.push(id);
+    const assign = (id: number): void => {
+      const old = ids.get(r);
+      if (old !== undefined && owners.get(old) === r) owners.delete(old);
+      owners.set(id, r);
+      ids.set(r, id);
+    };
+    for (const id of candidates) {
+      if (!blocked.has(id) && !owners.has(id)) { assign(id); return true; }
+    }
+    for (const id of candidates) {
+      if (blocked.has(id)) continue;
+      const owner = owners.get(id);
+      if (owner !== undefined && allocate(owner, visited, new Set([...blocked, id]))) { assign(id); return true; }
+    }
+    return false;
+  };
+  // The least-specific prefix keeps its network ID when possible. A fully covered prefix can be
+  // redundant when more prefixes exist than usable IDs (e.g. /31 plus both /32s); keep specifics.
+  for (const r of into) {
+    if (allocate(r, new Set(), new Set())) continue;
+    const net = ipv4ToU32(r.network);
+    const covering = [...ids.keys()].filter((old) => old.prefixLen < r.prefixLen &&
+      ((net & ipv4ToU32(prefixLenToMask(old.prefixLen))) >>> 0) === ipv4ToU32(old.network))
+      .sort((a, b) => b.prefixLen - a.prefixLen);
+    for (const old of covering) {
+      const mask = ipv4ToU32(prefixLenToMask(old.prefixLen));
+      const start = ipv4ToU32(old.network);
+      const end = (start | ~mask) >>> 0;
+      const specifics = [...ids.keys(), r].filter((s) => s.prefixLen > old.prefixLen &&
+        ((ipv4ToU32(s.network) & mask) >>> 0) === start).sort((a, b) => ipv4ToU32(a.network) - ipv4ToU32(b.network));
+      let next = start;
+      for (const s of specifics) {
+        if (ipv4ToU32(s.network) > next) break;
+        next = Math.max(next, ((ipv4ToU32(s.network) | ~ipv4ToU32(prefixLenToMask(s.prefixLen))) >>> 0) + 1);
+      }
+      if (next <= end) continue;
+      const oldId = ids.get(old)!;
+      owners.delete(oldId);
+      ids.delete(old);
+      if (allocate(r, new Set(), new Set())) break;
+      // A failed attempt must preserve every previous advertisement.
+      owners.set(oldId, old);
+      ids.set(old, oldId);
+    }
+  }
+  return ids;
 }

@@ -155,6 +155,7 @@ const EXPECTED_IDS = [
   'acl-dynamic.reflexive-timeout', 'acl-dynamic.time-range', 'acl-dynamic.time-setting', 'acl-dynamic.time-show',
   'config.track-object', 'if.standby-track', 'show.track',
   'eigrp.stub', 'eigrp.variance', 'eigrp.offsetList', 'if.ip-summary-address-eigrp',
+  'ospf.area-nssa', 'ospf.redistribute-static',
   'ospf.area-range', 'ospf.area-stub', 'ospf.area-filter', 'config.ip-prefix-list', 'show.ip-prefix-list',
   'config.key-chain', 'key-chain.key', 'key-chain.value', 'show.key-chain',
   'ipfix.attach', 'ipfix.collector', 'ipfix.exporter', 'ipfix.monitor', 'ipfix.show-collector', 'ipfix.show-exporter',

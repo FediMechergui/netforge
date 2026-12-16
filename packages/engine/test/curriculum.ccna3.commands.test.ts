@@ -697,7 +697,7 @@ describe('what the module 1-4 lessons say plainly (§11.3)', () => {
 
   it('teaches the multi-area and IPv6 labs while naming the remaining protocol limits', () => {
     expect(body('ccna3-08-more-than-one-area')).toContain('R2 becomes an ABR only with an active backbone interface and an active interface in another area.');
-    expect(body('ccna3-08-more-than-one-area')).toContain('Stub/NSSA areas, type 7 and virtual links remain theory.');
+    expect(body('ccna3-08-more-than-one-area')).toContain('The advanced routing lessons cover stub areas, NSSA and type 7 translation. Virtual links remain conceptual here.');
     expect(body('ccna3-09-ospf-for-ipv6')).toContain('Neighbours use router IDs; next hops use link-local addresses and exit interfaces.');
     expect(lessonById('ccna3-08-more-than-one-area').lab).toBe('ccna3-ospf-multi-area');
     expect(lessonById('ccna3-09-ospf-for-ipv6').lab).toBe('ccna3-ospf-ipv6');

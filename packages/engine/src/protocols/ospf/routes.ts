@@ -9,16 +9,15 @@
  *     @since P3c [S4] an ABR (the D7 rule over the areas computed: the backbone and one more area with a running,
  *     addressed interface) examines summaries in the backbone only (RFC 2328 §16.2); every other router examines them
  *     in every area it computes.
- *   • Across areas: per prefix, an intra-area route beats an inter-area one (@since P3c [S4]), which beats an E2 one
- *     (RFC 2328 §16.4 step (3) and §3.1 "intra (any area) < IA < E2"); then the lower cost (E2: the lower external
- *     metric, then the lower forwarding cost); equal ones merge their next hops (SPF order, cut at `maximum-paths`).
+ *   • Prefer intra-area, then inter-area, then type 1 and finally type 2 external paths. Type 1 adds the internal
+ *     path cost. Type 2 uses the internal path cost to break ties. Merge equal paths up to `maximum-paths`.
  *   • @since P3c [S4] The computation also yields the border routers (per router id: an intra-area entry beats an
  *     inter-area one, then the lower cost) and the summaries an ABR wants (`summaryLsasOf` over the merged routes and
  *     ASBRs: every prefix at its best cost, the router's own at the link cost, with the area it was learned in and the
  *     areas of its next-hop interfaces).
  *   • Rows: one `RouteRow` per next hop, rows of one prefix adjacent and in path order (D8: they are equal-cost paths),
- *     prefixes in key order (network u32, prefix length): source 'O', AD 110, metric = the route cost (E2: the external
- *     metric), `routeType: 'E2'` on external routes ('IA' on inter-area ones, @since P3c [S4]), `isDefault` on
+ *     prefixes in key order (network u32, prefix length): source 'O', AD 110, metric = the route cost (E2/N2: the external
+ *     metric), E1/E2 or N1/N2 on external routes ('IA' on inter-area ones, @since P3c [S4]), `isDefault` on
  *     0.0.0.0/0, `iface` the egress port and `nextHop` the neighbour's address when the SPF gives one.
  */
 import { ipv4ToU32, type Ipv4Address } from '../../contracts/addr.js';
@@ -26,6 +25,7 @@ import { ipv4ToU32, type Ipv4Address } from '../../contracts/addr.js';
 import { AD_OSPF, routeKey, type OspfAreaId, type OspfLsaRow, type RouteRow, type SpfTree } from '../../contracts/tables.js';
 import type { SimTime } from '../../contracts/time.js';
 import { buildSpfGraph, OSPF_BACKBONE_AREA, ospfAreaRoutes, runSpf, type OspfBorderRouter, type OspfRouteEntry, type SpfNextHop, type SpfRootIface } from '../../core/ospf-spf.js';
+import { translationPlan, type TranslationPlan } from './nssa.js';
 import type { OspfLsaBody } from './lsdb.js';
 import { applyAreaPolicy, stubOf, type ActiveRange, type AreaPolicy } from './area-policy.js';
 import { lsdbForArea } from './lsdb.js';
@@ -49,11 +49,14 @@ export interface OspfRouteComputation {
   /** @since P3c [S4] The summary LSAs this router wants to originate, by LSDB key (empty unless `abr`). */
   readonly summaries: Map<string, OspfLsaBody>;
   readonly ranges?: readonly ActiveRange[];
+  readonly translation?: TranslationPlan;
 }
 
-/** Route preference (the module header): intra-area 0 < inter-area 1 < E2 2. */
+/** Route preference (the module header): intra-area 0 < inter-area 1 < E1/N1 2 < E2/N2 3. */
 function rankOf(r: Pick<OspfRouteEntry, 'routeType'>): number {
-  return r.routeType === 'E2' ? 2 : r.routeType === 'IA' ? 1 : 0;
+  if (!r.routeType) return 0;
+  if (r.routeType === 'IA') return 1;
+  return r.routeType === 'E1' || r.routeType === 'N1' ? 2 : 3;
 }
 
 function better(a: OspfRouteEntry, b: OspfRouteEntry): number {
@@ -78,10 +81,11 @@ export function computeOspfRoutes(
   lsdb: readonly OspfLsaRow[],
   routerId: Ipv4Address,
   areas: readonly OspfAreaRoot[],
-  opts: { readonly maximumPaths: number; readonly now: SimTime; readonly areaPolicy?: AreaPolicy },
+  opts: { readonly maximumPaths: number; readonly now: SimTime; readonly areaPolicy?: AreaPolicy; readonly previousTranslation?: TranslationPlan },
 ): OspfRouteComputation {
   const trees: { area: OspfAreaId; tree: SpfTree }[] = [];
   const best = new Map<string, OspfRouteEntry>();
+  const winners = new Map<string, OspfLsaRow>();
   const abr = areas.length > 1 && areas.some((a) => a.area === OSPF_BACKBONE_AREA);
   const areaOfPort = new Map<string, OspfAreaId>();
   for (const a of areas) for (const r of a.rootIfaces) if (!areaOfPort.has(r.port)) areaOfPort.set(r.port, a.area);
@@ -98,21 +102,25 @@ export function computeOspfRoutes(
   const borderAreas = new Map<Ipv4Address, readonly OspfAreaId[]>();
   for (const a of areas) {
     // The ABR's AS-wide database can contain externals learned over a normal area.
-    const visible = stubOf(opts.areaPolicy, a.area) ? lsdbForArea(lsdb, a.area, true) : lsdb;
+    const stub = stubOf(opts.areaPolicy, a.area);
+    const visible = lsdbForArea(lsdb, a.area, stub?.nssa ? 'nssa' : !!stub);
     const graph = buildSpfGraph(visible, a.area, opts.now);
     const result = runSpf(graph, routerId, a.rootIfaces);
     trees.push({ area: a.area, tree: result.tree });
-    const area = ospfAreaRoutes(graph, result, { maximumPaths: opts.maximumPaths, summaries: !abr || a.area === OSPF_BACKBONE_AREA });
+    const area = ospfAreaRoutes(graph, result, { maximumPaths: opts.maximumPaths, summaries: !abr || a.area === OSPF_BACKBONE_AREA,
+      ...(stub?.nssa ? { nssaBorder: abr, noSummary: stub.noSummary } : {}) });
     for (const r of area.routes) {
       const key = routeKey(r.network, r.prefixLen);
       const prev = best.get(key);
-      if (prev === undefined) {
+      const cmp = prev ? better(r, prev) : -1;
+      const selected = area.nssaWinners?.get(key);
+      if (!prev || cmp < 0 || (!cmp && selected && !winners.has(key))) {
         best.set(key, r);
-        continue;
+        if (selected) winners.set(key, selected);
+        else winners.delete(key);
+      } else if (!cmp && prev.routeType === r.routeType) {
+        best.set(key, { ...prev, nextHops: mergeHops(prev.nextHops, r.nextHops, opts.maximumPaths) });
       }
-      const cmp = better(r, prev);
-      if (cmp < 0) best.set(key, r);
-      else if (cmp === 0) best.set(key, { ...prev, nextHops: mergeHops(prev.nextHops, r.nextHops, opts.maximumPaths) });
     }
     for (const c of area.summaryCandidates) {
       const key = routeKey(c.network, c.prefixLen);
@@ -147,15 +155,19 @@ export function computeOspfRoutes(
     if (path && !path.routeType) continue;
     if ((discards.get(key)?.metric ?? Infinity) <= metric) continue;
     if (path) best.delete(key);
+    winners.delete(key);
     discards.set(key, { key, network, prefixLen, source: 'O', ad: AD_OSPF, metric, updatedAt: opts.now, discard: true });
   }
   const routes = [...best.values()].sort((x, y) => ipv4ToU32(x.network) - ipv4ToU32(y.network) || x.prefixLen - y.prefixLen);
   const borderRouters = [...borders.values()].sort((x, y) => ipv4ToU32(x.routerId) - ipv4ToU32(y.routerId));
-  const asbrs: SummaryAsbr[] = borderRouters.filter((b) => b.asbr).map((b) => ({ routerId: b.routerId, cost: b.cost, area: b.area, inter: b.inter, hopAreas: [...new Set([...hopAreas(b.nextHops), ...(borderAreas.get(b.routerId) ?? [])])] }));
+  const asbrs: SummaryAsbr[] = borderRouters.filter((b) => b.asbr && !stubOf(opts.areaPolicy, b.area)?.nssa).map((b) => ({ routerId: b.routerId, cost: b.cost, area: b.area, inter: b.inter, hopAreas: [...new Set([...hopAreas(b.nextHops), ...(borderAreas.get(b.routerId) ?? [])])] }));
   const summaries = summaryLsasOf(routerId, abr, areas.map((a) => a.area), policy?.exported ?? [...candidates.values()], asbrs, policy?.into, opts.areaPolicy?.stubs);
   const rows = ospfRouteRows(routes, opts.now);
   for (const discard of discards.values()) rows.push(discard);
-  return { rows, routes, trees, abr, borderRouters, summaries, ...(policy ? { ranges: policy.active } : {}) };
+  const translation = abr && opts.areaPolicy?.stubs?.some(a => a.nssa)
+    ? translationPlan(routerId, trees, lsdb, winners, opts.areaPolicy, opts.now, opts.previousTranslation) : undefined;
+  return { rows, routes, trees, abr, borderRouters, summaries, ...(policy ? { ranges: policy.active } : {}),
+    ...(translation ? { translation } : {}) };
 }
 
 /** @since P3 The `ipv4.routes` rows of `routes` (the module header), in the order given. */
@@ -185,6 +197,6 @@ export function ospfRouteRows(routes: readonly OspfRouteEntry[], now: SimTime): 
 /** @since P3 'O 10.3.0.0/24 [110/3] via 10.0.12.2' — one row in `ip ospf spf` lines ('O IA' @since P3c [S4]). */
 export function ospfRouteText(r: Pick<RouteRow, 'network' | 'prefixLen' | 'metric' | 'routeType' | 'nextHop' | 'iface' | 'discard'>): string {
   if (r.discard) return 'O ' + r.network + '/' + r.prefixLen + ' [' + AD_OSPF + '/' + r.metric + '] discard (Null0)';
-  const code = r.routeType === 'E2' ? (r.prefixLen === 0 ? 'O*E2' : 'O E2') : r.routeType === 'IA' ? (r.prefixLen === 0 ? 'O*IA' : 'O IA') : 'O';
+  const code = r.routeType ? (r.prefixLen === 0 ? 'O*' : 'O ') + r.routeType : 'O';
   return `${code} ${r.network}/${r.prefixLen} [${AD_OSPF}/${r.metric}] via ${r.nextHop ?? r.iface ?? '?'}`;
 }

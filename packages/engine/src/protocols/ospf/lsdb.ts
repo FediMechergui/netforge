@@ -28,7 +28,7 @@ export const OSPF_OPTIONS = 0x02;
 /** @since P3 InfTransDelay, seconds: added to an LSA's age when it leaves in a link-state update (RFC 2328 §13.3). */
 export const OSPF_INF_TRANS_DELAY_S = 1;
 /** @since P3 The LSA types P3a speaks (1 router, 2 network, 5 AS-external); 3 summary and 4 ASBR summary @since P3c [S4]. */
-export const OSPF_LSA_TYPES: readonly OspfLsaType[] = Object.freeze([1, 2, 3, 4, 5]);
+export const OSPF_LSA_TYPES: readonly OspfLsaType[] = Object.freeze([1, 2, 3, 4, 5, 7]);
 
 /** @since P3 One LSA as a packet carries it: the header and, for a full LSA, its body. */
 export interface OspfLsaWire {
@@ -42,7 +42,7 @@ export interface OspfLsaWire {
   readonly length: number;
   /** Full LSAs only: the Fletcher checksum verified (absent on a header copy). */
   readonly checksumValid?: boolean;
-  readonly flags?: { b: boolean; e: boolean; v: boolean };
+  readonly flags?: { b: boolean; e: boolean; v: boolean; nt?: true };
   readonly links?: readonly OspfRouterLink[];
   readonly mask?: Ipv4Address;
   readonly attached?: readonly Ipv4Address[];
@@ -53,9 +53,9 @@ export interface OspfLsaWire {
 /** @since P3 The body of an LSA a router originates (no header numbers). */
 export type OspfLsaBody = Pick<OspfLsaRow, 'type' | 'lsid' | 'advRouter' | 'options' | 'flags' | 'links' | 'mask' | 'attached' | 'metric' | 'external'>;
 
-/** @since P3 True for an LSA type the daemon speaks (1, 2 or 5; 3 and 4 @since P3c [S4]). */
+/** @since P3 True for an LSA type the daemon speaks, including NSSA externals. */
 export function isOspfLsaType(type: number): type is OspfLsaType {
-  return type === 1 || type === 2 || type === 3 || type === 4 || type === 5;
+  return type === 1 || type === 2 || type === 3 || type === 4 || type === 5 || type === 7;
 }
 
 /** @since P3 The flooding scope of an LSA of `type` received or originated in `area`: AS-external LSAs are AS-wide. */
@@ -114,14 +114,14 @@ export function lsaWireOf(fields: Readonly<Record<string, FieldValue>>): OspfLsa
   if (typeof fields.checksumValid === 'boolean') out.checksumValid = fields.checksumValid;
   if (type === 1) {
     const f = num(fields.flags);
-    out.flags = { b: (f & 1) !== 0, e: (f & 2) !== 0, v: (f & 4) !== 0 };
+    out.flags = { b: (f & 1) !== 0, e: (f & 2) !== 0, v: (f & 4) !== 0, ...((f & 16) ? { nt: true as const } : {}) };
     out.links = parseRouterLinks(typeof fields.links === 'string' ? fields.links : '');
   } else if (type === 2) {
     const mask = addr(fields.mask);
     if (mask !== undefined) out.mask = mask;
     const text = typeof fields.attached === 'string' ? fields.attached : '';
     out.attached = text.trim() === '' ? [] : text.split(',').map((s) => s.trim()).filter((s) => isIpv4(s));
-  } else if (type === 5) {
+  } else if (type === 5 || type === 7) {
     const mask = addr(fields.mask);
     if (mask !== undefined) out.mask = mask;
     out.metric = num(fields.metric);
@@ -192,7 +192,7 @@ export function lsaLayerOf(row: OspfLsaRow, now: SimTime): LayerSpec {
   };
   if (row.type === 1) {
     const f = row.flags;
-    fields.flags = (f?.v === true ? 4 : 0) | (f?.e === true ? 2 : 0) | (f?.b === true ? 1 : 0);
+    fields.flags = (f?.nt ? 16 : 0) | (f?.v === true ? 4 : 0) | (f?.e === true ? 2 : 0) | (f?.b === true ? 1 : 0);
     fields.links = routerLinksText(row.links);
   } else if (row.type === 2) {
     fields.mask = row.mask ?? '0.0.0.0';
@@ -262,10 +262,11 @@ export function sortedLsdb<R extends Pick<OspfLsaRow, 'scope' | 'type' | 'lsid' 
 }
 
 /** @since P3 The rows a database description to a neighbour of `area` summarises: the area's LSAs and the AS-external ones. */
-export function lsdbForArea<R extends Pick<OspfLsaRow, 'scope'> & { type?: number }>(rows: Iterable<R>, area: OspfAreaId, stub = false): R[] {
+export function lsdbForArea<R extends Pick<OspfLsaRow, 'scope'> & { type?: number }>(rows: Iterable<R>, area: OspfAreaId, restricted: boolean | 'nssa' = false): R[] {
   const out: R[] = [];
   for (const r of rows) {
-    if (stub && (r.scope === 'as' || r.type === 4 || r.type === 5)) continue;
+    if (restricted && (r.scope === 'as' || r.type === 4 || r.type === 5)) continue;
+    if (r.type === 7 && restricted !== 'nssa') continue;
     if (r.scope === area || r.scope === 'as') out.push(r);
   }
   return out;
@@ -294,7 +295,7 @@ export function lsaBodyEqual(a: Partial<OspfLsaBody>, b: Partial<OspfLsaBody>): 
   if (a.type !== b.type || (a.options ?? OSPF_OPTIONS) !== (b.options ?? OSPF_OPTIONS)) return false;
   const fa = a.flags;
   const fb = b.flags;
-  if ((fa?.b ?? false) !== (fb?.b ?? false) || (fa?.e ?? false) !== (fb?.e ?? false) || (fa?.v ?? false) !== (fb?.v ?? false)) return false;
+  if (fa?.nt !== fb?.nt || (fa?.b ?? false) !== (fb?.b ?? false) || (fa?.e ?? false) !== (fb?.e ?? false) || (fa?.v ?? false) !== (fb?.v ?? false)) return false;
   if (!sameLinks(a.links, b.links)) return false;
   if (a.mask !== b.mask || !sameList(a.attached, b.attached) || (a.metric ?? 0) !== (b.metric ?? 0)) return false;
   const ea = a.external;
@@ -324,6 +325,6 @@ export function parseLsrEntries(text: string): { type: number; lsid: Ipv4Address
 
 /** @since P3 'router LSA 1.1.1.1 from 1.1.1.1 seq 0x80000001' — the LSA in debug lines. */
 export function lsaText(l: { readonly type: number; readonly lsid: Ipv4Address; readonly advRouter: Ipv4Address; readonly seq: number }): string {
-  const kind = l.type === 1 ? 'router' : l.type === 2 ? 'network' : l.type === 3 ? 'summary' : l.type === 4 ? 'ASBR summary' : l.type === 5 ? 'external' : `type ${l.type}`;
+  const kind = l.type === 1 ? 'router' : l.type === 2 ? 'network' : l.type === 3 ? 'summary' : l.type === 4 ? 'ASBR summary' : l.type === 5 ? 'external' : l.type === 7 ? 'NSSA external' : `type ${l.type}`;
   return `${kind} LSA ${l.lsid} from ${l.advRouter} seq 0x${(l.seq >>> 0).toString(16).padStart(8, '0')}`;
 }

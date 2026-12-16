@@ -161,6 +161,13 @@ export function OspfSection({ device, port, now }: OspfSectionProps) {
             </div>
           )}
         </dd>
+        {iface.areaType && (
+          <>
+            <dt>Area type</dt>
+            <dd>{iface.areaType === 'nssa' ? 'NSSA' : 'Stub'}</dd>
+            {iface.nssaTranslator && <><dt>Type 7 translator</dt><dd>{iface.nssaTranslator}</dd></>}
+          </>
+        )}
         {iface.auth === 'key-chain' && (
           <>
             <dt>Key chain</dt>

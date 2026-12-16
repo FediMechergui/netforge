@@ -43,7 +43,7 @@ import { areaLabel } from '../canvas/overlays/ospf-model';
 // ── words ────────────────────────────────────────────────────────────────────
 
 /** The LSA type names the list and the detail show. */
-export const LSA_TYPE_LABEL: Readonly<Record<number, string>> = Object.freeze({ 1: 'Router', 2: 'Network', 3: 'Network summary', 4: 'ASBR summary', 5: 'External' });
+export const LSA_TYPE_LABEL: Readonly<Record<number, string>> = Object.freeze({ 1: 'Router', 2: 'Network', 3: 'Network summary', 4: 'ASBR summary', 5: 'External', 7: 'NSSA external' });
 
 /** The mark of an LSA this router originated. */
 export const LSA_SELF_MARK = 'self';
@@ -211,9 +211,10 @@ export function areasOfLsdb(lsdb: DeviceLsdb): OspfAreaId[] {
   return [...out].sort(compareAreaIds);
 }
 
-/** The LSAs one area shows: its router and network LSAs, then the AS-external ones (database order). */
+/** Show area-scoped LSAs and, in normal areas only, AS externals in database order. */
 export function lsasOfArea(lsdb: DeviceLsdb, area: OspfAreaId): OspfLsaRow[] {
-  return lsdb.lsas.filter((r) => r.scope === area || r.scope === 'as');
+  const restricted = lsdb.interfaces.some(i => i.area === area && i.areaType);
+  return lsdb.lsas.filter(r => r.scope === area || (!restricted && r.scope === 'as'));
 }
 
 // ── the world's routers ──────────────────────────────────────────────────────
@@ -348,7 +349,7 @@ export type LsaBody =
   | { readonly kind: 'router'; readonly flags: string; readonly links: readonly RouterLinkLine[] }
   | { readonly kind: 'network'; readonly mask?: Ipv4Address; readonly prefix?: string; readonly attached: readonly { readonly rid: Ipv4Address; readonly name: string }[] }
   | { readonly kind: 'summary'; readonly destination: string; readonly metric: number; readonly asbr: boolean; readonly advertisingRouter: string }
-  | { readonly kind: 'external'; readonly mask?: Ipv4Address; readonly prefix?: string; readonly metric: number; readonly metricType: 'E1' | 'E2'; readonly forward: Ipv4Address; readonly tag: number }
+  | { readonly kind: 'external'; readonly mask?: Ipv4Address; readonly prefix?: string; readonly metric: number; readonly metricType: 'E1' | 'E2' | 'N1' | 'N2'; readonly propagate?: boolean; readonly forward: Ipv4Address; readonly tag: number }
   | { readonly kind: 'other' };
 
 /** How one router of the area holds the shown LSA. */
@@ -423,12 +424,15 @@ export function lsaBody(row: OspfLsaRow, devices: ReadonlyMap<Ipv4Address, Devic
     return { kind: 'summary', destination: row.type === 4 ? routerName(row.lsid, devices) : prefixText(row.lsid, row.mask) ?? row.lsid,
       metric: row.metric ?? 0, asbr: row.type === 4, advertisingRouter: routerName(row.advRouter, devices) };
   }
-  if (row.type === 5) {
+  if (row.type === 5 || row.type === 7) {
     const prefix = prefixText(row.lsid, row.mask);
     const base = {
       kind: 'external' as const,
       metric: row.metric ?? 0,
-      metricType: row.external?.e2 === false ? ('E1' as const) : ('E2' as const),
+      metricType: row.type === 7
+        ? (row.external?.e2 === false ? 'N1' as const : 'N2' as const)
+        : (row.external?.e2 === false ? 'E1' as const : 'E2' as const),
+      ...(row.type === 7 ? { propagate: !!(row.options & 8) } : {}),
       forward: row.external?.forward ?? '0.0.0.0',
       tag: row.external?.tag ?? 0,
     };
@@ -443,14 +447,14 @@ export function lsaDisplayFilter(row: Pick<OspfLsaRow, 'type' | 'lsid' | 'advRou
 }
 
 /**
- * The routers an LSA's scope reaches: for an area, every device with an OSPF interface in it; for the AS scope, every
- * device that runs OSPF. Natural name order.
+ * The routers an LSA's scope reaches: for an area, every device with an OSPF interface in it; for AS scope, devices
+ * with at least one normal area. Natural name order.
  */
 export function routersOfScope(snapshot: SimSnapshot, scope: OspfAreaId | 'as', perDevice: (d: DeviceSnapshot) => DeviceLsdb = lsdbOf): DeviceSnapshot[] {
   const out: DeviceSnapshot[] = [];
   for (const d of snapshot.devices) {
     const lsdb = perDevice(d);
-    if (scope === 'as' ? lsdb.interfaces.length > 0 : lsdb.interfaces.some((r) => r.area === scope)) out.push(d);
+    if (scope === 'as' ? lsdb.interfaces.some(r => !r.areaType) : lsdb.interfaces.some((r) => r.area === scope)) out.push(d);
   }
   return out.sort((a, b) => compareNames(a.name, b.name));
 }
@@ -503,7 +507,9 @@ export function lsaDetail(
     body: lsaBody(row, devices),
     agreement: lsaAgreement(snapshot, row, now, perDevice),
     filter: lsaDisplayFilter(row),
-    agreementLabel: row.scope === 'as' ? 'The same in every OSPF router' : 'The same in every router of this area',
+    agreementLabel: row.scope === 'as'
+      ? (snapshot.devices.some(d => perDevice(d).interfaces.some(i => i.areaType)) ? 'The same in every router in a normal area' : 'The same in every OSPF router')
+      : 'The same in every router of this area',
   };
 }
 

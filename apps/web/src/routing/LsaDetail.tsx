@@ -72,9 +72,14 @@ function Body({ detail }: { detail: LsaDetailModel }) {
             Destination: <span className="mono">{b.prefix ?? b.mask ?? 'unknown mask'}</span>
           </p>
           <p>
-            Metric <span className="mono">{b.metric}</span> ({b.metricType === 'E2' ? 'type 2: the cost inside the area is not added' : 'type 1'}), forwarding
+            Metric <span className="mono">{b.metric}</span> ({b.metricType.endsWith('2') ? 'type 2, external cost only' : 'type 1, add internal cost'}), forwarding
             address <span className="mono">{b.forward}</span>, tag <span className="mono">{b.tag}</span>
           </p>
+          {b.propagate !== undefined && (
+            <p>{b.propagate
+              ? 'P bit set. An elected border router can translate this route to type 5 when it can reach the forwarding address.'
+              : 'P bit clear. This advertisement stays inside the NSSA.'}</p>
+          )}
         </div>
       );
     default:

@@ -363,7 +363,7 @@ export function routeSourceCode(route: Pick<RouteRow, 'source' | 'routeType' | '
   const star = route.isDefault === true || (route.prefixLen === 0 && route.network === '0.0.0.0');
   switch (route.source) {
     case 'O':
-      if (route.routeType === 'E2') return star ? 'O*E2' : 'O E2';
+      if (route.routeType && route.routeType !== 'IA') return (star ? 'O*' : 'O ') + route.routeType;
       if (route.routeType === 'IA') return star ? 'O*IA' : 'O IA'; // @since P3c [S4] an inter-area route
       return star ? 'O*' : 'O';
     case 'EIGRP':

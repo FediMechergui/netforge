@@ -9,7 +9,7 @@
  *   • Which instance is newer (RFC 2328 §13.1): the higher sequence number; then the higher checksum; then the one at
  *     MaxAge; then, when the ages differ by more than MaxAgeDiff (900 s), the younger one; otherwise the same instance.
  *   • Bytes and checksum: `encodeLsaBytes` lays an LSA out as RFC 2328 A.4 (the 20-byte header, then the router,
- *     network or AS-external body) and fills its length and its Fletcher checksum (ISO 8473 / RFC 905 Annex B over the
+ *     network, summary or external body) and fills its length and its Fletcher checksum (ISO 8473 / RFC 905 Annex B over the
  *     LSA from the options byte on, the 2-byte age excluded, check octets at LSA offset 16). The daemon uses it to
  *     give a self-originated `OspfLsaRow` its `checksum` and `length` (a database description or acknowledgement
  *     carries both from the row, D7); the `ospf-lsa` codec computes the same values on the wire.
@@ -85,6 +85,9 @@ export function compareLsaInstances(a: LsaInstance, b: LsaInstance): number {
 
 // ── bytes and the Fletcher checksum ─────────────────────────────────────────
 
+/** RFC 3101 reuses this bit for NSSA capability in Hellos and propagation in Type 7 headers. */
+export const OSPF_NP_BIT = 0x08;
+
 /** @since P3 The fields of an LSA that its bytes carry (an `OspfLsaRow` has them all). */
 export type LsaContent = Pick<OspfLsaRow, 'type' | 'lsid' | 'advRouter' | 'seq' | 'options' | 'flags' | 'links' | 'mask' | 'attached' | 'metric' | 'external'>;
 
@@ -112,6 +115,7 @@ export function lsaLength(lsa: LsaContent): number {
     case 2:
       return LSA_HEADER_BYTES + 4 + 4 * (lsa.attached?.length ?? 0);
     case 5:
+    case 7:
       return LSA_HEADER_BYTES + 16;
     case 3:
     case 4:
@@ -174,7 +178,7 @@ export function encodeLsaBytes(lsa: LsaContent, age = 0): Uint8Array {
   let at = LSA_HEADER_BYTES;
   if (lsa.type === 1) {
     const f = lsa.flags;
-    b[at] = (f?.v === true ? 4 : 0) | (f?.e === true ? 2 : 0) | (f?.b === true ? 1 : 0);
+    b[at] = (f?.nt ? 16 : 0) | (f?.v === true ? 4 : 0) | (f?.e === true ? 2 : 0) | (f?.b === true ? 1 : 0);
     const links = lsa.links ?? [];
     put16(b, at + 2, links.length);
     at += 4;

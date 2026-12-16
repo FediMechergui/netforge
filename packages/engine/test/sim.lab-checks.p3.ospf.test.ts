@@ -274,7 +274,7 @@ describe('the ospf adapter is wired (rule 12: read at call time) and names its s
     const sources = Object.fromEntries(Object.entries(OSPF_FACT_READERS).map(([f, r]) => [f, `${r.type} ${r.source}`]));
     expect(sources).toEqual({
       'ospf.abr': 'boolean ospf-interfaces (active areas)',
-      'ospf.asbr': 'boolean ospf-lsdb (self-originated type 5)',
+      'ospf.asbr': 'boolean ospf-lsdb (self-originated type 5 or 7)',
       'ospfv3.routerId': 'address ospf6-interfaces.routerId',
       'ospfv3.ifaceArea': 'string ospf6-interfaces.area',
       'ospfv3.ifaceCost': 'number ospf6-interfaces.cost',

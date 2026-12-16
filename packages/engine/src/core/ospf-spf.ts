@@ -34,7 +34,7 @@ import { inSubnet, ipv4ToU32, maskToPrefixLen, u32ToIpv4, type Ipv4Address } fro
 import type { PortId } from '../contracts/ids.js';
 import type { OspfAreaId, OspfLsaRow, SpfTree, SpfVertex } from '../contracts/tables.js';
 import type { SimTime } from '../contracts/time.js';
-import { lsaAgeAt, LSA_MAX_AGE_S } from './ospf-lsa.js';
+import { lsaAgeAt, LSA_MAX_AGE_S, OSPF_NP_BIT } from './ospf-lsa.js';
 import { runSpfTopology, type SpfNode, type SpfEdge, type SpfTopology } from './spf.js';
 
 /** @since P3 The LSAs one SPF run reads. */
@@ -44,7 +44,7 @@ export interface SpfGraph {
   readonly routers: ReadonlyMap<Ipv4Address, OspfLsaRow>;
   /** Network LSAs of the area, by link-state id (the DR's interface address); of two with one id, the higher advertising router id as u32. */
   readonly networks: ReadonlyMap<Ipv4Address, OspfLsaRow>;
-  /** AS-external LSAs, by (link-state id, advertising router) as u32. */
+  /** AS and NSSA external LSAs, by (link-state id, advertising router) as u32. */
   readonly externals: readonly OspfLsaRow[];
   /** @since P3c [S4] The area's summary (type 3) and ASBR-summary (type 4) LSAs, by (type, link-state id, advertising router) as u32. */
   readonly summaries: readonly OspfLsaRow[];
@@ -94,14 +94,11 @@ export interface SpfStep {
 export interface OspfRouteEntry {
   readonly network: Ipv4Address;
   readonly prefixLen: number;
-  /** Intra-area and inter-area: the path cost; E2: the external metric. */
+  /** Internal or type 1 external path cost, or the type 2 external metric. */
   readonly cost: number;
-  /**
-   * Absent = intra-area; 'IA' @since P3c [S4] an inter-area route from a summary LSA (`interAreaRoutes`). ([C6] 'E1' is
-   * not approved: type-1 external LSAs are not used.)
-   */
-  readonly routeType?: 'E2' | 'IA';
-  /** E2: the cost to the ASBR or forwarding address (the tie-break between equal external metrics). */
+  /** Absent for intra-area routes. N1/N2 are external paths local to one NSSA. */
+  readonly routeType?: 'E1' | 'E2' | 'N1' | 'N2' | 'IA';
+  /** E2/N2: the cost to the ASBR or forwarding address (the tie-break between equal external metrics). */
   readonly forwardCost?: number;
   /** Ordered as the SPF orders next hops, at most `maximumPaths`. */
   readonly nextHops: readonly SpfNextHop[];
@@ -144,6 +141,8 @@ export interface OspfAreaRoutes {
   readonly borderRouters: OspfBorderRouter[];
   /** Every prefix of the area at its best cost (RFC 2328 §12.4.3 reads the routing table), in key order. */
   readonly summaryCandidates: OspfSummaryCandidate[];
+  /** Selected type 7 advertisements only, keyed by destination. */
+  readonly nssaWinners?: ReadonlyMap<string, OspfLsaRow>;
 }
 
 /** @since P3 The vertex key of a router. */
@@ -177,7 +176,8 @@ export function buildSpfGraph(rows: Iterable<OspfLsaRow>, area: OspfAreaId, now?
       continue;
     }
     if (row.scope !== area) continue;
-    if (row.type === 1) {
+    if (row.type === 7) externals.push(row);
+    else if (row.type === 1) {
       if (row.lsid === row.advRouter) routers.set(row.advRouter, row);
     } else if (row.type === 2) {
       const prev = networks.get(row.lsid);
@@ -321,8 +321,9 @@ interface RouteDraft {
   prefixLen: number;
   cost: number;
   hops: SpfNextHop[];
-  routeType?: 'E2' | 'IA';
+  routeType?: 'E1' | 'E2' | 'N1' | 'N2' | 'IA';
   forwardCost?: number;
+  externalSource?: OspfLsaRow;
 }
 
 /**
@@ -412,16 +413,17 @@ function interAreaRoutes(
  *   • inter-area (@since P3c [S4], `interAreaRoutes`; left out with `summaries: false`, the non-backbone areas of an
  *     ABR, RFC 2328 §16.2 first paragraph): each summary LSA (type 3) from an area border router in the tree (its
  *     router-LSA carries B) at the ABR's cost + the summary metric, for a prefix without an intra-area route;
- *   • type-2 external: each AS-external LSA with the E bit from another router whose ASBR is in the tree or (@since
+ *   • external: a type 5 or 7 LSA from a router in the tree or, for type 5 only, an ASBR (@since
  *     P3c [S4]) reached through an ASBR-summary LSA (type 4) of such an ABR (forwarding address 0.0.0.0: the ASBR's
  *     next hops; otherwise the longest OSPF prefix that holds the forwarding address, as RFC 2328 §16.4 step (3) looks
  *     it up in the routing table: an intra-area or inter-area route (its next hops and cost) or a network the root is
  *     on (directly through the root's interface on it, the forwarding address as next hop, at that link's cost; a
  *     forwarding address that is one of the root's own addresses is not used), for a prefix with no intra- or
- *     inter-area route; per prefix the lowest metric, then the lowest forwarding cost, equal ones merged.
+ *     inter-area route. A type 7 forwarding address must be reachable within its own area. Prefer type 1
+ *     (total cost) to type 2 (external metric, then forwarding cost).
  * Next hops keep the SPF order and are cut at `maximumPaths` (default 4).
  */
-export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly maximumPaths?: number; readonly summaries?: boolean } = {}): OspfRouteEntry[] {
+export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly maximumPaths?: number; readonly summaries?: boolean; readonly nssaBorder?: boolean; readonly noSummary?: boolean } = {}): OspfRouteEntry[] {
   return ospfAreaRoutes(graph, result, opts).routes;
 }
 
@@ -431,7 +433,7 @@ export function ospfRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly 
  * of the type 4s examined) and the summary candidates (every intra-area prefix at its cost, the root's own at the
  * link's cost with no next hop, and every inter-area route; RFC 2328 §12.4.3).
  */
-export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly maximumPaths?: number; readonly summaries?: boolean } = {}): OspfAreaRoutes {
+export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { readonly maximumPaths?: number; readonly summaries?: boolean; readonly nssaBorder?: boolean; readonly noSummary?: boolean } = {}): OspfAreaRoutes {
   const maxPaths = Math.max(1, opts.maximumPaths ?? 4);
   const hopOrder = makeHopOrder(result.ifaceOrder.map((port) => ({ port, address: '0.0.0.0' })));
   // the prefixes the root is on: its stub links and the transit networks its router-LSA links to; each with the root's
@@ -463,9 +465,15 @@ export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { reado
   const external = new Map<string, RouteDraft>();
   const vertexOf = new Map(result.tree.vertices.map((x) => [x.key, x]));
   for (const lsa of graph.externals) {
-    if (lsa.advRouter === result.tree.root || lsa.mask === undefined || lsa.external?.e2 !== true) continue;
+    if (lsa.advRouter === result.tree.root || lsa.mask === undefined || !lsa.external || (lsa.metric ?? 0) >= OSPF_LS_INFINITY) continue;
+    const nssa = lsa.type === 7;
+    if (nssa) {
+      const propagate = (lsa.options & OSPF_NP_BIT) !== 0;
+      if (propagate && lsa.external.forward === '0.0.0.0') continue;
+      if (opts.nssaBorder && lsa.mask === '0.0.0.0' && (!propagate || opts.noSummary)) continue;
+    }
     const inTree = vertexOf.get(spfRouterKey(lsa.advRouter));
-    const viaSummary = inTree === undefined ? inter?.asbrs.get(lsa.advRouter) : undefined;
+    const viaSummary = !nssa && inTree === undefined ? inter?.asbrs.get(lsa.advRouter) : undefined;
     let hops: readonly SpfNextHop[] | undefined = inTree?.nextHops ?? viaSummary?.hops;
     let forwardCost = inTree?.cost ?? viaSummary?.cost;
     if (hops === undefined || forwardCost === undefined) continue;
@@ -473,8 +481,8 @@ export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { reado
     if (forward !== '0.0.0.0') {
       if (ownAddress(forward)) continue;
       let best: RouteDraft | undefined;
-      for (const r of reachable) {
-        if (!inSubnet(forward, r.network, r.prefixLen)) continue;
+      for (const r of nssa ? routes : reachable) {
+        if (r.prefixLen === 0 || !inSubnet(forward, r.network, r.prefixLen)) continue;
         if (best === undefined || r.prefixLen > best.prefixLen) best = r;
       }
       let direct: (typeof connectedNets)[number] | undefined;
@@ -495,11 +503,22 @@ export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { reado
     if (p === undefined) continue;
     const key = routeKeyOf(p.network, p.prefixLen);
     if (intra.has(key) || connected.has(key) || inter?.routes.has(key) === true) continue;
-    const metric = lsa.metric ?? 0;
+    const e2 = lsa.external.e2;
+    const cost = (lsa.metric ?? 0) + (e2 ? 0 : forwardCost);
+    const routeType = nssa ? (e2 ? 'N2' : 'N1') : (e2 ? 'E2' : 'E1');
     const prev = external.get(key);
-    if (prev === undefined || metric < prev.cost || (metric === prev.cost && forwardCost < prev.forwardCost!)) {
-      external.set(key, { network: p.network, prefixLen: p.prefixLen, cost: metric, hops: mergeHops([], hops, hopOrder), routeType: 'E2', forwardCost });
-    } else if (metric === prev.cost && forwardCost === prev.forwardCost) {
+    const source = prev?.externalSource;
+    // A type 1 path includes the internal cost and beats any type 2 path. With type 2,
+    // compare external metrics first and use the internal distance only to break a tie.
+    const cmp = !prev ? -1 : Number(e2) - Number(source?.external?.e2)
+      || cost - prev.cost || (e2 ? forwardCost - prev.forwardCost! : 0);
+    const equivalent = source && forward !== '0.0.0.0' && source.external?.forward === forward;
+    const prefer = (r: OspfLsaRow) => r.type === 7 ? ((r.options & OSPF_NP_BIT) ? 2 : 0) : 1;
+    const tie = equivalent ? prefer(source) - prefer(lsa) || u32(source.advRouter) - u32(lsa.advRouter) : 0;
+    if (!prev || cmp < 0 || (!cmp && tie < 0)) {
+      external.set(key, { network: p.network, prefixLen: p.prefixLen, cost, hops: mergeHops([], hops, hopOrder),
+        routeType, forwardCost, externalSource: lsa });
+    } else if (!cmp && !tie && routeType === prev.routeType) {
       prev.hops = mergeHops(prev.hops, hops, hopOrder);
     }
   }
@@ -513,7 +532,7 @@ export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { reado
       nextHops: r.hops.slice(0, maxPaths),
     };
     if (r.routeType !== undefined) e.routeType = r.routeType;
-    if (r.routeType === 'E2') e.forwardCost = r.forwardCost!;
+    if (r.routeType === 'E2' || r.routeType === 'N2') e.forwardCost = r.forwardCost!;
     return e;
   });
   // border routers: ABRs and ASBRs in the tree (not the root), then the ASBRs of the type 4s examined
@@ -534,5 +553,9 @@ export function ospfAreaRoutes(graph: SpfGraph, result: SpfResult, opts: { reado
   }
   for (const r of interRoutes) summaryCandidates.push({ network: r.network, prefixLen: r.prefixLen, cost: r.cost, inter: true, nextHops: r.hops.slice(0, maxPaths) });
   summaryCandidates.sort(byKey);
-  return { routes: out, borderRouters, summaryCandidates };
+  const nssaWinners = new Map<string, OspfLsaRow>();
+  for (const [key, draft] of external) {
+    if (draft.externalSource?.type === 7) nssaWinners.set(key, draft.externalSource);
+  }
+  return { routes: out, borderRouters, summaryCandidates, ...(nssaWinners.size ? { nssaWinners } : {}) };
 }

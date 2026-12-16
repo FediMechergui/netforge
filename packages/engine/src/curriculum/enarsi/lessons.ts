@@ -61,7 +61,7 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
   },
   {
     id: 'enarsi-ospf-boundaries', title: 'OSPF troubleshooting',
-    summary: 'Repair inter-area advertisements and maintain authenticated adjacencies through a key change.',
+    summary: 'Repair inter-area advertisements, rotate signing keys and trace external prefixes across an NSSA.',
     lessons: [{
       id: 'enarsi-ospf-summary', title: 'Repair a branch summary that hides the wrong network',
       outcome: 'Filter component prefixes, verify the advertised cost and prove that the summary and discard follow the last reachable component.',
@@ -70,6 +70,10 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
       id: 'enarsi-ospf-auth', title: 'Rotate the campus routing keys without an outage',
       outcome: 'Diagnose an authentication refusal, overlap key lifetimes and verify withdrawal after an invalid message digest.',
       theory: '', lab: 'enarsi-ospf-auth', estimatedMinutes: 35, topic: 'OSPF authentication',
+    }, {
+      id: 'enarsi-ospf-nssa', title: 'Recover a partner route across an NSSA',
+      outcome: 'Repair a stub mismatch, translate a type 7 advertisement, verify the return default and prove withdrawal of the source.',
+      theory: '', lab: 'enarsi-ospf-nssa', estimatedMinutes: 40, topic: 'NSSA translation',
     }],
   },
 ];

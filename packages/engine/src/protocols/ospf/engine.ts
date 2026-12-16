@@ -383,7 +383,7 @@ export interface OspfFamily<B extends OspfLsaIdentity = V4Body, W extends OspfLs
 
   // ── origination and routes ──
   /** Every self LSA this router wants now, by key. */
-  desiredSelf(view: OspfOriginView<B>): Map<string, B>;
+  desiredSelf(view: OspfOriginView<B>, ctx: ProcessCtx): Map<string, B>;
   /** An LSA that names this router: its own advertising router, or a network-LSA for one of its addresses. */
   isSelf(ctx: ProcessCtx, proc: Proc, ifaces: ReadonlyMap<PortId, Iface>, w: OspfLsaIdentity): boolean;
   /**
@@ -391,7 +391,7 @@ export interface OspfFamily<B extends OspfLsaIdentity = V4Body, W extends OspfLs
    * router wants to originate after this SPF, by LSDB key (an ABR; absent or empty: none); the engine diffs them
    * against its self-originated rows and keeps them in `desiredSelf` until the next SPF.
    */
-  computeRoutes(lsdb: readonly OspfDbRow<B>[], routerId: Ipv4Address, areas: readonly OspfAreaRoot[], opts: { readonly maximumPaths: number; readonly now: SimTime; readonly ifaces: readonly Iface[] }): { readonly rows: readonly TableRow[]; readonly routes: readonly unknown[]; readonly trees: { area: OspfAreaId; tree: SpfTree }[]; readonly summaries?: ReadonlyMap<string, B> };
+  computeRoutes(lsdb: readonly OspfDbRow<B>[], routerId: Ipv4Address, areas: readonly OspfAreaRoot[], opts: { readonly maximumPaths: number; readonly now: SimTime; readonly ifaces: readonly Iface[] }): { readonly rows: readonly TableRow[]; readonly routes: readonly unknown[]; readonly trees: { area: OspfAreaId; tree: SpfTree }[]; readonly summaries?: ReadonlyMap<string, B>; readonly reoriginate?: boolean; readonly recalculateAt?: SimTime };
   /** The ONE route batch of an SPF (v2 `ipv4.routes`; v3 `ipv6.routes`); `[]` withdraws every route. */
   routesAction(rows: readonly TableRow[]): Action;
   /** The debug text of one route row. */
@@ -448,6 +448,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
   let lastRoutes: readonly TableRow[] = [];
   /** @since P3c [S4] The summary LSAs the last SPF wanted (`computeRoutes().summaries`): part of `desiredSelf` until the next SPF. */
   let wantedSummaries: ReadonlyMap<string, B> = new Map();
+  let recalculateAt: SimTime | undefined;
   let watchKeys: string[] = [];
   let haveDefault = false;
   let refreshAt: SimTime | undefined;
@@ -1295,7 +1296,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
   /** Every self LSA this router wants now, by key. */
   function desiredSelf(ctx: ProcessCtx): Map<string, B> {
     if (proc === undefined) return new Map<string, B>();
-    const want = family.desiredSelf({ proc, cfg, ifaces: ordered(ctx), areas: areasOf(ctx), haveDefault, lsdb });
+    const want = family.desiredSelf({ proc, cfg, ifaces: ordered(ctx), areas: areasOf(ctx), haveDefault, lsdb }, ctx);
     for (const [key, body] of wantedSummaries) want.set(key, body);
     return want;
   }
@@ -1451,6 +1452,15 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     }
     const res = family.computeRoutes(L.sorted(lsdb.values()), proc.routerId, areas, { maximumPaths: cfg?.process?.maximumPaths ?? 4, now: ctx.now, ifaces: ordered(ctx) });
     trees = res.trees;
+    if (res.reoriginate) {
+      out.originate = true;
+      for (const i of ordered(ctx)) writeIfRow(ctx, i);
+    }
+    if (res.recalculateAt !== recalculateAt) {
+      if (recalculateAt !== undefined) out.actions.push(cancel('recalculate'));
+      recalculateAt = res.recalculateAt;
+      if (recalculateAt !== undefined) out.actions.push(timer('recalculate', Math.max(0, recalculateAt - ctx.now)));
+    }
     spfRuns++;
     lastSpfAt = ctx.now;
     lastSpfReason = reason;
@@ -1567,6 +1577,8 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     maxageArmed = false;
     trees = [];
     wantedSummaries = new Map();
+    if (recalculateAt !== undefined) out.actions.push(cancel('recalculate'));
+    recalculateAt = undefined;
     for (const key of [...lsdb.keys()]) removeRow(ctx, key, 'cleared');
     byRequest.clear();
     if (routesSent) {
@@ -1663,6 +1675,12 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
       case 'resync':
         resyncArmed = false;
         family.resync(surface, ctx, out);
+        return;
+      case 'recalculate':
+        if (recalculateAt !== undefined && recalculateAt <= ctx.now) {
+          recalculateAt = undefined;
+          runSpf(ctx, out);
+        }
         return;
       case 'spf':
         if (spfDue !== undefined) runSpf(ctx, out);

@@ -461,7 +461,7 @@ export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.fr
   'ospf-lsa': table('ospf-lsa', 'P3', [
     f('age', 'uint', 'LSA age in seconds (MaxAge 3600 = being flushed).', u(16, { default: 0 })),
     f('options', 'uint', 'Option bits.', u(8, { default: 0x02 })),
-    f('lsType', 'uint', 'LSA type: 1 router, 2 network, 3 summary (network), 4 summary (ASBR), 5 external.', u(8, REQ)),
+    f('lsType', 'uint', 'LSA type: 1 router, 2 network, 3 summary (network), 4 summary (ASBR), 5 external, 7 NSSA external.', u(8, REQ)),
     f('lsid', 'ipv4', 'Link-state id.', REQ),
     f('advRouter', 'ipv4', 'Advertising router id.', REQ),
     f('seq', 'uint', 'Sequence number (starts at 0x80000001).', u(32, { default: 0x80000001 })),

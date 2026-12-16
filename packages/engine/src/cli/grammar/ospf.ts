@@ -50,6 +50,8 @@ export const OSPF_HANDLERS = {
   ospfAreaAuthentication: 'ospf.area-authentication',
   ospfRange: 'ospf.area-range',
   ospfStub: 'ospf.area-stub',
+  ospfNssa: 'ospf.area-nssa',
+  ospfStatic: 'ospf.redistribute-static',
   ospfFilter: 'ospf.area-filter',
   prefixList: 'config.ip-prefix-list',
   showPrefixList: 'show.ip-prefix-list',
@@ -73,7 +75,7 @@ export const OSPF_SHOW_DETAIL_ARG = 'detail';
 /** @since P3 Arg (`fixedArgs`) of the typed `show ip ospf database` forms: which LSA type to print in full. */
 export const OSPF_DB_TYPE_ARG = 'type';
 /** @since P3 Values of OSPF_DB_TYPE_ARG (§5.8): router (type 1), network (type 2) and external (type 5) LSAs. */
-export const OSPF_DB_TYPES = Object.freeze(['router', 'network', 'external', 'summary', 'asbr-summary'] as const);
+export const OSPF_DB_TYPES = Object.freeze(['router', 'network', 'external', 'summary', 'asbr-summary', 'nssa-external'] as const);
 /** @since P3 Arg (`fixedArgs`) of `show ip ospf database … self-originate`: only the LSAs this router originated. */
 export const OSPF_DB_SELF_ARG = 'self';
 /** @since P3 The `show ip route` source filter value of `show ip route ospf` (`RouteRow.source`). */
@@ -103,6 +105,7 @@ const OBJ_LSA_TYPE: Readonly<Record<(typeof OSPF_DB_TYPES)[number], readonly str
   external: ['CCNA3.ospf.13'],
   summary: ['CCNA3.ospf.12'],
   'asbr-summary': ['CCNA3.ospf.13'],
+  'nssa-external': ['P5.ENARSI.ospf-nssa.export'],
 });
 const OBJ_PROTOCOLS = ['CCNA3.ospf.1', 'CCNA3.eigrp.1'];
 
@@ -191,12 +194,13 @@ function ospfDatabaseSpecs(): CommandSpec[] {
     external: 'External LSAs (type 5) in full: routes from outside OSPF, such as a default route',
     summary: 'Summary LSAs (type 3): networks reached through another area',
     'asbr-summary': 'ASBR summary LSAs (type 4): paths to AS boundary routers',
+    'nssa-external': 'Type 7 routes within an NSSA, including the propagation bit and forwarding address',
   };
   for (const type of OSPF_DB_TYPES) {
-    out.push({ ...base, since: type === 'summary' || type === 'asbr-summary' ? 'P3c' : 'P3', path: ['show', 'ip', 'ospf', 'database', type], help: typeHelp[type], fixedArgs: { [OSPF_DB_TYPE_ARG]: type }, objectives: OBJ_LSA_TYPE[type] });
+    out.push({ ...base, since: type === 'nssa-external' ? 'P4' : type === 'summary' || type === 'asbr-summary' ? 'P3c' : 'P3', path: ['show', 'ip', 'ospf', 'database', type], help: typeHelp[type], fixedArgs: { [OSPF_DB_TYPE_ARG]: type }, objectives: OBJ_LSA_TYPE[type] });
     out.push({
       ...base,
-      since: type === 'summary' || type === 'asbr-summary' ? 'P3c' : 'P3',
+      since: type === 'nssa-external' ? 'P4' : type === 'summary' || type === 'asbr-summary' ? 'P3c' : 'P3',
       path: ['show', 'ip', 'ospf', 'database', type, 'self-originate'],
       help: 'Only the LSAs this router originated',
       fixedArgs: { [OSPF_DB_TYPE_ARG]: type, ...self },
@@ -244,6 +248,17 @@ export const OSPF_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>
     args: { name: wordArg('Prefix list name', { optional: true, maxLength: 63 }),
       prefix: wordArg('Route to test in A.B.C.D/L notation', { optional: true, maxLength: 18 }) },
     objectives: ['P5.ENARSI.ospf-summary'],
+  },
+  {
+    ...ROUTER, since: 'P4', path: ['area', '<area>', 'nssa', '<options>'],
+    args: { area: AREA_ARG, options: { ...restArg('[default-information-originate] [no-summary] [no-redistribution] [translate type7 [always] [suppress-fa]]', 200), optional: true } },
+    help: 'Permit area-local external advertisements and configure border translation',
+    handler: H.ospfNssa, objectives: ['P5.ENARSI.ospf-nssa.area', 'P5.ENARSI.ospf-nssa.translate'],
+  },
+  {
+    ...ROUTER, since: 'P4', path: ['redistribute', 'static', '<options>'],
+    args: { options: { ...restArg('[subnets] [metric 0-16777214] [metric-type 1|2] [tag number] [nssa-only]', 128), optional: true } },
+    help: 'Advertise installed static routes in OSPF', handler: H.ospfStatic, objectives: ['P5.ENARSI.ospf-nssa.export'],
   },
   {
     ...ROUTER, since: 'P4', path: ['area', '<area>', 'stub', '<mode>'],

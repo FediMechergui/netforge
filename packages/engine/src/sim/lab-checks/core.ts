@@ -94,7 +94,7 @@ import type { ProcessRequest } from '../../contracts/process.js';
 import type { LabAssertion, LabFault } from '../../contracts/scenario.js';
 import type { RunToIdleOptions, Simulation } from '../../contracts/simulation.js';
 import type { TopologyLink } from '../../contracts/topology.js';
-import { TABLE_DESCRIPTORS, type TableDescriptor, type TableName, type TableRow, type TransportProbeView } from '../../contracts/tables.js';
+import { TABLE_DESCRIPTORS, type OspfLsaRow, type TableDescriptor, type TableName, type TableRow, type TransportProbeView } from '../../contracts/tables.js';
 import { MS, SEC, type SimTime } from '../../contracts/time.js';
 import type { TraceEvent } from '../../contracts/trace.js';
 import { normalizeIpv6 } from '../../core/addr6.js';
@@ -322,9 +322,18 @@ export function checkTable(sim: Simulation, a: Extract<LabAssertion, { kind: 'ta
     ([k, o]): [string, WhereOp, string | number] => [k, o.op, ports.has(k) && typeof o.value === 'string' ? canonicalPortName(dev, o.value) : o.value],
   );
   const matches = table.find((row: TableRow) => {
-    const r = row as unknown as Record<string, unknown>;
-    for (const [k, v] of where) if (!sameValue(r[k], v)) return false;
-    for (const [k, op, v] of ops) if (!whereOpHolds(r[k], op, v)) return false;
+    const value = (k: string): unknown => {
+      if (a.table === 'ospf-lsdb') {
+        const lsa = row as OspfLsaRow;
+        if (k === 'external.forward') return lsa.external?.forward;
+        if (k === 'external.tag') return lsa.external?.tag;
+        if (k === 'external.e2') return lsa.external?.e2;
+        if (k === 'active') return !lsa.maxAge;
+      }
+      return (row as unknown as Record<string, unknown>)[k];
+    };
+    for (const [k, v] of where) if (!sameValue(value(k), v)) return false;
+    for (const [k, op, v] of ops) if (!whereOpHolds(value(k), op, v)) return false;
     return true;
   });
   const conditions = [

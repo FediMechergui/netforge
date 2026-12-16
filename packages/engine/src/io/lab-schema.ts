@@ -556,7 +556,7 @@ function buildLabSchemas() {
       ad: integer(0, 255).optional(),
       none: bool().optional(),
       metric: natural().optional(),
-      routeType: oneOf<Member<'route', 'routeType'>>({ E2: true, IA: true, OI: true, OE2: true }).optional(),
+      routeType: oneOf<Member<'route', 'routeType'>>({ E1: true, E2: true, N1: true, N2: true, IA: true, OI: true, OE2: true }).optional(),
       minPaths: natural().optional(),
       ...notes,
     }),

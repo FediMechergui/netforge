@@ -119,7 +119,7 @@ describe('parsing and scope', () => {
   it('lists the OSPF words in help', () => {
     expect(tokens(matchContextFor(ROUTER, 'config'), '')).toContain('router');
     expect(tokens(matchContextFor(ROUTER, 'config-router'), '')).toEqual([
-      'area', 'auto-cost', 'default-information', 'do', 'end', 'exit', 'maximum-paths', 'network', 'no', 'passive-interface', 'router-id',
+      'area', 'auto-cost', 'default-information', 'do', 'end', 'exit', 'maximum-paths', 'network', 'no', 'passive-interface', 'redistribute', 'router-id',
     ]);
     // ARCHITECTURE-P3 §9.2 W3 item 30e: `show ip ospf database` joins
     expect(tokens(matchContextFor(ROUTER, 'priv-exec'), 'show ip ospf ')).toEqual(['border-routers', 'database', 'interface', 'neighbor', '|']);

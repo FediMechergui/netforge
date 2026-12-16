@@ -26,9 +26,9 @@ import type { Action, ProcessCtx } from '../../contracts/process.js';
 import { ospfNbrKey, routeKey, type OspfInterfaceRow, type OspfLsaRow, type OspfNeighborRow, type RouteRow } from '../../contracts/tables.js';
 import type { ProcessEvent } from '../../contracts/transport.js';
 import { selectKeys } from '../../core/key-chain.js';
-import { lsaChecksumAndLength } from '../../core/ospf-lsa.js';
+import { OSPF_NP_BIT, lsaChecksumAndLength } from '../../core/ospf-lsa.js';
 import { ospfPacketText } from '../../pdu/codecs/ospf.js';
-import { ipRoutingSwitchedOff } from '../ipv4.js';
+import { ipRoutingSwitchedOff, parseStaticRoute } from '../ipv4.js';
 import { OSPF_AUTH_NONE, ospfAuthCheck, ospfAuthOf, ospfAuthType, ospfSealLayers, type OspfAuth } from './auth.js';
 import {
   isOspfPassive,
@@ -65,6 +65,7 @@ import {
 import { ospfNeighborRole } from './nsm.js';
 import { defaultExternalBody, isAreaBorder, networkLsaBody, routerLsaBody, type OriginIface } from './originate.js';
 import { readAreaPolicy, stubOf, type AreaPolicy } from './area-policy.js';
+import { originateExternals, type TranslationPlan } from './nssa.js';
 import { computeOspfRoutes, ospfRouteText } from './routes.js';
 
 /** @since P3 The DSCP of every OSPF packet (D7: the classic TOS 0xc0). */
@@ -74,16 +75,17 @@ export const OSPF_DSCP = 48;
 export const OSPF_PORT_ROLES: readonly PortRole[] = Object.freeze(['routed', 'wan', 'svi', 'virtual', 'subif', 'tunnel'] as PortRole[]);
 
 const NAME = OSPF_PROCESS;
-const acceptsOn = (type: number, i: Iface) => (type !== 4 && type !== 5) || ((i.areaOptions ?? OSPF_OPTIONS) & OSPF_OPTION_E) !== 0;
+const acceptsOn = (type: number, i: Iface) => type === 7 ? !!((i.areaOptions ?? 0) & OSPF_NP_BIT)
+  : (type !== 4 && type !== 5) || ((i.areaOptions ?? OSPF_OPTIONS) & OSPF_OPTION_E) !== 0;
 
-/** @since P3c The OSPFv2 LSA forms (protocols/ospf/lsdb.ts): types 1, 2 and 5; scope = the area, or 'as' for type 5. */
+/** @since P3c The OSPFv2 LSA forms (protocols/ospf/lsdb.ts): scope = the area, or 'as' for type 5. */
 export const OSPF_V4_LSA: OspfLsaOps = Object.freeze({
   proto: 'ospf-lsa',
   keyOf: lsaKeyOf,
   wireOf: lsaWireOf,
   isKnownType: isOspfLsaType,
   scopeOf: (type: number, area: string) => lsaScopeOf(type, area),
-  forIface: (rows: Iterable<OspfLsaRow>, i: Iface) => lsdbForArea(rows, i.area, !acceptsOn(5, i)),
+  forIface: (rows: Iterable<OspfLsaRow>, i: Iface) => lsdbForArea(rows, i.area, acceptsOn(7, i) ? 'nssa' : !acceptsOn(5, i)),
   acceptsOn,
   floodsOn: (scope: string, i: Iface) => scope === 'as' ? acceptsOn(5, i) : scope === i.area,
   sorted: (rows: Iterable<OspfLsaRow>) => sortedLsdb(rows),
@@ -130,6 +132,7 @@ export function createOspfFamilyV4(): OspfFamily {
   /** [S5] The authentication of every running interface, resolved at each resync (protocols/ospf/auth.ts). */
   const auths = new Map<PortId, OspfAuth>();
   let areaPolicy: AreaPolicy | undefined;
+  let translation: TranslationPlan | undefined;
   const authOf = (port: PortId): OspfAuth => auths.get(port) ?? OSPF_AUTH_NONE;
 
   // ── the daemon half: configuration, interfaces, RIB watch ───────────────────
@@ -158,11 +161,12 @@ export function createOspfFamilyV4(): OspfFamily {
       const { cost, costSource } = ospfInterfaceCost({ ...(icfg?.cost !== undefined ? { configuredCost: icfg.cost } : {}), referenceMbps: p.referenceBandwidthMbps, bandwidthKbps: bw });
       const timers = ospfIfaceTimers(icfg);
       const passive = isOspfPassive(p, e.port);
+      const restricted = stubOf(areaPolicy, e.area);
       const a = view.l3.ipv4;
       const w: IfaceWant = {
         port: e.port,
         area: e.area,
-        ...(stubOf(areaPolicy, e.area) ? { areaOptions: OSPF_OPTIONS & ~OSPF_OPTION_E } : {}),
+        ...(restricted ? { areaOptions: restricted.nssa ? OSPF_NP_BIT : OSPF_OPTIONS & ~OSPF_OPTION_E } : {}),
         role,
         networkType: ospfNetworkType(role, icfg?.networkType),
         cost,
@@ -198,6 +202,7 @@ export function createOspfFamilyV4(): OspfFamily {
     }
     if (eng.proc !== undefined && eng.proc.pid !== p.pid) eng.stop(ctx, out, `process ${eng.proc.pid} replaced by ${p.pid}`);
     if (eng.proc === undefined) {
+      translation = undefined;
       const ports: { role: PortRole; operUp: boolean; address?: Ipv4Address }[] = [];
       let anyAddress = false;
       for (const view of ctx.ports.values()) {
@@ -242,7 +247,18 @@ export function createOspfFamilyV4(): OspfFamily {
 
   function syncWatch(eng: OspfEngine, ctx: ProcessCtx, out: Out): void {
     const keys: string[] = [];
-    if (eng.proc !== undefined && eng.cfg?.process?.defaultOriginate !== undefined) keys.push('0.0.0.0/0');
+    if (eng.proc !== undefined && (eng.cfg?.process?.defaultOriginate !== undefined ||
+      areaPolicy?.stubs?.some(s => s.nssa?.originate))) keys.push('0.0.0.0/0');
+    if (eng.proc && areaPolicy?.redistributeStatic) {
+      // Watch even a currently unresolved static. Its next hop can return without any OSPF change.
+      const watched = new Set<string>();
+      for (const line of ctx.config.root.children) {
+        if (line.key !== 'ip' || line.args[0] !== 'route') continue;
+        const parsed = parseStaticRoute(ctx, line.args.slice(1));
+        if (parsed.ok && !parsed.def.isDefault) watched.add(parsed.def.key);
+      }
+      keys.push(...[...watched].sort());
+    }
     if (eng.proc !== undefined) {
       for (const i of eng.ordered(ctx)) {
         const a = ctx.ports.get(i.port)?.l3.ipv4;
@@ -270,7 +286,7 @@ export function createOspfFamilyV4(): OspfFamily {
     });
   }
 
-  function desiredSelf(v: OspfOriginView): Map<string, OspfLsaBody> {
+  function desiredSelf(v: OspfOriginView, ctx: ProcessCtx): Map<string, OspfLsaBody> {
     const out = new Map<string, OspfLsaBody>();
     const rid = v.proc.routerId;
     const oifs = originIfaces(v.ifaces);
@@ -280,9 +296,15 @@ export function createOspfFamilyV4(): OspfFamily {
       && (!areaPolicy?.stubs || areas.some(area => !stubOf(areaPolicy, area)));
     // @since P3c [S4] the B bit by the D7 rule (an up area-0 interface and one more area), not `areas.length > 1`
     const areaBorder = isAreaBorder(oifs);
+    const nssaBorder = areaBorder && oifs.some(i => i.state !== 'down' && stubOf(areaPolicy, i.area)?.nssa);
+    const custom = areaPolicy && (areaPolicy.redistributeStatic || areaPolicy.stubs?.some(a => a.nssa))
+      ? originateExternals(rid, oifs, areaBorder, areaPolicy, areaPolicy.redistributeStatic ? ctx.tables.rib.rows() : [],
+        v.haveDefault, external, translation) : undefined;
     for (const area of areas) {
       const stub = stubOf(areaPolicy, area);
-      const body = routerLsaBody(rid, area, oifs, { areaBorder, asbr: external && !stub });
+      const asbr = stub ? !!stub.nssa && !!custom?.scopes.has(area) : external || nssaBorder || !!custom?.scopes.has('as');
+      const body = routerLsaBody(rid, area, oifs, { areaBorder, asbr });
+      if (areaBorder && stub?.nssa?.always && body.flags) body.flags.nt = true;
       const key = lsaKeyOf(area, 1, rid, rid);
       const had = v.lsdb.get(key);
       if (body.links.length > 0 || (had !== undefined && had.maxAge !== true)) {
@@ -294,7 +316,8 @@ export function createOspfFamilyV4(): OspfFamily {
       if (body !== undefined) out.set(lsaKeyOf(o.area, 2, body.lsid, rid),
         stubOf(areaPolicy, o.area) ? { ...body, options: OSPF_OPTIONS & ~OSPF_OPTION_E } : body);
     }
-    if (external) out.set(lsaKeyOf('as', 5, '0.0.0.0', rid), defaultExternalBody(rid));
+    if (custom) for (const [key, body] of custom.bodies) out.set(key, body);
+    else if (external) out.set(lsaKeyOf('as', 5, '0.0.0.0', rid), defaultExternalBody(rid));
     return out;
   }
 
@@ -415,7 +438,15 @@ export function createOspfFamilyV4(): OspfFamily {
       return ctx.ownAddress(w.lsid) !== undefined;
     },
 
-    computeRoutes: (lsdb, rid, areas, opts) => computeOspfRoutes(lsdb, rid, areas, areaPolicy ? { ...opts, areaPolicy } : opts),
+    computeRoutes(lsdb, rid, areas, opts) {
+      const previous = translation;
+      const result = computeOspfRoutes(lsdb, rid, areas, { ...opts, ...(areaPolicy ? { areaPolicy } : {}),
+        ...(previous ? { previousTranslation: previous } : {}) });
+      translation = result.translation;
+      if (!previous && !translation) return result;
+      return { ...result, reoriginate: true,
+        ...(translation?.expires !== undefined ? { recalculateAt: translation.expires } : {}) };
+    },
 
     routesAction(rows): Action {
       return { type: 'request', to: 'ipv4', req: { kind: 'ipv4.routes', owner: NAME, rows: rows as readonly RouteRow[] } };
@@ -459,6 +490,12 @@ export function createOspfFamilyV4(): OspfFamily {
       if (i.rejected !== undefined) row.rejected = { ...i.rejected };
       const auth = authOf(i.port);
       if (auth.mode !== 'none') row.auth = auth.mode;
+      const restricted = stubOf(areaPolicy, i.area);
+      if (restricted?.nssa) {
+        row.areaType = 'nssa';
+        const role = translation?.roles.get(i.area)?.role;
+        if (role) row.nssaTranslator = role;
+      } else if (restricted) row.areaType = 'stub';
       if (auth.mode === 'md5') row.authKeyId = auth.youngest.id;
       if (auth.mode === 'key-chain') {
         const { send, receive } = selectKeys(auth.keys, ctx.clock());

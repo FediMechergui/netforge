@@ -309,7 +309,7 @@ describe('core/ospf-spf: the LSDB the run reads', () => {
   });
 });
 
-describe('core/ospf-spf: type-2 external routes (default-information originate)', () => {
+describe('core/ospf-spf: external route selection', () => {
   const tri = [
     R('1.1.1.1', [['p2p', '2.2.2.2', '10.0.12.1', 1], ['p2p', '3.3.3.3', '10.0.13.1', 10]]),
     R('2.2.2.2', [['p2p', '1.1.1.1', '10.0.12.2', 1], ['p2p', '3.3.3.3', '10.0.23.1', 1]], { flags: { b: false, e: true, v: false } }),
@@ -335,12 +335,16 @@ describe('core/ospf-spf: type-2 external routes (default-information originate)'
     expect(routes([X('2.2.2.2', '0.0.0.0', '0.0.0.0', 20), X('3.3.3.3', '0.0.0.0', '0.0.0.0', 5)])[0]).toMatchObject({ cost: 5, forwardCost: 2 });
   });
 
-  it('ignores its own externals, unreachable ASBRs, type-1 externals, and a prefix with an intra-area route', () => {
+  it('ignores its own externals, unreachable ASBRs and a prefix with an intra-area route', () => {
     expect(routes([X('1.1.1.1', '0.0.0.0', '0.0.0.0', 1)]).map((r) => r.network)).toEqual(['10.3.0.0']);
     expect(routes([X('9.9.9.9', '0.0.0.0', '0.0.0.0', 1)]).map((r) => r.network)).toEqual(['10.3.0.0']);
-    expect(routes([X('2.2.2.2', '0.0.0.0', '0.0.0.0', 1, false)]).map((r) => r.network)).toEqual(['10.3.0.0']);
     expect(routes([X('2.2.2.2', '10.3.0.0', M24, 1)])).toEqual([{ network: '10.3.0.0', prefixLen: 24, cost: 3, nextHops: [{ iface: 'Gi0/0', nextHop: '10.0.12.2' }] }]);
     expect(routes([X('2.2.2.2', '0.0.0.0', '0.0.0.0', 1, true)], { maximumPaths: 0 })[0]!.nextHops).toHaveLength(1);
+  });
+
+  it('adds the path cost to the E1 metric and prefers E1 to E2 for the same destination', () => {
+    expect(routes([X('2.2.2.2', '0.0.0.0', '0.0.0.0', 7, false), X('3.3.3.3', '0.0.0.0', '0.0.0.0', 1)])[0])
+      .toMatchObject({ network: '0.0.0.0', routeType: 'E1', cost: 8, nextHops: [{ iface: 'Gi0/0', nextHop: '10.0.12.2' }] });
   });
 
   it('a forwarding address is reached through the intra-area route that holds it', () => {

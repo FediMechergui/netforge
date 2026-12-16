@@ -537,6 +537,7 @@ export function dynamicRouteLegend(ctx: Pick<CommandCtx, 'running'>, rows: reado
     if (n.args[0] === 'eigrp') eigrp = true;
   }
   const codes = [...(ospf ? [ROUTE_CODES_OSPF] : []), ...(eigrp ? [ROUTE_CODES_EIGRP] : [])];
+  if (ospf && rows.some(r => r.routeType === 'N1' || r.routeType === 'N2')) codes.push('N1/N2 - OSPF NSSA external type 1/2');
   if (codes.length === 0) return [];
   const out = [`Dynamic sources: ${codes.join(', ')}`];
   if (eigrp && rows.some((r) => r.source === 'D')) out.push(ROUTE_DHCP_DEFAULT_NOTE);
