@@ -85,4 +85,13 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
       theory: '', lab: 'enarsi-track', estimatedMinutes: 45, topic: 'Path control',
     }],
   },
+  {
+    id: 'enarsi-troubleshooting', title: 'Forwarding diagnostics',
+    summary: 'Compare live decisions before and after a repair and explain each result with a packet path.',
+    lessons: [{
+      id: 'enarsi-evidence', title: 'Trace the missing orders route',
+      outcome: 'Isolate a failed request, distinguish an incorrect prefix from a link failure and demonstrate the repair without exposing an adjacent network.',
+      theory: '', lab: 'enarsi-evidence', estimatedMinutes: 40, topic: 'Conditional packet tracing',
+    }],
+  },
 ];

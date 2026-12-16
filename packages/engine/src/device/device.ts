@@ -245,6 +245,7 @@ import type {
   StateView,
 } from '../contracts/process.js';
 import type { PortQosView } from '../contracts/snapshot.js';
+import { PacketDiagnostics } from './diagnostics.js';
 import { ConfigurationRecovery } from './recovery.js';
 import { DEFAULT_CONFIG_REGISTER, USB_CAPACITY, usbWriteProblem, type FileSystemId, type FileSystemListing, type StoredFile, type StoredFileInput, type StoredFileMeta } from '../contracts/storage.js';
 import type { L2ChangedEvent, LogRecordEvent } from '../contracts/transport.js';
@@ -1073,6 +1074,7 @@ export function createDeviceTables(
 
 class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   readonly recovery?: ConfigurationRecovery;
+  readonly diagnostics?: PacketDiagnostics;
   readonly id: DeviceId;
   readonly model: DeviceModel;
   readonly spec: DeviceSpec;
@@ -1226,7 +1228,10 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     if (spec.startupConfig !== undefined) this.startup = this.parseSavedConfig(spec.startupConfig);
     if (spec.runningConfig !== undefined && spec.power) this.pendingRunning = this.parseSavedConfig(spec.runningConfig);
 
-    if (model.storage) this.recovery = new ConfigurationRecovery(this, deps.scheduler);
+    if (model.storage) {
+      this.recovery = new ConfigurationRecovery(this, deps.scheduler);
+      this.diagnostics = new PacketDiagnostics();
+    }
     if (spec.power) this.setPower(true, now);
   }
 
@@ -1270,6 +1275,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   }
 
   recordDebug(ev: DebugEvent): void {
+    if (this.diagnostics?.active) this.diagnostics.debug(ev);
     let ring = this.debugRings.get(ev.process);
     if (ring === undefined) {
       ring = [];
@@ -1671,6 +1677,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     this.clock = now;
     const port = this.ports.get(portId);
     if (port === undefined) return;
+    if (this.diagnostics?.active) this.diagnostics.observe(pdu, { at: now, stage: 'receive', detail: 'Received on ' + portId, port: portId });
     this.trace.emit({ t: now, kind: 'frameRx', pdu: pduSummary(pdu), device: this.id, port: portId });
     const c = port.counters;
     c.inPackets++;
@@ -2024,6 +2031,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
         this.emitDrop(a.pdu, a.reason, a.detail, a.port, a.rule);
         return undefined;
       case 'consume':
+        if (this.diagnostics?.active) this.diagnostics.observe(a.pdu, { at: now, stage: 'deliver', detail: 'Consumed by ' + owner });
         this.trace.emit({ t: now, kind: 'pduConsumed', pdu: pduSummary(a.pdu), device: this.id, process: owner });
         return undefined;
       case 'timer': {
@@ -2348,6 +2356,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const ref = { device: this.id, port: portId };
     const res = opts === undefined ? this.deps.transmit(ref, pdu, now) : this.deps.transmit(ref, pdu, now, opts);
     if (res.ok) {
+      if (this.diagnostics?.active) this.diagnostics.observe(pdu, { at: now, stage: 'transmit', detail: 'Accepted for transmission on ' + portId, port: portId });
       if (this.span.tx.size !== 0 && pdu.meta.mirror !== true) {
         const bridge = this.processes.get('eth-switch');
         const ctx = this.ctxs.get('eth-switch');
@@ -2974,6 +2983,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     this.lineLogged.clear();
     this.lastConfigLog = undefined;
     this.recovery?.reset();
+    this.diagnostics?.reset();
     this.configPending = false; // ruling R47: a change lost with the running configuration logs nothing
     for (const name of this.tables.names()) this.tables.get(name)?.clear('cleared');
     this.hostname = this.spec.name;
@@ -3402,6 +3412,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
   }
 
   private emitDrop(pdu: Pdu, reason: DropReason, detail: string | undefined, port: PortId | undefined, rule?: DropRule): void {
+    if (this.diagnostics?.active) this.diagnostics.observe(pdu, { at: this.clock, stage: 'drop', reason, detail: detail ?? reason, ...(port ? { port } : {}) }, rule);
     const ev: Extract<TraceEvent, { kind: 'drop' }> = { t: this.clock, kind: 'drop', pdu: pduSummary(pdu), device: this.id, reason };
     if (port !== undefined) ev.port = port;
     if (detail !== undefined) ev.detail = detail;

@@ -196,7 +196,7 @@ function moduleName(type: string): string {
 
 // ── show ip interface brief ─────────────────────────────────────────────────
 
-const showIpIntBrief: CommandHandler = (ctx) => {
+export const showIpIntBrief: CommandHandler = (ctx) => {
   const rows: string[][] = [['Interface', 'IP address', 'Status', 'Protocol']];
   for (const p of networkPorts(ctx)) {
     rows.push([p.id, p.l3.ipv4?.address ?? 'unassigned', briefStatus(ctx, p), protocolStatus(p)]);
@@ -606,7 +606,7 @@ export const ROUTE_SOURCE_EMPTY_TEXT: Readonly<Record<string, string>> = Object.
 });
 
 /** `show ip route [static]` (the `static` filter since P2, ARCHITECTURE-P2 §5.4, keeps the legend and default line). */
-const showIpRoute: CommandHandler = (ctx, args) => {
+export const showIpRoute: CommandHandler = (ctx, args) => {
   const all = sortedRouteRows(ctx);
   const destination = args.destination;
   if (destination !== undefined) {

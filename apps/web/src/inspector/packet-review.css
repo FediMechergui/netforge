@@ -1,0 +1,51 @@
+.packet-review {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border-strong);
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+}
+.pr-head, .pr-status, .pr-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pr-head { justify-content: space-between; margin-bottom: 6px; }
+.pr-head .panel-title { margin: 0; }
+.pr-status { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.pr-status strong { color: var(--text); }
+.pr-status strong[data-running=true], .pr-address { color: var(--accent); }
+.pr-filters { margin: 10px 0 6px; }
+.packet-review button, .packet-review select {
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.packet-review button:disabled { opacity: .6; cursor: default; }
+.packet-review :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.packet-review button:is([aria-pressed=true], :hover:not(:disabled)) { border-color: var(--accent); color: var(--accent); }
+.packet-review select { width: 100%; min-width: 0; margin-bottom: 8px; }
+.pr-address { font-weight: 600; }
+.pr-detail ol { list-style: none; margin: 9px 0 10px 5px; padding: 0; }
+.pr-detail li { position: relative; border-inline-start: 1px solid var(--border-strong); padding: 0 0 9px 13px; }
+.pr-detail li:last-child { padding-bottom: 0; border-color: transparent; }
+.pr-detail li::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 5px;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.pr-detail li[data-stage=drop]::before { background: var(--err); }
+.pr-detail li[data-stage=transmit]::before { background: var(--ok); }
+.pr-detail li strong { text-transform: capitalize; }
+.pr-detail li span { color: var(--text-dim); margin-left: 8px; font-variant-numeric: tabular-nums; }
+.pr-diff { border-top: 1px solid var(--border); padding: 7px 0; }
+.pr-diff summary { font-weight: 600; cursor: pointer; }
+.pr-diff code { display: block; font: inherit; font-family: var(--mono, monospace); white-space: pre-wrap; padding: 2px 0; }
+.pr-diff summary code { font-weight: 400; margin-bottom: 3px; }
+.pr-old, .pr-detail li[data-stage=drop] b { color: var(--err); }
+.pr-new { color: var(--ok); }

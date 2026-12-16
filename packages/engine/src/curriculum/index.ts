@@ -164,7 +164,7 @@ const ENARSI: Course = {
   level: 'CCNP · routing',
   title: 'Advanced routing and services',
   subtitle: 'Advanced enterprise routing and troubleshooting',
-  description: 'Diagnose route selection, OSPF, EIGRP, BGP, VPN, VRF, multicast, services and automation. Practice DUAL recovery, unequal-cost routing, recursive next hops, OSPF summaries, timed key rollover, NSSA translation and delayed path recovery.',
+  description: 'Diagnose route selection, OSPF, EIGRP, BGP, VPN, VRF, multicast, services and automation. Practice DUAL recovery, unequal-cost routing, recursive next hops, OSPF summaries, timed key rollover, NSSA translation, delayed path recovery and conditional packet tracing.',
   status: 'in-progress',
   modules: withContent(ENARSI_MODULES, ENARSI_THEORY, {}),
   profile: 'P3',

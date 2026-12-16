@@ -630,6 +630,8 @@ export function buildDeviceSnapshot(dev: DeviceRuntime, now: SimTime, sources: S
   if (clock !== undefined) s.clock = clock;
   const recovery = dev.recovery?.view();
   if (recovery) s.recovery = recovery;
+  const diagnostics = dev.diagnostics?.view();
+  if (diagnostics) s.diagnostics = diagnostics;
   const storage = deviceStorageOf(dev);
   if (storage !== undefined) s.storage = storage;
   return s;

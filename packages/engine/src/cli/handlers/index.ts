@@ -34,6 +34,7 @@ import { pcHandlers } from './pc.js';
 import { routingHandlers } from './routing.js';
 import { serialHandlers } from './serial.js';
 import { servicesHandlers } from './services.js';
+import { diagnosticHandlers } from './diagnostics.js';
 import { showHandlers } from './show.js';
 import { subifHandlers } from './subif.js';
 import { switchportHandlers, switchportP2Handlers } from './switchport.js';
@@ -125,6 +126,7 @@ export const HANDLER_REGISTRY: Record<string, CommandHandler> = {
   ...execHandlers,
   ...configHandlers,
   ...showHandlers,
+  ...diagnosticHandlers,
   ...pcHandlers,
   ...hostHandlers,
   ...hostNetHandlers,

@@ -58,6 +58,7 @@ export async function checkConsoleLabs(labs) {
         await terminal.getByText(confirmation, { exact: false }).first().waitFor({ timeout: 20_000 })
           .catch(async () => { throw new Error(`${name} did not confirm its configuration: ${await terminal.innerText()}`); });
       }
+      if (lab.afterCommands) await lab.afterCommands(page, idle);
       await page.getByRole('tab', { name: 'Labs', exact: true }).click();
       if (await idle.isEnabled()) await idle.click();
       await check.click();
@@ -65,11 +66,11 @@ export async function checkConsoleLabs(labs) {
       assert.match(await page.locator('.dock-panel').filter({ has: check }).innerText(), /Checked: 100 of 100 points\./);
       if (lab.verifyInspector) await lab.verifyInspector(page);
       assert.deepEqual(errors, []);
-      console.log(`${lab.title}: ${initial}/100 at entry, 100/100 after console configuration.`);
       await page.close();
+      console.log(`${lab.title}: ${initial}/100 at entry, 100/100 after console configuration.`);
     }
   } finally {
-    await browser?.close();
-    await server?.httpServer.close();
+    // Release Vite's listener and connected sockets even when browser cleanup is delayed.
+    await Promise.all([server?.close(), browser?.close()]);
   }
 }

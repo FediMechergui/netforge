@@ -40,6 +40,7 @@ import type { InspectorTab } from '../store/types';
 import { CAPABILITY_VOCAB, GUI_PANEL_VOCAB, categoryLabel, portRoleLabel } from '../vocab/categories';
 import { CellTowerPanel } from './CellTowerPanel';
 import { ConfigView } from './ConfigView';
+import { PacketReview } from './PacketReview';
 import { RecoveryView } from './RecoveryView';
 import { FsmStrip } from './FsmStrip';
 import { HomeRouterPanel } from './HomeRouterPanel';
@@ -253,6 +254,7 @@ export function DeviceInspector({ device }: { device: DeviceSnapshot }) {
         {tab === 'processes' && (
           <>
             <FsmStrip device={device.id} machines={DEVICE_FSM_MACHINES} hideWhenEmpty />
+            {device.diagnostics && <PacketReview key={device.id} state={device.diagnostics} />}
             <PathControl device={device} />
             <TimeEvidence device={device} />
             <ProcessesTab processes={device.processes} booted={device.booted} />

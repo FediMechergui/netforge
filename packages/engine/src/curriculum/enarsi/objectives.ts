@@ -16,7 +16,18 @@ function ospfObjective(topic: 'auth' | 'nssa', task: string, text: string, prior
     prerequisites: prior ? [prefix + prior] : [], fidelity: 'simulated' };
 }
 
+function evidence(task: string, text: string, ...prior: string[]): EnarsiObjective {
+  const prefix = 'P5.ENARSI.evidence.';
+  return { id: prefix + task, text, course: 'enarsi', lesson: 'enarsi-evidence', lab: 'enarsi-evidence', task,
+    prerequisites: prior.map(id => prefix + id), fidelity: 'simulated' };
+}
+
 export const ENARSI_OBJECTIVES: readonly EnarsiObjective[] = [
+  evidence('baseline', 'Capture the initial longest-prefix result for the failing address.'),
+  evidence('capture', 'Filter ingress echo requests and identify the failed forwarding decision.', 'baseline'),
+  evidence('diagnose', 'Isolate the incorrect destination prefix against an approved configuration.', 'capture'),
+  evidence('repair', 'Restore the complete service prefix without reachability to the restricted network.', 'diagnose'),
+  evidence('verify', 'Demonstrate the change with a matched comparison and a subsequent transmitted packet.', 'repair'),
   { id: 'P5.ENARSI.rib.resolver', text: 'Select the intended loopback route by distance and outgoing link.',
     course: 'enarsi', lesson: 'enarsi-rib', lab: 'enarsi-rib', task: 'resolver', prerequisites: [], fidelity: 'simulated' },
   { id: 'P5.ENARSI.rib.service', text: 'Resolve the service prefix through the loopback and verify return traffic.',

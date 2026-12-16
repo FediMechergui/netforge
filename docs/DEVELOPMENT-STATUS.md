@@ -6,6 +6,18 @@ Updated 2026-12-16. This file records implementation and verification against th
 
 The product owner requested completion of all planned features, courses and labs, including the platform, cybersecurity and CCNP phases on 2026-11-23. The existing TypeScript engine and React client remain the implementation foundation. Protocol and security exercises stay inside the simulated network. Security Foundations has twelve registered lessons and graded labs with forty task-mapped objectives. Security Operations has eighteen lessons and 57 task-mapped objectives. Remaining P4/P5 feature units, courses, labs and release gates are still open.
 
+## Conditional forwarding diagnostics — 2026-12-16
+
+The catalog contains 134 lesson labs. The 73 advanced labs include 64 of the 106 named exercises. There are 42 named exercises left, comprising eight Network Defense, 19 Enterprise Core and 15 Advanced Routing and Services labs. The P4 and P5 release gates remain open.
+
+In `enarsi-evidence` a scheduled change breaks the orders network and opens an unintended route to records. Students capture a baseline, filter the failed requests, compare the approved file and verify the repaired route with another trace. The grader checks both replicas and the restricted destination before and after a simulated restart. The Processes tab includes packet outcomes, a step-by-step view, lookup changes and JSON export.
+
+The network-isolated school grader returned 0 for the untouched incident, 35 for the initial lookup and failed packets, 100 for the verified repair and 75 when the unintended route was restored. Three further walkthroughs matched the expected results for configuration recovery, network assurance and tracked path selection. The web tests passed 73 checks, including sub-millisecond comparison times, and the focused simulator run passed 52. A separate 128 CLI and help checks passed. The broader regression run passed 523 tests across 40 files after updating two older menu expectations for archive, key, platform and route-map commands. All nine routing models that list the diagnostic commands accepted the filter, capture controls and lookup comparison.
+
+A 50-router static IPv4 test passed in the gate project with the global trace and packet buffers turned off. Five probes succeeded, five stopped at the withdrawn route on R25 and five succeeded after restoration. The test checked per-hop identity, TTL, next hops, buffer limits and eviction counts. Exact replay passed 74 checks covering all 73 advanced exercises and the inventory partition. The platform passed 30 tests. Engine, web, web test and platform type checks passed.
+
+The production browser exercised the capture, both filters, lookup comparison, keyboard controls and JSON report. Compose passed both the new investigation and the earlier recovery walkthrough. The local sign-in page was available, all 134 lesson labs opened and returned an initial grade and all five services were healthy.
+
 ## Configuration recovery — 2026-12-16
 
 There are 133 lesson labs, including 72 advanced exercises. Of the 106 named in the advanced briefs, 63 are registered and 43 remain. Network Defense has eight outstanding, Enterprise Core has 19 and Advanced Routing and Services has 16. The P4 and P5 release gates remain open.
@@ -132,7 +144,7 @@ P3b, P4 and P5 have requirements in `netforge-spec.md` and the deferred lists of
 
 ## Cybersecurity and CCNP course coverage
 
-The catalog includes 72 exercises across these six courses, in addition to 61 CCNA labs. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
+The catalog includes 73 exercises across these six courses, in addition to 61 CCNA labs. The advanced courses have 288 task-mapped objectives. Nine exercises supplement the required inventory. Every published advanced lab task has an objective link. The course release gates also require behavior, content and assessment evidence. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
 
 | Course | Published exercises | Registered roadmap IDs / planned |
 |---|---:|---:|
@@ -141,7 +153,7 @@ The catalog includes 72 exercises across these six courses, in addition to 61 CC
 | Network Defense | 9 | 8 / 16 |
 | Ethical Assessment | 12 | 12 / 12 |
 | Enterprise Core | 10 | 7 / 26 |
-| Advanced Routing and Services | 11 | 8 / 24 |
+| Advanced Routing and Services | 12 | 9 / 24 |
 
 ## Delivery sequence
 
@@ -161,7 +173,7 @@ The catalog includes 72 exercises across these six courses, in addition to 61 CC
 | P4 courses | Security foundations/Junior Analyst, security operations, network defense and ethical assessment: objective maps, lessons, graded exercises, solutions and negative tests | Security Foundations has 12 lessons and labs, Security Operations has 18, Network Defense has 9 and Ethical Assessment has 12. The remaining inventories and P4 exit gate are open. |
 | P5 routing | Route policy, redistribution, BGP, advanced OSPF/EIGRP, IPv6 variants, PBR, IP SLA, tracking, VRF | HSRP interface tracking, EIGRP variance, branch stub boundaries, interface summaries, classic metric offsets, recursive static route selection, IPv4 prefix lists, OSPFv2 area summaries, type 3 filtering, stub areas, timed HMAC key chains, static route redistribution, NSSA translation, IPv4 ingress PBR, ICMP echo monitoring and tracked static routes are implemented. Other routing inventory remains pending. |
 | P5 enterprise | Multicast/RPF, redundancy, advanced VPN, DMVPN, campus and conceptual overlays, QoS, NAT64/DNS64, NETCONF, controller automation | HSRP tracking, authenticated NTP, timestamped IPFIX collection, USB archives and timed configuration replacement are implemented. Other enterprise feature units remain pending. |
-| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has ten lessons and labs with 44 task-mapped objectives. Advanced Routing and Services has eleven lessons and labs with 42 task-mapped objectives covering recursive route selection and withdrawal, DUAL recovery, variance, stub boundaries, summarization, selective metric offsets, OSPFv2 area policy, key rollover, NSSA translation and delayed path restoration. The remaining inventories and P5 exit gate are open. |
+| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has ten lessons and labs with 44 task-mapped objectives. Advanced Routing and Services has twelve lessons and labs with 47 task-mapped objectives covering recursive route selection and withdrawal, DUAL recovery, variance, stub boundaries, summarization, selective metric offsets, OSPFv2 area policy, key rollover, NSSA translation, delayed path restoration and packet tracing. The remaining inventories and P5 exit gate are open. |
 
 P6 ecosystem work (marketplace, SDK, imports, mobile and deeper internationalization) is tracked separately from the clarified scope through CCNP. Explicitly conceptual topics in the specification remain conceptual; they must have complete interactive teaching tools, not unsupported emulation claims.
 

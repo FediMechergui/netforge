@@ -396,6 +396,7 @@ export interface DeviceRuntime {
    */
   files?(fs: FileSystemId): readonly StoredFileMeta[];
   readonly recovery?: import('./recovery.js').RecoveryStore;
+  readonly diagnostics?: import('./diagnostics.js').DiagnosticsStore;
   /** @since P3 [S32] (optional by meaning, like `files`; ruling R23) One file of the device's `files:` store. */
   readFile?(fs: FileSystemId, path: string): StoredFile | undefined;
   /**

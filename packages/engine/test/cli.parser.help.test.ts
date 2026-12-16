@@ -78,7 +78,7 @@ describe('help lists', () => {
     // ARCHITECTURE-P3 §9.2 W2 item 21b (the W2 subset of item 21's show list): `class-map`, `clock` and `policy-map`
     // ARCHITECTURE-P3 §9.2 W3 item 30e: item 21's final router show list (the W3 shows join)
     // ARCHITECTURE-P3 §9.2 W6 item 40h (ruling R56): the bare `show controllers` form is listed
-    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['access-lists', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version']);
+    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['access-lists', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version']);
     expect(tokens(help(GRAMMAR, sw, 'show '))).toContain('mac');
     // ARCHITECTURE-P3 §9.2 ruling R58 (d) (W6b cli, item 40n): the bare `show controllers` is listed only on models with
     // the routing capability and on the Internet cloud, so the layer-2 switch does not offer it (it still runs there,
@@ -151,7 +151,7 @@ describe('help lists', () => {
   it("'debug ' and 'debug ip ' list the categories", () => {
     // ARCHITECTURE-P2 §9.2 W4 item 18: the routing row's hsrp and nat add `standby` and `ip nat` through the registry
     // ARCHITECTURE-P3 §9.2 W3 item 30e: every §5.8 debug category (the MUST rows and the approved items') joins
-    expect(tokens(help(GRAMMAR, priv, 'debug '))).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'ppp', 'restconf', 'snmp', 'standby', 'tcp', 'telnet', 'tftp', 'traceroute', 'tunnel', 'udp']);
+    expect(tokens(help(GRAMMAR, priv, 'debug '))).toEqual(['all', 'arp', 'cdp', 'crypto', 'dhcp', 'dns', 'eigrp', 'ethernet', 'ip', 'ipv6', 'lldp', 'ntp', 'platform', 'ppp', 'restconf', 'snmp', 'standby', 'tcp', 'telnet', 'tftp', 'traceroute', 'tunnel', 'udp']);
     expect(tokens(help(GRAMMAR, priv, 'debug ip '))).toEqual(['access-list', 'icmp', 'nat', 'ospf', 'packet', 'routing', 'ssh']);
     expect(tokens(help(GRAMMAR, priv, 'debug ip i'))).toEqual(['icmp']);
   });

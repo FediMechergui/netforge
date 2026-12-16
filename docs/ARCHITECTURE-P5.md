@@ -218,3 +218,28 @@ Storage-equipped NFOS devices expose a fixed 16 MiB `usbflash0:` volume separate
 USB files and pending rollbacks require project schema 1.5. A saved project preserves the pre-change configuration and remaining timer, which resumes after the project boots. Cycling power on the device clears the pending operation and uses its ordinary startup path. Archive files, project files and rollback data can contain readable credentials. Limit access to these files and use disposable classroom values.
 
 Controller integration, NETCONF/XML, RESTCONF and EEM remain open in ENT-11.
+
+### ENT-12 Conditional packet tracing and diagnosis — 2026-12-16
+
+Advanced Routing and Services now has twelve lesson labs and 47 task-mapped objectives. In `enarsi-evidence`, a scheduled configuration change at 50 simulated seconds removes the route to the orders subnet and saves a route to the private records subnet. Students capture the failed request, compare the live route and approved configuration, repair the destination prefix and prove that the same request now takes the intended uplink. Grading probes both replicas and the private address in disposable copies, including a separate restart. Grading traffic cannot create evidence in the original simulation.
+
+The simulator adapts the conditional capture sequence from the [Cisco packet flow troubleshooting guide, section 4.7](https://www.cisco.com/c/dam/en/us/td/docs/routers/csr1000/technical_references/CSR-Packet-Flow-Troubleshooting-Guide.pdf#page=18). NetForge uses a directional pair in `debug platform condition ipv4 <source> <destination>` and supports `debug platform condition interface <port> ingress`. One condition is required. If both are present, both must match. Use `debug platform condition start`, generate traffic from the actual source and inspect `show platform packet-trace summary` or `show platform packet-trace packet <number>`. The separate `debug ip packet` console stream honors the active filter. Raw simulator events remain intact. Stop with `debug platform condition stop` and `undebug all`. Stopping leaves the filters and recorded paths available. Remove filters with `clear platform condition all` and erase paths with `clear platform packet-trace statistics`.
+
+Each path represents one IPv4 ingress visit on the selected device. A visit records the ingress PDU identifier, any parent and trigger identifiers, direction, IP protocol and available ICMP type. Processing steps use the device’s live forwarding decisions and final drop, consumption or acceptance for transmission. A transmitted packet can still be lost farther along the network. A visit without an observed terminal action remains incomplete. A reply, clone or new ingress receives its own identity. The device records no payload bytes and the path does not depend on the global PDU or trace buffers. The default circular buffer holds 16 visits, adjustable from 1 to 64, each limited to 24 steps. Eviction removes a whole visit. When steps exceed the limit the final slot holds the latest step and the display marks the omission.
+
+`diagnostic baseline show ip route <address>` and `diagnostic compare show ip route <address>` are NetForge commands. The interface variant uses `show ip interface brief`. Each uses the ordinary read-only renderer. Up to eight distinct commands retain their own before and after results. Each sample accepts at most 16,384 characters. Comparison accounts for repeated lines and ignores line reordering. The Processes tab lets learners filter outcomes, select a visit, follow its steps, compare lookups and download a `netforge.packet-review/1` JSON report. Treat the addresses and routing details as classroom data.
+
+Captures, comparisons and debug subscriptions are volatile. The school grader reproduces the investigation from its input journal. An exported report or a restored topology alone cannot earn the evidence points. IPv6 tracing, broader health and scale scenarios and the remaining P5 checks are still open.
+
+#### 50-router diagnostic check
+
+`accept.p5.diagnostics-scale.test.ts` is an explicit gate-project test. A client and a server sit on opposite sides of a chain of 50 two-port routers. The test disables the global trace and packet history, activates an eight-visit buffer on each router and follows five ICMP echo requests. Each request keeps its identity, loses one TTL unit per router and takes the expected next hop. A scheduled withdrawal at R25 then drops five requests there. No downstream router records those requests. Reinstalling the route restores all five replies. Each router retains eight paths with seven evictions on the first 25 routers and two on the last 25. This covers static IPv4 forwarding and the diagnostic buffers. Dynamic routing, convergence and other scale gates are separate checks.
+
+On AC power with no other Vitest project active, run the preflight and the targeted test from the repository root.
+
+```powershell
+powershell -NoProfile -File scripts/preflight-ac.ps1
+if ($LASTEXITCODE -eq 0) {
+  npm run test -w @netforge/engine -- --project gate --maxWorkers 1 --minWorkers 1 accept.p5.diagnostics-scale
+}
+```

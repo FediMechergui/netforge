@@ -217,6 +217,7 @@ export interface TableSnapshot {
 
 export interface DeviceSnapshot {
   recovery?: import('./recovery.js').RecoveryView;
+  diagnostics?: import('./diagnostics.js').DiagnosticsView;
   id: DeviceId;
   type: string;
   model: string;

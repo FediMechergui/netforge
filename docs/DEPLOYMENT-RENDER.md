@@ -22,6 +22,7 @@ Check the live Render deployment commit against the remote branch. Run the brows
 
 ```powershell
 $env:NETFORGE_QA_URL = 'https://netforge-learning.onrender.com/'
+node apps/web/test/browser/verify-public-build.mjs
 node apps/web/test/browser/classroom-entry.mjs
 node apps/web/test/browser/course-catalog.mjs
 node apps/web/test/browser/network-defense-publication.mjs
@@ -30,9 +31,10 @@ node apps/web/test/browser/encor-ospf.mjs
 node apps/web/test/browser/path-control.mjs
 node apps/web/test/browser/encor-assurance.mjs
 node apps/web/test/browser/encor-config-archive.mjs
+node apps/web/test/browser/enarsi-evidence.mjs
 node apps/web/test/browser/control-review.mjs
 ```
 
-Repeat with the Netlify URL. For a Compose installation, set `NETFORGE_QA_CLASSROOM` to `school` and use its configured public origin for `NETFORGE_QA_URL` (default `http://localhost:8080/`). The school API checks the hostname, so `127.0.0.1` and `localhost` are distinct.
+Repeat with the Netlify URL. The public build check compares both HTML entry points with the locally built static client and verifies SHA-256 hashes for every JavaScript bundle, stylesheet and favicon. Run this check on static deployments only. For a Compose installation, set `NETFORGE_QA_CLASSROOM` to `school` and use its configured public origin for `NETFORGE_QA_URL` (default `http://localhost:8080/`). The school API checks the hostname, so `127.0.0.1` and `localhost` are distinct.
 
 The catalog test opens every lesson lab, checks the title and grading scale, and verifies that the starting state leaves work for the learner. The other tests exercise the CLI and the evidence review workflow through a full score. The school replay check runs locally using the [Compose stack](SELF-HOSTING.md).

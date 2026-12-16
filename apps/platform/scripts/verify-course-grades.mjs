@@ -19,6 +19,7 @@ const module = await build({
       "export { labDocumentOf } from './src/contracts/lab-document.ts';",
       "export { parseLabDocument } from './src/io/lab-schema.ts';",
       "export { SEC } from './src/contracts/time.ts';",
+      "export { EVIDENCE_ACTIVITY } from './src/sim/scenarios/enarsi-evidence.ts';",
       "export { ASSURANCE_ACTIVITY } from './src/sim/scenarios/encor-assurance.ts';",
       "export { SECURE_ACCESS_LOGINS } from './src/sim/scenarios/ccna3/hardening.ts';",
       "export { MONITORING_LAB_ACTIONS } from './src/sim/scenarios/ccna3/mgmt.ts';",
@@ -33,7 +34,7 @@ const engine = await import('data:text/javascript;base64,' + Buffer.from(module.
 const { digest } = JSON.parse(await readFile(new URL('../dist/engine-build.json', import.meta.url), 'utf8'));
 assert.equal(await registerCurrentImage(), digest, 'Rebuild the platform and Compose grader together');
 
-function solve(sim, name, solution) {
+function solve(sim, name, solution, steps) {
   function id(label) {
     const device = sim.devices().find(item => item.spec.name === label);
     assert.ok(device, 'Unknown device ' + label);
@@ -56,11 +57,12 @@ function solve(sim, name, solution) {
   }
   if (solution) {
     for (const [label, lines] of Object.entries(solution)) configure(label, lines);
-    const actions = { 'def-management': engine.SECURE_ACCESS_LOGINS, 'def-sensors': engine.MONITORING_LAB_ACTIONS, 'encor-assurance': engine.ASSURANCE_ACTIVITY }[name];
+    const actions = steps ?? { 'def-management': engine.SECURE_ACCESS_LOGINS, 'def-sensors': engine.MONITORING_LAB_ACTIONS, 'encor-assurance': engine.ASSURANCE_ACTIVITY }[name];
     for (const action of actions ?? []) {
       const session = sim.cli.open(id(action.from), 'console');
       for (const line of action.lines) {
-        sim.cli.exec(session, line);
+        const command = sim.cli.exec(session, line);
+        if (name === 'enarsi-evidence') assert.equal(command.error, undefined, line);
         sim.runFor(5 * engine.SEC);
       }
       sim.cli.close(session);
@@ -151,6 +153,7 @@ function solve(sim, name, solution) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'enarsi-evidence': { commands: { EDGE: ['ip route 10.44.80.0 255.255.255.0 10.17.12.2'] }, missed: ['repair'] },
   'encor-config-archive': { commands: { EDGE: ['ip route 198.51.100.0 255.255.255.0 10.1.12.2'] }, missed: ['repair', 'restart'] },
   'encor-assurance': { commands: { EDGE: ['no ntp authenticate'] }, missed: ['trust'] },
   'encor-pbr': {
@@ -189,19 +192,27 @@ async function verify(lab) {
   const scores = [];
   const partial = afterSolution[lab.name];
   const recovery = lab.name === 'encor-config-archive';
-  const states = recovery ? ['initial', 'unsaved', 'solved', 'partial'] : partial ? ['initial', 'solved', 'partial'] : ['initial', 'solved'];
+  const diagnostic = lab.name === 'enarsi-evidence';
+  const states = diagnostic ? ['initial', 'captured', 'solved', 'partial'] : recovery ? ['initial', 'unsaved', 'solved', 'partial'] : partial ? ['initial', 'solved', 'partial'] : ['initial', 'solved'];
   for (const state of states) {
     if (state === 'unsaved') {
       assert.equal(solution.EDGE.at(-1), 'do write memory');
       solve(sim, lab.name, { EDGE: solution.EDGE.slice(0, -1) });
     }
-    if (state === 'solved') solve(sim, lab.name, recovery ? { EDGE: solution.EDGE.slice(-1) } : solution);
+    if (state === 'captured') solve(sim, lab.name, solution, engine.EVIDENCE_ACTIVITY.slice(0, 1));
+    if (state === 'solved') {
+      if (diagnostic) solve(sim, lab.name, {}, engine.EVIDENCE_ACTIVITY.slice(1));
+      else solve(sim, lab.name, recovery ? { EDGE: solution.EDGE.slice(-1) } : solution);
+    }
     if (state === 'partial') solve(sim, lab.name, partial.commands);
     const topology = sim.exportTopology();
     const evidence = { topology, journal: sim.journal(), at: sim.position() };
     const local = engine.evaluateLab(sim, lab);
     if (state === 'solved') {
       assert.equal(local.score, local.total, 'Unmet tasks: ' + local.results.filter(entry => !entry.pass).map(entry => entry.task));
+    } else if (state === 'captured') {
+      assert.equal(local.score, 35);
+      assert.deepEqual(local.results.filter(entry => entry.pass).map(entry => entry.task), ['baseline', 'capture']);
     } else if (state === 'unsaved') {
       assert.equal(local.score, 75);
       assert.deepEqual(local.results.filter(entry => !entry.pass).map(entry => entry.task), ['restart']);

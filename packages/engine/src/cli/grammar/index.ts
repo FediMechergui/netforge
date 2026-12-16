@@ -25,6 +25,7 @@ import { IPV6_GUARD_GRAMMAR, IPV6_GUARD_HANDLERS } from './ipv6-guard.js';
 import { FRAGMENT_GRAMMAR, FRAGMENT_HANDLERS } from './ip-fragments.js';
 import type { CommandSpec } from '../../contracts/cli.js';
 import { CORE_DEBUG_CATEGORIES, CORE_EXEC_GRAMMAR, CORE_EXEC_HANDLERS, debugSpecs, type GrammarDebugCategory } from './core-exec.js';
+import { DIAGNOSTIC_GRAMMAR, DIAGNOSTIC_HANDLERS } from './diagnostics.js';
 import { SHOW_GRAMMAR, SHOW_HANDLERS } from './show.js';
 import { CONFIG_GLOBAL_GRAMMAR, CONFIG_GLOBAL_HANDLERS } from './config-global.js';
 import { CONFIG_IF_GRAMMAR, CONFIG_IF_HANDLERS } from './config-if.js';
@@ -334,6 +335,7 @@ export const P3_GRAMMAR: readonly CommandSpec[] = Object.freeze([
 export const HANDLERS = Object.freeze({
   ...CORE_EXEC_HANDLERS,
   ...SHOW_HANDLERS,
+  ...DIAGNOSTIC_HANDLERS,
   ...CONFIG_GLOBAL_HANDLERS,
   ...CONFIG_IF_HANDLERS,
   ...SWITCHPORT_HANDLERS,
@@ -384,7 +386,7 @@ export type HandlerId = (typeof HANDLERS)[keyof typeof HANDLERS];
 export const GRAMMAR_FRAGMENTS: Readonly<Record<string, readonly CommandSpec[]>> = Object.freeze({
   // P2 (W3 cli): the P2 `debug` specs follow the core EXEC specs (see `P2_DEBUG_GRAMMAR`).
   'core-exec': Object.freeze([...CORE_EXEC_GRAMMAR, ...P2_DEBUG_GRAMMAR]),
-  show: SHOW_GRAMMAR,
+  show: Object.freeze([...SHOW_GRAMMAR, ...DIAGNOSTIC_GRAMMAR]),
   'config-global': CONFIG_GLOBAL_GRAMMAR,
   'config-if': CONFIG_IF_GRAMMAR,
   svi: SVI_GRAMMAR,

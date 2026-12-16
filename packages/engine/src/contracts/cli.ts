@@ -578,6 +578,7 @@ export interface CommandCtx {
   /** @since P3c (optional by meaning) Merge file text through the validated headless CLI; absent on standalone handler contexts. */
   mergeConfig?(text: string): ConfigureResult;
   readonly recovery?: import('./recovery.js').RecoveryStore;
+  readonly diagnostics?: import('./diagnostics.js').DiagnosticsStore;
   prepareReplacement?(text: string): ConfigAst | string;
 }
 

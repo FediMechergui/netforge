@@ -601,7 +601,8 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
   const scope = createScopeCache();
   const sessions = new Map<SessionId, SessionState>();
   const headlessSessions = new Map<SessionId, SessionState>();
-  const debugByDevice = new Map<DeviceId, Set<string>>();
+  // Debug settings belong to this device and boot. A new project may reuse the same device IDs.
+  const debugByDevice = new WeakMap<DeviceRuntime, { boot: SimTime | undefined; categories: Set<string> }>();
   // [S1] counted from `deps.resume` so a replay numbers its sessions exactly as the live world did (§2.13)
   let nextSession = deps.resume?.sessions ?? 0;
   let nextHeadless = deps.resume?.headless ?? 0;
@@ -708,13 +709,15 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
     deps.trace.emit({ t: now, kind: 'cliOutput', session: s.id, text });
   };
 
-  const debugSet = (device: DeviceId): Set<string> => {
-    let set = debugByDevice.get(device);
-    if (set === undefined) {
-      set = new Set();
-      debugByDevice.set(device, set);
-    }
-    return set;
+  const debugSet = (device: DeviceId, create = false): Set<string> | undefined => {
+    const dev = deps.device(device);
+    if (!dev) return;
+    const entry = debugByDevice.get(dev);
+    if (entry && entry.boot === dev.bootedAt) return entry.categories;
+    if (!create) return;
+    const categories = new Set<string>();
+    debugByDevice.set(dev, { boot: dev.bootedAt, categories });
+    return categories;
   };
 
   /** Resolve a typed port name against the live device (fixed, module and virtual ports). */
@@ -836,15 +839,16 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
 
   const services: CliRuntimeServices = {
     debugEnable: (device, category) => {
-      debugSet(device).add(category);
+      debugSet(device, true)?.add(category);
     },
     debugDisable: (device, category) => {
-      debugByDevice.get(device)?.delete(category);
+      debugSet(device)?.delete(category);
     },
     debugDisableAll: (device) => {
-      debugByDevice.get(device)?.clear();
+      debugSet(device)?.clear();
+      deps.device(device)?.diagnostics?.stop();
     },
-    debugEnabled: (device) => [...(debugByDevice.get(device) ?? [])],
+    debugEnabled: (device) => [...(debugSet(device) ?? [])],
     exec: (session, line, mode): CommandOutcome => {
       const s = sessions.get(session) ?? headlessSessions.get(session);
       if (s === undefined) return { error: MSG_NO_SESSION };
@@ -976,6 +980,7 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       rommonBoot: () => dev.rommonBoot?.(now) ?? false,
       runningImage: () => dev.runningImage?.(),
       recovery: dev.recovery,
+      diagnostics: dev.diagnostics,
       prepareReplacement: (text) => deps.prepareReplacement?.(dev, text) ?? 'This session has no validation environment.',
       mergeConfig: (text) => configure(dev.id, text.split('\n'), { indentation: true, stopOnError: false }),
     };
@@ -1602,13 +1607,14 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
     },
 
     onDebugEvent(ev: DebugEvent) {
-      const set = debugByDevice.get(ev.device);
+      const set = debugSet(ev.device);
       if (set === undefined || set.size === 0) return;
       if (!set.has(ev.category) && !set.has('all')) return;
       let text = `*${formatSimTime(ev.at)}: ${ev.category}: ${ev.message}`;
       // ── P3 [S24] (D20): a stored `service timestamps debug …` stamps the line through the logger's renderer, as a
       // whole line (ruling R63 (a)); without the line (every P1/P2 world) the P1 line above is printed unchanged (R63 (d)) ──
       const dev = deps.device(ev.device);
+      if (dev?.diagnostics && !dev.diagnostics.permits(ev)) return;
       const fmt = dev === undefined ? undefined : storedTimestampFormat(dev.running.root, 'debug');
       if (dev !== undefined && fmt !== undefined) text = `${renderDebugLine(ev, dev.clockView(ev.at), dev.uptime(ev.at), fmt)}\n`;
       for (const s of sessions.values()) {

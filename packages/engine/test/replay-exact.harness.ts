@@ -56,6 +56,7 @@ import { readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, expect } from 'vitest';
+import { EVIDENCE_ACTIVITY } from '../src/sim/scenarios/enarsi-evidence.js';
 import { ASSURANCE_ACTIVITY } from '../src/sim/scenarios/encor-assurance.js';
 import type { DeviceId, LinkId, SessionId } from '../src/contracts/ids.js';
 import type { JournalOp, SimJournal } from '../src/contracts/journal.js';
@@ -516,11 +517,11 @@ export function replayAdvancedCase(sc: ScenarioInfo): void {
     const result = record(() => sim.configure(idOf(sim, name), lines));
     expect(result.lines.filter(line => !line.ok), name).toEqual([]);
   }
-  if (sc.name === 'encor-assurance') {
+  if (sc.name === 'encor-assurance' || sc.name === 'enarsi-evidence') {
     sim.runToIdle();
-    for (const { from, lines } of ASSURANCE_ACTIVITY) {
+    for (const { from, lines } of sc.name === 'encor-assurance' ? ASSURANCE_ACTIVITY : EVIDENCE_ACTIVITY) {
       const session = record(() => sim.cli.open(idOf(sim, from), 'console'));
-      for (const line of lines) record(() => sim.cli.exec(session, line));
+      for (const line of lines) expect(record(() => sim.cli.exec(session, line)).error, line).toBeUndefined();
       sim.runFor(5 * SEC);
       record(() => sim.cli.close(session));
     }

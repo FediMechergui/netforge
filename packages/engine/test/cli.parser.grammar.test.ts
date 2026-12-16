@@ -146,6 +146,7 @@ const EXPECTED_IDS = [
   'acl6.section', 'acl6.entry', 'acl6.remark', 'acl6.sequence', 'acl6.apply', 'acl6.show', 'acl6.clear',
   'hardening.source', 'hardening.storm', 'hardening.arp-section', 'hardening.arp-entry',
   'hardening.arp-filter', 'hardening.arp-validate', 'hardening.show-source', 'hardening.show-storm', 'hardening.show-arp',
+  'diagnostics.packet-trace',
   'files.archive', 'files.copy', 'files.dir', 'files.delete', 'files.systems', 'files.config', 'files.verify', 'files.register', 'files.boot', 'files.service',
   'snmp.config', 'snmp.show', 'snmp.manager', 'monitor.configure', 'monitor.show',
   'config.ip-fragmentation', 'config.ip-fragment-overlap', 'config.ipv6-reassembly', 'show.ip-reassembly', 'show.ipv6-reassembly',
