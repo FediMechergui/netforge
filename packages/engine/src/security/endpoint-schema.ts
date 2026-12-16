@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import type {EndpointCheckpoint,EndpointFixture,EndpointOs} from '../contracts/security.js';
 import {validEndpointRemote} from './endpoint-policy.js';
+import { incidentsSchema } from './incident-schema.js';
 
 export const ENDPOINT_LIMITS = Object.freeze({users:64,groups:64,files:512,fileChars:65536,totalChars:2_097_152,processes:128,processArgumentChars:65536,sockets:256,events:2048,eventChars:131072,jobs:64,jobRuns:32,commandChars:4096});
 function structureBudget(value:unknown,maxEntries:number,maxCharacters:number):void{
@@ -90,6 +91,7 @@ export function parseEndpointFixture(value:unknown):EndpointFixture {
 
 const counter=z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),short=z.string().max(512);
 const checkpointSchema=z.object({
+  incidents: incidentsSchema.optional(),
   format:z.literal('netforge.endpoint-state/1'),at:time,powered:z.boolean(),fixture:z.unknown(),nextPid:counter,nextSocket:counter,nextSequence:counter,
   processes:z.array(z.object({pid:counter,parent:counter.nullable(),user:id,executable:path,arguments:args,startedAt:time,endedAt:time.optional(),state:z.enum(['running','exited','killed','quarantined']),service:id.optional()}).strict()).max(ENDPOINT_LIMITS.processes),
   sockets:z.array(z.object({id:counter,pid:counter,protocol:z.enum(['tcp','udp']),localPort:port,remote:z.object({address:z.string().max(64),port}).strict().optional(),state:z.enum(['listening','requested','established'])}).strict()).max(ENDPOINT_LIMITS.sockets),
@@ -101,6 +103,11 @@ const checkpointSchema=z.object({
 export function parseEndpointCheckpoint(value:unknown):EndpointCheckpoint{
   structureBudget(value,ENDPOINT_LIMITS.events,8_388_608);const raw=checkpointSchema.parse(value),fixture=parseEndpointFixture(raw.fixture),checkpoint={...raw,fixture};
   const processes=new Map(raw.processes.map(p=>[p.pid,p])),users=new Map(fixture.users.map(u=>[u.id,u]));
+  for (const item of raw.incidents ?? []) {
+    if (!users.has(item.owner) || endpointPath(item.log, fixture.os) !== item.log || item.history.at(-1)!.at > raw.at) {
+      throw new Error('Invalid incident owner, source or review time.');
+    }
+  }
   if(raw.processes.reduce((sum,p)=>sum+p.arguments.join('').length,0)>ENDPOINT_LIMITS.processArgumentChars||raw.events.reduce((sum,event)=>sum+JSON.stringify(event).length,0)>ENDPOINT_LIMITS.eventChars)throw new Error('Endpoint checkpoint exceeds its retained text budget.');
   if(processes.size!==raw.processes.length||new Set(raw.sockets.map(s=>s.id)).size!==raw.sockets.length||new Set(raw.pendingJobs.map(j=>j.id)).size!==raw.pendingJobs.length)throw new Error('Duplicate checkpoint identifier.');
   const serviceIds=new Set<string>();

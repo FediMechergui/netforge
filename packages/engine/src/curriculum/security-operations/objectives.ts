@@ -1,3 +1,5 @@
+import { incidentLessonId, incidentLessons, incidentTasks } from './incident-lessons.js';
+
 export interface SecurityOperationsObjective {
   readonly id: string;
   readonly text: string;
@@ -14,6 +16,11 @@ const objective = (id: string, text: string, lesson: string, lab: string, task: 
 });
 
 export const SECURITY_OPERATIONS_OBJECTIVES: readonly SecurityOperationsObjective[] = [
+  ...incidentLessons.flatMap(lesson => incidentTasks.map((task, index) => {
+    const prefix = 'P4.SOC.' + lesson.slug + '.';
+    return objective(prefix + task, lesson.objectives[index]!, incidentLessonId(lesson.slug), 'soc-' + lesson.slug, task,
+      index ? [prefix + incidentTasks[index - 1]] : ['P4.SOC.correlate.timeline']);
+  })),
   objective('P4.SOC.search.filter', 'Select the correct event-time window and normalized fields.', 'security-operations-log-query', 'soc-log-query', 'filter'),
   objective('P4.SOC.search.repeat', 'Save and reproduce a bounded search.', 'security-operations-log-query', 'soc-log-query', 'repeat', ['P4.SOC.search.filter']),
   objective('P4.SOC.search.report', 'Report the original observations and account.', 'security-operations-log-query', 'soc-log-query', 'report', ['P4.SOC.search.repeat']),

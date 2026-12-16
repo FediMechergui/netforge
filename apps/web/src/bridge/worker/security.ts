@@ -46,8 +46,9 @@ export function createWorkerSecurity(simulation:()=>Simulation){
       else if(request.kind!=='endpoint-command')throw new Error('No range is loaded.');
       const result=sim.securityCommand(request);
       if(result.action!==undefined&&scope){
-        const view=sim.rangeState(scope.learnerActor)!,action=view.actions.find(a=>a.id===result.action),evidence=view.evidence.filter(item=>item.action===result.action).at(-1);
-        return {...result,ok:action?.status!=='failed',...(evidence?{output:evidence.message}:{}),...(action?.status==='failed'?{reason:action.reason}:{})};
+        const view=sim.rangeState(scope.learnerActor)!,action=view.actions.find(a=>a.id===result.action),records=view.evidence.filter(item=>item.action===result.action);
+        const output=records.at(-1)?.kind==='incident-part'?records.map(item=>item.message).join(''):records.at(-1)?.message;
+        return {...result,ok:action?.status!=='failed',...(output!==undefined?{output}:{}),...(action?.status==='failed'?{reason:action.reason}:{})};
       }
       return result;
     },

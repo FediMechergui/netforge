@@ -1,14 +1,14 @@
 import type { LabAssertion, ScenarioInfo } from '../../contracts/scenario.js';
-import type { EndpointFile, EndpointFixture } from '../../contracts/security.js';
+import type { EndpointFile, EndpointFixture, PersistedEndpoint } from '../../contracts/security.js';
 import { logReceipt, searchObservations, type Observation } from '../../security/log-search.js';
 import { device, PC, topology } from './kit.js';
 
-const log = '/logs/school.jsonl';
+export const log = '/logs/school.jsonl';
 const savedSearch = '/work/refusals.search';
 const time = (clock: string) => '2026-02-03T' + clock + 'Z';
-const stamp = (id: string, at: string, observed = at) => ({ id, time: time(at), observed: time(observed) });
+export const stamp = (id: string, at: string, observed = at) => ({ id, time: time(at), observed: time(observed) });
 
-function login(id: string, at: string, machine: string, user: string, logon: string, result: 'allowed' | 'denied', observed = at): Observation {
+export function login(id: string, at: string, machine: string, user: string, logon: string, result: 'allowed' | 'denied', observed = at): Observation {
   return { ...stamp(id, at, observed), source: 'identity', machine, user, logon, result };
 }
 
@@ -33,9 +33,9 @@ const afternoon: Observation[] = [
   { ...stamp('F-24', '13:01:17'), source: 'flow', exporterHost: 'desk-4', destination: '192.0.2.45', port: 443, bytes: 4160 },
   { ...stamp('F-25', '13:01:18'), source: 'flow', exporterHost: 'desk-7', destination: '192.0.2.60', port: 443, bytes: 608 },
 ];
-const jsonLines = (items: readonly Observation[]) => items.map(item => JSON.stringify(item)).join('\n');
+export const jsonLines = (items: readonly Observation[]) => items.map(item => JSON.stringify(item)).join('\n');
 
-function caseTopology(seed: number, items: readonly Observation[]) {
+export function caseTopology(seed: number, items: readonly Observation[], configure?: (fixture: EndpointFixture) => PersistedEndpoint) {
   const file = (path: string, kind: EndpointFile['kind'], mode: number, content = ''): EndpointFile => ({
     path, kind, mode, content, owner: 'records', group: 'operations', classification: 0, acl: [], quarantined: false,
   });
@@ -49,7 +49,7 @@ function caseTopology(seed: number, items: readonly Observation[]) {
       protection: { enabled: true, quarantineOnExecute: true } },
   };
   const review = device('review', PC, 'REVIEW', 180, 150);
-  review.endpoint = fixture;
+  review.endpoint = configure ? configure(fixture) : fixture;
   const world = topology(seed, [review], [], ['REVIEW · school log archive'], 'Investigate the supplied observations on REVIEW.', { profile: 'P3' });
   world.schema = 'netforge.topology/1.5';
   return world;

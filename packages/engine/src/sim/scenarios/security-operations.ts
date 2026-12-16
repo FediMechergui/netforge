@@ -5,6 +5,7 @@ import { configText, device, link, ROUTER, topology, section } from './kit.js';
 import { pcRouterPc } from './templates.js';
 import { socEvidence } from './soc-evidence.js';
 import { socCorrelate, socLogQuery } from './soc-log-investigations.js';
+import { incidentLabs } from './soc-incidents.js';
 
 type EndpointOs = EndpointFixture['os'];
 
@@ -384,4 +385,5 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
   socEvidence,
   socLogQuery,
   socCorrelate,
+  ...incidentLabs,
 ];

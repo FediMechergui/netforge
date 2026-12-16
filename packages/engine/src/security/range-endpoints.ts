@@ -13,6 +13,15 @@ export function endpointCommandDriver(endpoints:ReadonlyMap<string,SecurityEndpo
     const endpoint=endpoints.get(context.action.target);
     if(!endpoint||!context.principal)return {finished:{success:false,reason:'This actor has no endpoint identity on the selected target.'}};
     endpoint.advance(context.now);const shell=new EndpointShell(endpoint,context.principal,input.cwd),result=shell.execute(input.command);
+    // Structured desk results must survive the per-record limit, including long case histories.
+    if (result.ok && result.output.length > 4000 && /^\s*siem\s+(desk|detect|inspect|report)\s/.test(input.command)) {
+      const evidence: NonNullable<RangeStep['evidence']>[number][] = [];
+      for (let start = 0; start < result.output.length; start += 4000) {
+        evidence.push({ device: context.action.target, kind: 'incident-part', message: result.output.slice(start, start + 4000),
+          visibility: 'actor', actor: context.action.actor });
+      }
+      return { finished: { success: true, reason: 'The endpoint command completed.', cwd: shell.workingDirectory() }, evidence };
+    }
     const message=result.output.length>4000?result.output.slice(0,3900)+'\n[Output exceeded the 4000-character range evidence limit.]':result.output||'The command completed without output.';
     return {finished:{success:result.ok,reason:result.ok?'The endpoint command completed.':result.output,cwd:shell.workingDirectory()},evidence:[{device:context.action.target,kind:'endpoint-command',message,visibility:'actor',actor:context.action.actor}]};
   }

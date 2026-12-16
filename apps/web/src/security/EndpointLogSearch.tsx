@@ -34,7 +34,7 @@ export function EndpointLogSearch({ files, disabled, run }: Props) {
         aria-describedby={fieldGuide} onChange={event => setFilters(event.target.value)} /></label>
       <button className="btn" disabled={disabled || !source}>Run search</button>
     </form>
-    <p id={fieldGuide} className="desk-note">Filter by id, source, host, account, session, process, name, peer, result or port. Use from and until for a UTC event-time window. The end is excluded.</p>
+    <p id={fieldGuide} className="desk-note">Filter by id, source, host, account, session, process, name, peer, result, port, protection, mac, gateway, lease, request or status. Use from and until for a UTC event-time window. The end is excluded.</p>
     <form className="security-policy-form" onSubmit={event => { event.preventDefault(); search('save'); }}>
       <label>Saved search path<input value={destination} disabled={disabled} maxLength={512} onChange={event => setDestination(event.target.value)} /></label>
       <button className="btn" disabled={disabled || !source || !destination.trim().endsWith('.search')}>Save search</button>

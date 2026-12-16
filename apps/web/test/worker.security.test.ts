@@ -12,6 +12,29 @@ function setup(ranged=false){
   const sim=createSimulation({seed:15});sim.loadTopology(topology);return {sim,api:createWorkerSecurity(()=>sim)};
 }
 describe('endpoint desktop boundary',()=>{
+  it('reassembles long case reports for the assigned analyst without exposing the notes in desktop metadata', () => {
+    const { api, sim } = setup(true);
+    api.command({ kind: 'range.accept', actor: 'blue', version: 1, confirmation: true });
+    const run = (command: string) => api.command({ kind: 'range.start', actor: 'blue', source: 'pc', target: 'pc', family: 'endpoint-command', input: { command } });
+    const log = '/docs/review.jsonl';
+    const event = { id: 'I5', source: 'identity', time: '2026-02-03T10:20:00Z', observed: '2026-02-03T10:20:01Z',
+      machine: 'desk', user: 'lee', logon: 's7', result: 'allowed' };
+    expect(run("echo '" + JSON.stringify(event) + "' > " + log).ok).toBe(true);
+    expect(run('siem open ' + log + ' CASE-2 I5').ok).toBe(true);
+    const note = 'Original analyst note ' + 'a'.repeat(211);
+    for (let version = 1; version <= 13; version++) {
+      const state = version === 13 ? 'resolved' : 'investigating';
+      expect(run(`siem review ${log} CASE-2 ${version} ${state} high checked I5 "${note}"`).ok).toBe(true);
+    }
+    const report = run('siem report ' + log + ' CASE-2 14');
+    expect(report.output!.length).toBeGreaterThan(4000);
+    expect(JSON.parse(report.output!).incident.history).toHaveLength(14);
+    const parts = sim.rangeState('blue')!.evidence.filter(item => item.action === report.action);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every(p => p.visibility === 'actor' && p.actor === 'blue' && p.message.length <= 4000)).toBe(true);
+    expect(api.desktop('pc', 'alice')).not.toHaveProperty('incidents');
+    expect(run('siem inspect ' + log + ' CASE-2 14').output).toBe(report.output);
+  });
   it('downloads a full verified package while enforcing range identity, permissions and consent', () => {
     const {api} = setup(true);
     const path = '/docs/case.evidence.json';

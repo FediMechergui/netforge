@@ -1,4 +1,5 @@
 import type { CourseModule } from '../../contracts/curriculum.js';
+import { incidentLessonId, incidentLessons } from './incident-lessons.js';
 
 export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
   {
@@ -67,5 +68,13 @@ export const SECURITY_OPERATIONS_MODULES: readonly CourseModule[] = [
         outcome: 'Use session, process and network identifiers to connect four observations and explain the limit of flow attribution.',
         theory: '', lab: 'soc-correlate', estimatedMinutes: 28, topic: 'Cross-source correlation' },
     ],
+  },
+  {
+    id: 'security-operations-response', title: 'Detection and incident response',
+    summary: 'Test rules on mixed traffic, investigate alerts, preserve access and report the outcome.',
+    lessons: incidentLessons.map(({ slug, title, objectives, topic, minutes }) => ({
+      id: incidentLessonId(slug), title, outcome: objectives.join('. ') + '.', topic, estimatedMinutes: minutes,
+      theory: '', lab: 'soc-' + slug,
+    })),
   },
 ];

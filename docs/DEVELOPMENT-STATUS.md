@@ -1,12 +1,20 @@
 # NetForge development status
 
-Updated 2026-11-30. This file records the resumed work and verification evidence; it does not replace the binding architecture briefs.
+Updated 2026-12-16. This file records implementation and verification against the binding architecture briefs.
 
 ## Authorized scope
 
-The product owner requested completion of all planned features, courses and labs, and explicitly included the platform, cybersecurity and CCNP phases on 2026-11-23. No approved P3c feature is being cut. The existing TypeScript engine and React client remain the implementation foundation. Protocol and attack simulations remain inside the simulated network. Security Foundations has twelve registered lessons and graded labs with forty task-mapped objectives. Security Operations has nine lessons and 29 task-mapped objectives covering packet and flow analysis, router telemetry, evidence handling, log searches and cross-source correlation. The remaining P4/P5 feature units, courses, labs and release gates are still unfinished.
+The product owner requested completion of all planned features, courses and labs, including the platform, cybersecurity and CCNP phases on 2026-11-23. The existing TypeScript engine and React client remain the implementation foundation. Protocol and security exercises stay inside the simulated network. Security Foundations has twelve registered lessons and graded labs with forty task-mapped objectives. Security Operations has eighteen lessons and 56 task-mapped objectives. Remaining P4/P5 feature units, courses, labs and release gates are still open.
 
-## Latest continuation — 2026-11-30
+## Incident response and hosting — 2026-12-16
+
+Security Operations now covers all 16 exercise IDs from the P4 inventory plus two additional IPFIX exercises. The nine latest cases use the Endpoint workspace’s Incident desk. Learners can compare a signature and a rolling rule against controls, distinguish LAN, DNS, web and encrypted traffic evidence, map observations to a framework, preserve service during containment and restore a stopped service in a scoped capstone. The engine records the selected evidence, owner, confidence, reason and revisions. The download includes the current supporting records and a SHA-256 digest.
+
+The public simulator is hosted on [Netlify](https://netforge-learning.netlify.app/) and [Render](https://netforge-learning.onrender.com/). The school API, database, grading workers and live collaboration remain on the school’s Docker Compose deployment.
+
+All three TypeScript checks and the production builds passed. Focused verification covered 163 engine tests, 28 web tests and 15 platform tests. Each of the nine new exercises earned 0/100 before work and 100/100 after a recorded solution in the isolated Docker grader. Browser checks also reopened the cases, compared the exported reports with their source revisions and rejected edited copies with recomputed hashes. The longer release suites require AC power and remain pending for this revision.
+
+## Routing, telemetry and evidence — 2026-11-30
 
 The fifth ENARSI exercise, `enarsi-rib`, starts with a self-referencing service route and reversed circuit preference. Learners use `show ip route ADDRESS` to look up the installed prefix and resolved outgoing link. The grader tests the primary and standby circuits, removal of the last resolver, return traffic and a working shortcut that bypasses the required next hop.
 
@@ -32,12 +40,12 @@ P3b, P4 and P5 have requirements in `netforge-spec.md` and the deferred lists of
 
 ## Cybersecurity and CCNP course coverage
 
-The catalog includes 42 exercises across these six courses. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
+The catalog includes 51 exercises across these six courses. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
 
 | Course | Published exercises | Registered roadmap IDs / planned |
 |---|---:|---:|
 | Security Foundations | 12 | 12 / 12 |
-| Security Operations | 9 | 7 / 16 |
+| Security Operations | 18 | 16 / 16 |
 | Network Defense | 9 | 8 / 16 |
 | Ethical Assessment | 3 | 3 / 12 |
 | Enterprise Core | 4 | 1 / 26 |
@@ -57,7 +65,7 @@ The catalog includes 42 exercises across these six courses. The second column co
 | P3b assessment and studio | Isolated grading workers, queue, gradebook, initial/solution capture, assertion authoring, instructions, faults, validation, publication | Studio publication and the assign/resume/submit/grade/review/release/CSV browser workflows pass. Disposable Docker graders, lease recovery, immutable attempts, timed policies, hints, rubric responses, overrides and task/objective gradebooks are implemented. Practice feedback, YAML task authoring and bounded read-only JavaScript predicates are implemented; pilot calibration and duration suggestions are implemented |
 | P3b classroom | LTI 1.3, deep linking, grade passback, collaborative editing, presence, instructor controls, comments, checkpoints | Named checkpoints/compare/restore/copy, anchored discussions, team permissions, immutable submission participants and HTTP freeze/resume are implemented and browser-verified. Authoritative live collaboration, class-wide instructor controls and LTI launch/content selection/roster/grade return pass real browser checks; integration and analytics workflows pass the combined local release checks below |
 | P4 simulation | Host process/file/permission state, attack state machines, fragmentation, AAA, IPv6 guards, stateful firewall, IDS/IPS, security grading | P4-A foundation verified: topology 1.5, endpoint/range lifecycle, assigned identities, scheduler/journal/replay, policy controls and desktop; 50 final focused tests pass. IPv4/IPv6 packet reassembly, first-hop guards/ND inspection and private VLANs are implemented and verified (see `ARCHITECTURE-P4.md`). Remaining protocols, packet adapters, attack inventory, scoring and courses remain unfinished |
-| P4 learning tools | NetFlow/IPFIX, RSPAN, SIEM, triage, endpoint controls, range scoring, crypto/PKI, evidence and incident-response workflow | Endpoint desktop and policy controls are implemented and browser-verified; router IPFIX sampling, simulated UDP export and remote collection are implemented with an end-to-end lab; RSPAN transport and remote analyzer capture are implemented; the log search workspace supports saved searches and four-source investigation; dashboards, continuous ingestion, the triage queue and additional tools remain pending |
+| P4 learning tools | NetFlow/IPFIX, RSPAN, SIEM, triage, endpoint controls, range scoring, crypto/PKI, evidence and incident-response workflow | Endpoint controls, router IPFIX sampling and collection, RSPAN, saved searches, a seven-source timeline, passive record rules, case queue and incident reports are implemented. Continuous ingestion, packet-level inline prevention and other feature and release checks remain open. |
 | P4 courses | Security foundations/Junior Analyst, security operations, network defense and ethical assessment: objective maps, lessons, graded exercises, solutions and negative tests | Security Foundations has 12 lessons and labs, Security Operations has 9, Network Defense has 9 and Ethical Assessment has 3. The remaining inventories and P4 exit gate are open. |
 | P5 routing | Route policy, redistribution, BGP, advanced OSPF/EIGRP, IPv6 variants, PBR, IP SLA, tracking, VRF | HSRP line-protocol tracking, EIGRP variance and partial stub query-boundary behavior are implemented; other routing inventory remains pending |
 | P5 enterprise | Multicast/RPF, redundancy, advanced VPN, DMVPN, campus and conceptual overlays, QoS, NAT64/DNS64, NETCONF, controller automation | HSRP tracking is locally simulated; other enterprise feature units remain pending |

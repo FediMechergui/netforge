@@ -116,6 +116,22 @@ export interface EndpointEvent {
   outcome: 'allowed' | 'denied' | 'observed';
   reason: string;
 }
+export type IncidentState = 'open' | 'investigating' | 'escalated' | 'resolved' | 'benign';
+export interface IncidentReview {
+  at: SimTime;
+  state: IncidentState;
+  confidence: 'low' | 'medium' | 'high';
+  finding: string;
+  note: string;
+  ids: readonly string[];
+}
+export interface EndpointIncident {
+  id: string;
+  owner: string;
+  log: string;
+  sha256: string;
+  history: readonly IncidentReview[];
+}
 export interface EndpointView {
   at: SimTime;
   powered: boolean;
@@ -124,6 +140,7 @@ export interface EndpointView {
   sockets: readonly EndpointSocket[];
   events: readonly EndpointEvent[];
   droppedEvents: number;
+  incidents?: readonly EndpointIncident[];
   pendingJobs: readonly {id: string; nextAt: SimTime; remaining: number}[];
 }
 export interface EndpointCheckpoint extends EndpointView {

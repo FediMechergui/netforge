@@ -1,8 +1,10 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
+import { incidentLessonId, incidentLessons } from './incident-lessons.js';
 
 const md = (...lines: string[]): string => lines.join('\n');
 
 export const SECURITY_OPERATIONS_THEORY: LessonTheoryMap = {
+  ...Object.fromEntries(incidentLessons.map(lesson => [incidentLessonId(lesson.slug), lesson.theory.join('\n\n')])),
   'security-operations-log-query': md(
     '## Which clock answers the question?', '',
     'A collector can receive a batch after the events occurred. A sign-in at 08:59:58 that reaches the collector at 09:00:04 belongs to the earlier event-time window. Its observation time helps measure delivery delay. Keep both clocks and the original record ID when reporting a finding.',

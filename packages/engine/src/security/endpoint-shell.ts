@@ -3,7 +3,9 @@ import {formatSimTime} from '../contracts/time.js';
 import {ENDPOINT_LIMITS,endpointPath} from './endpoint-schema.js';
 import {SecurityEndpoint} from './endpoint.js';
 import {endpointPolicyChange} from './endpoint-policy-command.js';
-import { logSearchHelp } from './log-search.js';
+import { logSearchHelp as searchHelp } from './log-search.js';
+import { deskHelp } from './incident-desk.js';
+const logSearchHelp = searchHelp + '\n' + deskHelp;
 
 /** Tokenizes a bounded teaching shell; no pipelines, expansion, host execution or command substitution. */
 export function endpointWords(line:string):string[]{
@@ -43,9 +45,12 @@ export class EndpointShell {
         const action=args[0];
         if(action==='help'||action===undefined) output=logSearchHelp;
         else if(action==='find'||action==='save'||action==='run'){
-          if(action==='run') count(2); else count(action==='save'?3:2,action==='save'?15:14);
+          if(action==='run') count(2); else count(action==='save'?3:2,action==='save'?21:20);
           const destination=action==='save'?this.path(args[2]!):undefined;
           output=this.result(this.endpoint.logSearch(this.userId,action,this.path(args[1]!),args.slice(action==='save'?3:2),destination),value=>value);
+        } else if(action==='desk'||action==='detect'||action==='open'||action==='review'||action==='inspect'||action==='report'){
+          count(2,24);
+          output=this.result(this.endpoint.desk(this.userId,action,this.path(args[1]!),args.slice(2)),value=>value);
         } else throw new Error(logSearchHelp);
       }
       else if(cmd==='whoami'||cmd==='id'){count(0);output=cmd==='id'?`uid=${user.id} groups=${user.groups.join(',')} roles=${user.roles.join(',')} clearance=${user.clearance}`:user.id;}

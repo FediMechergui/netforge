@@ -1,0 +1,51 @@
+[
+  {
+    "lab": "soc-signature", "title": "Test a passive web signature", "key": "WEB-8",
+    "rule": "signature result=input-blocked name=/library source=web", "alerts": ["W2", "W5"],
+    "first": "input-blocked", "initial": "W2,W5", "final": "blocked-only", "ids": "W2,W5", "decision": "resolved", "confidence": "high",
+    "note": "The portal blocked req-82 and req-85 on /library before access."
+  },
+  {
+    "lab": "soc-anomaly-window", "title": "Tune an alert against two workloads", "key": "COUNT-5",
+    "rule": "window account 3 10 result=denied source=identity", "alerts": ["I6"],
+    "first": "nora", "initial": "I1,I4,I6", "final": "retry-burst", "ids": "I6", "decision": "escalated", "confidence": "medium",
+    "note": "Three denials for nora fit the 10s window. The retries by sam span 11s."
+  },
+  {
+    "lab": "soc-lan-investigation", "title": "Trace two conflicting gateway reports", "key": "LAN-17",
+    "first": "rogue-dhcp", "initial": "L3", "final": "arp-conflict", "ids": "A2,L3,A5", "decision": "escalated", "confidence": "high",
+    "note": "The lease for art-3 names 10.4.0.8 as gateway. On art-1 two MACs claim the approved address."
+  },
+  {
+    "lab": "soc-dns-investigation", "title": "Separate resolver drift from periodic lookups", "key": "DNS-22",
+    "first": "answer-drift", "initial": "D1,D6", "final": "possible-beacon", "ids": "D1,D3,D5,D6,D8", "decision": "escalated", "confidence": "medium",
+    "note": "Fees changed to 203.0.113.95. The 10s queries by p-72 do not reveal whether a tunnel carried data."
+  },
+  {
+    "lab": "soc-web-investigation", "title": "Scope a portal incident by request and account", "key": "AUTH-6",
+    "first": "r-61", "initial": "H2", "final": "mai", "ids": "H2,H3,H5,H6", "decision": "escalated", "confidence": "high",
+    "note": "The guest search was blocked. Check the successful login r-65 from tablet-2 with mai."
+  },
+  {
+    "lab": "soc-encrypted-exfiltration", "title": "Assess an unusual encrypted transfer", "key": "TLS-14",
+    "first": "studio-5", "initial": "F3,F5", "final": "suspected-transfer", "ids": "N2,F3,F5", "decision": "escalated", "confidence": "medium",
+    "note": "Outbound traffic to 203.0.113.40 totaled 4000000 bytes over TLS. File contents remain unknown."
+  },
+  {
+    "lab": "soc-attack-map", "title": "Map evidence without inventing an actor", "key": "MAP-9",
+    "first": "T1053", "initial": "P1", "final": "T1071.004", "ids": "P1,Q3,Q5,Q6", "decision": "escalated", "confidence": "medium",
+    "note": "The queue-sync task on media-7 queried 198.51.100.51 at regular intervals. Possible C2, adversary unknown."
+  },
+  {
+    "lab": "soc-containment", "title": "Contain a job while keeping the portal online", "key": "OPS-12",
+    "first": "p-91", "initial": "P2,D3", "final": "contained", "ids": "P2,D3", "decision": "resolved", "confidence": "high",
+    "commands": ["schedule list", "quarantine /bin/old-sync", "schedule remove retired-sync", "netstat"],
+    "note": "Quarantined old-sync and removed retired-sync. The portal stayed available on TCP 8080."
+  },
+  {
+    "lab": "soc-capstone", "title": "Lead the evening shift response", "key": "IR-27",
+    "first": "s-72", "initial": "I1,P4,D6,F8", "final": "restored", "ids": "I1,P4,D6,F8", "decision": "resolved", "confidence": "high",
+    "commands": ["schedule list", "quarantine /bin/draft-copy", "schedule remove draft-export", "systemctl start archive", "netstat"],
+    "note": "Retired draft-export. Archive 8443 and portal 8080 are available. Payload to 198.51.100.98 remains unknown."
+  }
+]

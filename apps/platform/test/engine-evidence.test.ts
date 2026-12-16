@@ -9,6 +9,8 @@ import { contentFixture } from './content-fixture.ts';
 import {endpointFixture} from '../../../packages/engine/test/security.endpoint-fixture.js';
 import { ETHICAL_ASSESSMENT_LABS } from '../../../packages/engine/src/sim/scenarios/ethical-assessment.js';
 import { socEvidence } from '../../../packages/engine/src/sim/scenarios/soc-evidence.js';
+import { incidentLabs } from '../../../packages/engine/src/sim/scenarios/soc-incidents.js';
+import shifts from '../../../packages/engine/test/fixtures/soc-shifts.json';
 
 function recording(doc:LabDocument){
   const world=createSimulation({seed:doc.meta.seed});world.loadTopology(doc.topology);
@@ -82,6 +84,40 @@ describe('recorded input evidence',()=>{
     expect(()=>parseEvidence({...evidence,at:{dispatched:1_000_001,now:evidence.at.now}})).toThrow();
     const hostile=JSON.parse(JSON.stringify(evidence));hostile.journal.entries.unshift({at:{dispatched:0,now:0},traceHead:0,op:{op:'injectFault',at:0,fault:{id:'forged',kind:'power-loss',target:{device:'d_1'}}}});
     expect(()=>replayEvidence(doc,hostile,evidence.topology)).toThrow(/faults/);
+  });
+  for (const row of shifts) it('publishes and replays the reviewed case for ' + row.lab, async () => {
+    const document = parseLabDocument(labDocumentOf(incidentLabs.find(lab => lab.name === row.lab)!));
+    const sim = createSimulation({ seed: document.meta.seed });
+    sim.loadTopology(document.topology);
+    sim.runToIdle();
+    const range = row.lab === 'soc-capstone';
+    if (range) expect(sim.securityCommand({ kind: 'range.accept', actor: 'responder', version: 1, confirmation: true }).ok).toBe(true);
+    const log = '/logs/school.jsonl';
+    const commands = [
+      'siem desk ' + log,
+      ...(row.rule ? ['siem detect ' + log + ' ' + row.rule] : []),
+      `siem open ${log} ${row.key} ${row.initial}`,
+      `siem review ${log} ${row.key} 1 investigating high ${row.first} ${row.initial} "Reviewed the original evidence."`,
+      ...(row.commands ?? []),
+      `siem review ${log} ${row.key} 2 ${row.decision} ${row.confidence} ${row.final} ${row.ids} "${row.note}"`,
+      `siem report ${log} ${row.key} 3`,
+    ];
+    for (const command of commands) {
+      const result = sim.securityCommand(range
+        ? { kind: 'range.start', actor: 'responder', source: 'review', target: 'review', family: 'endpoint-command', input: { command } }
+        : { kind: 'endpoint-command', device: 'review', principal: 'analyst', command });
+      expect(result.ok, command).toBe(true);
+    }
+    const topology = sim.exportTopology(), evidence = { topology, journal: sim.journal(), at: sim.position() };
+    const content = { ...contentFixture(), document, solution: topology, hints: [] };
+    const report = validateContent({ ...content, solutionEvidence: evidence });
+    expect(report.ready, report.issues.join(' ')).toBe(true);
+    expect(await engineOperation('grade', { content, topology, evidence })).toMatchObject({ score: 100, total: 100, evidence: { kind: 'replayed-input-journal' } });
+    const forged = structuredClone(evidence);
+    const checkpoint = forged.topology.devices.find(device => device.id === 'review')!.endpoint!;
+    if (checkpoint.format !== 'netforge.endpoint-state/1') throw new Error('Missing desk checkpoint');
+    checkpoint.incidents![0]!.history[2]!.note = 'Replaced after the submission.';
+    expect(() => replayEvidence(document, forged, forged.topology)).toThrow('does not match');
   });
   it('grades both sides of an evidence handoff from the recorded school exercise', async () => {
     const document = parseLabDocument(labDocumentOf(socEvidence));

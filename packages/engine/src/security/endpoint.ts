@@ -4,6 +4,8 @@ import {ENDPOINT_LIMITS,endpointParent,endpointPath,parseEndpointCheckpoint,pars
 import {endpointPermission,endpointRemoteMatches,validEndpointRemote} from './endpoint-policy.js';
 import { custodyHolder, evidenceDigest, evidencePacket, retainedCustody, verifyEvidence } from './evidence.js';
 import { formatHits, logReceipt, readSavedSearch, searchObservations } from './log-search.js';
+import { incidentDesk } from './incident-desk.js';
+import type { EndpointIncident } from '../contracts/security.js';
 
 const copy=<T>(value:T):T=>JSON.parse(JSON.stringify(value)) as T;
 const success=<T>(value:T):EndpointResult<T>=>({ok:true,value});
@@ -18,6 +20,7 @@ export class SecurityEndpoint {
   private processes:EndpointProcess[]=[];
   private sockets:EndpointSocket[]=[];
   private events:EndpointEvent[]=[];
+  private incidents: EndpointIncident[] = [];
   private pending=new Map<string,{nextAt:SimTime;remaining:number}>();
   private powered=true;
   private eventCharacters=0;
@@ -33,10 +36,13 @@ export class SecurityEndpoint {
     for(const job of this.fixture.jobs)if(job.enabled)this.pending.set(job.id,{nextAt:job.at,remaining:job.runs});
     for(const service of this.fixture.services)if(service.enabled)this.startService(service.id);
   }
-  snapshot():EndpointView{return copy({at:this.at,powered:this.powered,fixture:this.fixture,processes:this.processes,sockets:this.sockets,events:this.events,droppedEvents:this.droppedEvents,pendingJobs:[...this.pending].map(([id,job])=>({id,...job})).sort((a,b)=>a.nextAt-b.nextAt||(a.id<b.id?-1:a.id>b.id?1:0))});}
+  snapshot():EndpointView{return copy({at:this.at,powered:this.powered,fixture:this.fixture,processes:this.processes,sockets:this.sockets,events:this.events,droppedEvents:this.droppedEvents,
+    ...(this.incidents.length ? { incidents: this.incidents } : {}),
+    pendingJobs:[...this.pending].map(([id,job])=>({id,...job})).sort((a,b)=>a.nextAt-b.nextAt||(a.id<b.id?-1:a.id>b.id?1:0))});}
   checkpoint():EndpointCheckpoint{return {...this.snapshot(),format:'netforge.endpoint-state/1',nextPid:this.nextPid,nextSocket:this.nextSocket,nextSequence:this.sequence+1};}
   static fromCheckpoint(value:unknown):SecurityEndpoint{
     const state=parseEndpointCheckpoint(value),endpoint=new SecurityEndpoint(state.fixture);
+    endpoint.incidents = state.incidents?.slice() ?? [];
     endpoint.fixture=state.fixture;endpoint.at=state.at;endpoint.powered=state.powered;endpoint.processes=state.processes.slice();endpoint.sockets=state.sockets.slice();endpoint.events=state.events.slice();endpoint.droppedEvents=state.droppedEvents;
     endpoint.eventCharacters=state.events.reduce((sum,event)=>sum+JSON.stringify(event).length,0);endpoint.fixtureCharacters=JSON.stringify(state.fixture).length+1024;
     endpoint.nextPid=state.nextPid;endpoint.nextSocket=state.nextSocket;endpoint.sequence=state.nextSequence-1;endpoint.pending=new Map(state.pendingJobs.map(({id,...job})=>[id,job]));return endpoint;
@@ -138,6 +144,27 @@ export class SecurityEndpoint {
     if (!saved.ok) return denied(saved.reason);
     this.event(actor, 'evidence.seal', destination.value, 'allowed', packet.manifestSha256);
     return done(destination.value, 'Exported ' + destination.value + ' with ' + custody.length + ' custody entries.');
+  }
+  desk(actor: string, action: Parameters<typeof incidentDesk>[0], path: string, args: readonly string[]): EndpointResult<string> {
+    const operation = 'siem.' + action;
+    const log = this.path(path);
+    if (!log.ok) return this.deny(actor, operation, path, log.reason);
+    const source = this.read(actor, log.value);
+    if (!source.ok) return this.deny(actor, operation, log.value, source.reason);
+    try {
+      const { data, target, receipt, update } = incidentDesk(action, log.value, source.value, args, actor, this.at, this.incidents);
+      const output = JSON.stringify(data);
+      if (output.length > 65536) return this.deny(actor, operation, target, 'Result exceeds the endpoint output limit.');
+      if (update) {
+        const index = this.incidents.findIndex(item => item.owner === actor && item.id === update.id);
+        if (index < 0) this.incidents.push(update);
+        else this.incidents[index] = update;
+      }
+      this.event(actor, operation, target, 'allowed', receipt);
+      return success(output);
+    } catch (error) {
+      return this.deny(actor, operation, log.value, error instanceof Error ? error.message : 'Invalid incident command.');
+    }
   }
   logSearch(actor: string, action: 'find' | 'save' | 'run', path: string, terms: readonly string[], destination?: string): EndpointResult<string> {
     const operation = 'siem.' + action;

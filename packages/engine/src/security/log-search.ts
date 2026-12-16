@@ -9,11 +9,14 @@ const record = z.discriminatedUnion('source', [
   z.object({ ...common, source: z.literal('identity'), machine: label, user: label, logon: label, result: z.enum(['allowed', 'denied']) }).strict(),
   z.object({ ...common, source: z.literal('process'), computer: label, user: label, logon: label, guid: label, image: label }).strict(),
   z.object({ ...common, source: z.literal('dns'), client: label, guid: label, question: label, answer: label }).strict(),
-  z.object({ ...common, source: z.literal('flow'), exporterHost: label, destination: label, port: z.number().int().min(1).max(65535), bytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }).strict(),
+  z.object({ ...common, source: z.literal('flow'), exporterHost: label, destination: label, port: z.number().int().min(1).max(65535), bytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), protection: z.enum(['tls', 'clear', 'unknown']).optional() }).strict(),
+  z.object({ ...common, source: z.literal('arp'), client: label, address: z.ipv4(), mac: z.string().regex(/^(?:[\da-f]{2}:){5}[\da-f]{2}$/i) }).strict(),
+  z.object({ ...common, source: z.literal('dhcp'), client: label, server: z.ipv4(), gateway: z.ipv4(), lease: z.ipv4() }).strict(),
+  z.object({ ...common, source: z.literal('web'), client: label, account: label, request: id, route: label, status: z.number().int().min(100).max(599), verdict: label }).strict(),
 ]);
 
 export type Observation = z.input<typeof record>;
-const fields = ['id', 'source', 'host', 'account', 'session', 'process', 'name', 'peer', 'result', 'port', 'from', 'until'] as const;
+const fields = ['id', 'source', 'host', 'account', 'session', 'process', 'name', 'peer', 'result', 'port', 'protection', 'mac', 'gateway', 'lease', 'request', 'status', 'from', 'until'] as const;
 type Field = typeof fields[number];
 type Filters = Partial<Record<Field, string>>;
 
@@ -31,6 +34,12 @@ export interface LogHit {
   result?: string;
   port?: string;
   bytes?: number;
+  protection?: string;
+  mac?: string;
+  gateway?: string;
+  lease?: string;
+  request?: string;
+  status?: string;
 }
 
 function normalize(item: Observation): LogHit {
@@ -39,7 +48,10 @@ function normalize(item: Observation): LogHit {
     case 'identity': return { ...base, host: item.machine, account: item.user, session: item.logon, result: item.result };
     case 'process': return { ...base, host: item.computer, account: item.user, session: item.logon, process: item.guid, name: item.image };
     case 'dns': return { ...base, host: item.client, process: item.guid, name: item.question, peer: item.answer };
-    case 'flow': return { ...base, host: item.exporterHost, peer: item.destination, port: String(item.port), bytes: item.bytes };
+    case 'flow': return { ...base, host: item.exporterHost, peer: item.destination, port: String(item.port), bytes: item.bytes, ...(item.protection ? { protection: item.protection } : {}) };
+    case 'arp': return { ...base, host: item.client, peer: item.address, mac: item.mac.toLowerCase() };
+    case 'dhcp': return { ...base, host: item.client, peer: item.server, gateway: item.gateway, lease: item.lease };
+    case 'web': return { ...base, host: item.client, account: item.account, request: item.request, name: item.route, status: String(item.status), result: item.verdict };
   }
 }
 
@@ -62,6 +74,14 @@ export function parseLogFilters(terms: readonly string[]): Filters {
   return filters;
 }
 
+export function matchesLog(hit: LogHit, filters: Filters): boolean {
+  return (Object.entries(filters) as [Field, string][]).every(([field, value]) => {
+    if (field === 'from') return hit.time >= value;
+    if (field === 'until') return hit.time < value;
+    return hit[field] === value;
+  });
+}
+
 export function searchObservations(text: string, terms: readonly string[]): LogHit[] {
   const filters = parseLogFilters(terms);
   if (text.length > 65_536) throw new Error('Log file exceeds 65,536 characters.');
@@ -77,12 +97,7 @@ export function searchObservations(text: string, terms: readonly string[]): LogH
     const hit = normalize(parsed.data);
     if (ids.has(hit.id)) throw new Error('Duplicate record ID ' + hit.id + '.');
     ids.add(hit.id);
-    const matches = (Object.entries(filters) as [Field, string][]).every(([field, value]) => {
-      if (field === 'from') return hit.time >= value;
-      if (field === 'until') return hit.time < value;
-      return hit[field] === value;
-    });
-    if (matches) hits.push(hit);
+    if (matchesLog(hit, filters)) hits.push(hit);
   }
   return hits.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : a.id < b.id ? -1 : 1);
 }
