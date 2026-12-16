@@ -43,6 +43,7 @@ import { ConfigView } from './ConfigView';
 import { FsmStrip } from './FsmStrip';
 import { HomeRouterPanel } from './HomeRouterPanel';
 import { PathControl } from './PathControl';
+import { TimeEvidence } from './TimeEvidence';
 import { ModulesPanel } from './ModulesPanel';
 import { revealDockTab, toastError } from './PacketInspector';
 import { fmtBps, portAddress, PortLed, portStatus } from './PortInspector';
@@ -252,6 +253,7 @@ export function DeviceInspector({ device }: { device: DeviceSnapshot }) {
           <>
             <FsmStrip device={device.id} machines={DEVICE_FSM_MACHINES} hideWhenEmpty />
             <PathControl device={device} />
+            <TimeEvidence device={device} />
             <ProcessesTab processes={device.processes} booted={device.booted} />
           </>
         )}

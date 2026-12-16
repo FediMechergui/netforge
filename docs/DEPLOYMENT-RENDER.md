@@ -28,6 +28,7 @@ node apps/web/test/browser/network-defense-publication.mjs
 node apps/web/test/browser/enarsi-policy.mjs
 node apps/web/test/browser/encor-ospf.mjs
 node apps/web/test/browser/path-control.mjs
+node apps/web/test/browser/encor-assurance.mjs
 node apps/web/test/browser/control-review.mjs
 ```
 

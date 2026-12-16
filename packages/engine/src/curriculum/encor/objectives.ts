@@ -20,6 +20,11 @@ function areaObjective(task: string, text: string, ...dependsOn: string[]): Enco
     task, text, prerequisites: dependsOn.map(id => 'P5.ENCOR.ospf.' + id), fidelity: 'simulated' };
 }
 
+function assurance(task: string, text: string, ...requires: string[]): EncorObjective {
+  return { id: 'P5.ENCOR.assurance.' + task, course: 'encor', lesson: 'encor-assurance', lab: 'encor-assurance',
+    task, text, prerequisites: requires.map(id => 'P5.ENCOR.assurance.' + id), fidelity: 'simulated' };
+}
+
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   { id: 'P5.ENCOR.tracking.join', text: 'Join the user-facing gateway group before tracking service availability.', course: 'encor',
     lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'join-group', prerequisites: ['P5.ENCOR.first-hop.membership'], fidelity: 'simulated' },
@@ -181,4 +186,9 @@ export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
     course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'policy', prerequisites: ['P5.ENCOR.pbr.track'], fidelity: 'simulated' },
   { id: 'P5.ENCOR.pbr.failover', text: 'Observe policy fallback and restoration when only the remote link fails.',
     course: 'encor', lesson: 'encor-pbr', lab: 'encor-pbr', task: 'failover', prerequisites: ['P5.ENCOR.pbr.policy'], fidelity: 'simulated' },
+  assurance('time', 'Bind a trusted symmetric key to a time association and verify its source.'),
+  assurance('trust', 'Reject unsigned fallback time while keeping the service path available.', 'time'),
+  assurance('flows', 'Collect an unsampled ingress flow at a remote IPFIX listener.'),
+  assurance('logs', 'Forward the matching ACL permit to a separate syslog receiver.'),
+  assurance('join', 'Reconcile a first-packet permit with a timed flow and actual delivery.', 'trust', 'logs', 'flows'),
 ];

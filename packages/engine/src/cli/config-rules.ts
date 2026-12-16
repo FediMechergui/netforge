@@ -585,6 +585,9 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('clock timezone <rest>', G, 2, 'single', { renderSlot: 'hostname', order: 1 }),
   // one slot per server address (identity 3), so `prefer` or `source` replaces that server's line
   rule('ntp server <address> <rest>', G, 3, 'single'),
+  rule('ntp authenticate', G, 2, 'single'),
+  rule('ntp trusted-key <id>', G, 3, 'single'),
+  rule('ntp authentication-key <id> <algorithm> <rest>', G, 3, 'single', { secretToken: 4, freeTextFrom: 4 }),
   rule('ntp master <rest>', G, 2, 'single'),
   rule('ntp source <interface>', G, 2, 'single'),
 

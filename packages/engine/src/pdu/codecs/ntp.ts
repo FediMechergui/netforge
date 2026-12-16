@@ -12,8 +12,9 @@
  *  • `refId` is text ('LOCL', 'INIT': up to four ASCII characters, zero-padded) or, for a stratum 2–15 server, the
  *    reference's IPv4 address. Decode shows an address for strata 2–15, and otherwise text when the four bytes are
  *    printable ASCII followed only by zeros, an address when they are not.
- *  • Extension fields and a MAC after the 48 bytes are not decoded; they stay inside the layer.
+ *  • A 20-byte symmetric authenticator is a key ID and a 16-byte tag. Other extensions remain opaque.
  */
+import { bytesToHex, hexToBytes } from '@noble/ciphers/utils.js';
 import type { Codec, DecodedLayer, FieldValue } from '../../contracts/pdu.js';
 import { bytesToIpv4, ipv4ToBytes, isIpv4 } from '../../contracts/addr.js';
 import { numField, readU32, strField, writeU32 } from '../checksum.js';
@@ -26,6 +27,7 @@ export const NTP_LEAP_ALARM = 3;
 export const NTP_STRATUM_UNSYNCHRONISED = 16;
 /** Length of an NTP header without extensions. */
 export const NTP_PACKET_BYTES = 48;
+export const NTP_SIGNED_BYTES = 68;
 /** The text of a zero timestamp. */
 export const NTP_ZERO_TIMESTAMP = '0.000000000';
 
@@ -120,6 +122,13 @@ function decode(bytes: Uint8Array, offset: number, length: number): DecodedLayer
     fields[k] = ntpWireTimestampText(bytes, o + TS_OFFSET[k]);
     fieldRanges[k] = [o + TS_OFFSET[k], 8];
   }
+  if (avail === NTP_SIGNED_BYTES) {
+    fields.keyId = readU32(bytes, o + 48);
+    fields.mac = bytesToHex(bytes.subarray(o + 52, o + 68));
+    fieldRanges.keyId = [o + 48, 4];
+    fieldRanges.mac = [o + 52, 16];
+    return { fields, fieldRanges, headerLength: NTP_SIGNED_BYTES, length: avail };
+  }
   return { fields, fieldRanges, headerLength: NTP_PACKET_BYTES, length: avail };
 }
 
@@ -132,7 +141,13 @@ function field(fields: Readonly<Record<string, FieldValue>>, key: string, min: n
 function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8Array {
   const p = 'ntp';
   if (payload.length > 0) throw new Error('ntp: an NTP packet carries no inner layer');
-  const out = new Uint8Array(NTP_PACKET_BYTES);
+  const signed = fields.keyId !== undefined || fields.mac !== undefined;
+  const out = new Uint8Array(signed ? NTP_SIGNED_BYTES : NTP_PACKET_BYTES);
+  if (signed) {
+    if (typeof fields.mac !== 'string' || !/^[a-f0-9]{32}$/i.test(fields.mac)) throw new Error('ntp.mac must be a 16-byte hexadecimal tag');
+    writeU32(out, 48, field(fields, 'keyId', 1, 0xffffffff, null));
+    out.set(hexToBytes(fields.mac), 52);
+  }
   const leap = field(fields, 'leap', 0, 3, 0);
   const version = field(fields, 'version', 0, 7, 4);
   const mode = field(fields, 'mode', 0, 7, null);
@@ -160,8 +175,9 @@ function summarize(fields: Readonly<Record<string, FieldValue>>): string {
   const mode = typeof fields.mode === 'number' ? fields.mode : -1;
   const name = MODE_TEXT[mode] ?? `mode ${mode}`;
   const alarm = fields.leap === NTP_LEAP_ALARM ? ', not synchronised' : '';
-  if (mode === NTP_MODE.client) return `NTP client request, version ${String(fields.version ?? '?')}`;
-  return `NTP ${name}, stratum ${String(fields.stratum ?? '?')}, reference ${String(fields.refId ?? '?')}${alarm}`;
+  const key = fields.keyId === undefined ? '' : ', key ' + fields.keyId;
+  if (mode === NTP_MODE.client) return `NTP client request, version ${String(fields.version ?? '?')}${key}`;
+  return `NTP ${name}, stratum ${String(fields.stratum ?? '?')}, reference ${String(fields.refId ?? '?')}${alarm}${key}`;
 }
 
 /** NTPv4 codec. Required on encode: `mode`. */

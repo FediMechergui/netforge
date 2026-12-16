@@ -42,6 +42,12 @@ export interface IpfixExportOptions {
 }
 
 export interface IpfixCollectedFlow {
+  flowStartMilliseconds?: number;
+  flowEndMilliseconds?: number;
+  exportTimeSeconds?: number;
+  exporterAddress?: string;
+  /** UTC rendering of the sender's first packet time for comparison with a syslog stamp. */
+  startStamp?: string;
   observationDomainId: number;
   templateId: number;
   source: string;
@@ -89,6 +95,8 @@ const IANA_FIELDS = Object.freeze({
   sourceIPv6Address: { id: 27, name: 'sourceIPv6Address' },
   destinationIPv6Address: { id: 28, name: 'destinationIPv6Address' },
   samplingInterval: { id: 34, name: 'samplingInterval' },
+  flowStartMilliseconds: { id: 152, name: 'flowStartMilliseconds' },
+  flowEndMilliseconds: { id: 153, name: 'flowEndMilliseconds' },
 });
 
 function boundedInteger(value: number, min: number, max: number, name: string): number {
@@ -151,7 +159,7 @@ function ipAddress(address: string): { family: 4 | 6; bytes: Uint8Array } | unde
   try { return { family: 6, bytes: ipv6ToBytes(address) }; } catch { return undefined; }
 }
 
-function fieldsFor(family: 4 | 6, ports: boolean, sampled: boolean): TemplateField[] {
+function fieldsFor(family: 4 | 6, ports: boolean, sampled: boolean, timed: boolean): TemplateField[] {
   const addressFields = family === 4
     ? [IANA_FIELDS.sourceIPv4Address, IANA_FIELDS.destinationIPv4Address]
     : [IANA_FIELDS.sourceIPv6Address, IANA_FIELDS.destinationIPv6Address];
@@ -166,6 +174,7 @@ function fieldsFor(family: 4 | 6, ports: boolean, sampled: boolean): TemplateFie
     ...(sampled ? [{ ...IANA_FIELDS.samplingInterval, length: 4 }] : []),
     { ...IANA_FIELDS.packetDeltaCount, length: 8 },
     { ...IANA_FIELDS.octetDeltaCount, length: 8 },
+    ...(timed ? [{ ...IANA_FIELDS.flowStartMilliseconds, length: 8 }, { ...IANA_FIELDS.flowEndMilliseconds, length: 8 }] : []),
   ];
 }
 
@@ -183,6 +192,7 @@ function templateSet(templateId: number, fields: readonly TemplateField[]): Uint
 }
 
 interface EncodableFlow {
+  times?: readonly [number, number];
   templateId: number;
   fields: TemplateField[];
   sourceAddress: Uint8Array;
@@ -205,8 +215,12 @@ function normalizeFlow(flow: CaptureFlowRecord): EncodableFlow | undefined {
   if (ports && (!Number.isInteger(flow.srcPort) || flow.srcPort! < 0 || flow.srcPort! > 65_535 || !Number.isInteger(flow.dstPort) || flow.dstPort! < 0 || flow.dstPort! > 65_535)) return undefined;
   const sampled = flow.samplingInterval !== undefined;
   if (sampled && (!Number.isInteger(flow.samplingInterval) || flow.samplingInterval! < 2 || flow.samplingInterval! > 0xffff_ffff)) return undefined;
+  const start = flow.flowStartMilliseconds, end = flow.flowEndMilliseconds;
+  const timed = start !== undefined || end !== undefined;
+  if (timed && (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start! < 0 || end! < start!)) return undefined;
   return {
-    templateId: templateIdFor(source.family, ports, sampled), fields: fieldsFor(source.family, ports, sampled),
+    templateId: templateIdFor(source.family, ports, sampled) + (timed ? 8 : 0), fields: fieldsFor(source.family, ports, sampled, timed),
+    ...(timed ? { times: [start!, end!] as const } : {}),
     sourceAddress: source.bytes, destinationAddress: destination.bytes,
     protocol: protocol!, ...(ports ? { sourcePort: flow.srcPort!, destinationPort: flow.dstPort! } : {}),
     packets: flow.packets, octets: flow.ipBytes!, ...(sampled ? { samplingInterval: flow.samplingInterval } : {}),
@@ -219,6 +233,7 @@ function dataRecord(flow: EncodableFlow): Uint8Array {
     ...(flow.sourcePort === undefined ? [] : [u16(flow.sourcePort), u16(flow.destinationPort!)]),
     ...(flow.samplingInterval === undefined ? [] : [u32(flow.samplingInterval)]),
     encodeUnsigned(flow.packets, 8), encodeUnsigned(flow.octets, 8),
+    ...(flow.times ? flow.times.map(ms => encodeUnsigned(ms, 8)) : []),
   ]);
 }
 
@@ -344,6 +359,11 @@ function decodeDataSet(
       throw new Error('IPFIX transport port fields must appear as a two-field pair.');
     }
     if (samplingInterval !== undefined && samplingInterval.length !== 4) throw new Error('IPFIX samplingInterval must be a four-byte field.');
+    const first = value(IANA_FIELDS.flowStartMilliseconds.id), last = value(IANA_FIELDS.flowEndMilliseconds.id);
+    if ((first || last) && (first?.length !== 8 || last?.length !== 8))
+      throw new Error('IPFIX flow times require a pair of eight-byte fields.');
+    const startMs = first && readUnsigned(view, first.offset, 8), endMs = last && readUnsigned(view, last.offset, 8);
+    if (startMs !== undefined && endMs !== undefined && endMs < startMs) throw new Error('IPFIX flow end precedes its start.');
     const sampledBy = samplingInterval === undefined ? undefined : readUnsigned(view, samplingInterval.offset, samplingInterval.length);
     if (sampledBy !== undefined && sampledBy < 2) throw new Error('IPFIX samplingInterval must exceed one.');
     records.push({
@@ -356,6 +376,7 @@ function decodeDataSet(
       packets: readUnsigned(view, packets.offset, packets.length),
       ipOctets: readUnsigned(view, octets.offset, octets.length),
       ...(sampledBy === undefined ? {} : { samplingInterval: sampledBy }),
+      ...(startMs !== undefined && endMs !== undefined ? { flowStartMilliseconds: startMs, flowEndMilliseconds: endMs } : {}),
     });
   }
   return records;
@@ -432,6 +453,7 @@ export class IpfixCollector {
       const expected = this.expectedSequence.get(observationDomainId);
       if (expected !== undefined && expected !== sequenceNumber) sequenceGap = { expected, received: sequenceNumber };
       this.expectedSequence.set(observationDomainId, (sequenceNumber + decoded.length) >>> 0);
+      for (const record of decoded) if (record.flowStartMilliseconds !== undefined) record.exportTimeSeconds = exportTimeSeconds;
       this.records.push(...decoded);
       const excess = this.records.length - this.maxRecords;
       if (excess > 0) { this.records.splice(0, excess); this.droppedRecords += excess; }

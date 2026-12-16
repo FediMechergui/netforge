@@ -14,7 +14,9 @@ import type { ProcessEvent } from '../contracts/transport.js';
 import type { PortId } from '../contracts/ids.js';
 import { parseIpv4 } from '../contracts/addr.js';
 import { normalizeIpv6 } from '../core/addr6.js';
-import { SEC } from '../contracts/time.js';
+import { formatClock } from '../contracts/clock.js';
+import { SEC, MS } from '../contracts/time.js';
+import type { ClockRow } from '../contracts/tables.js';
 import { buildIpfixExport, IpfixCollector, IPFIX_MAX_COLLECTOR_RECORDS } from '../telemetry/ipfix.js';
 
 export const IPFIX_PROCESS: Process['name'] = 'ipfix';
@@ -224,8 +226,17 @@ export function createIpfix(): Process {
     const actions: Action[] = [{ type: 'cancelTimer', key: `flow:${entry.id}` }];
     const sequenceNumber = sequenceByDomain.get(entry.exporter.observationDomainId) ?? 0;
     try {
+      // Never backfill a flow observed before the current authenticated clock was selected.
+      const selected = ctx.tables.get<ClockRow>('clock')?.get('clock');
+      const verified = selected?.source === 'ntp' && selected.authenticationKeyId !== undefined && selected.since <= entry.flow.firstNs;
+      const clock = verified ? ctx.clock() : undefined;
+      if (clock) {
+        const at = (time: number) => clock.unixMs + Math.floor((clock.subMsNs - (ctx.now - time)) / MS);
+        entry.flow.flowStartMilliseconds = at(entry.flow.firstNs);
+        entry.flow.flowEndMilliseconds = at(entry.flow.lastNs);
+      }
       const encoded = buildIpfixExport([entry.flow], {
-        exportTimeSeconds: Math.floor(ctx.now / SEC),
+        exportTimeSeconds: clock ? Math.floor(clock.unixMs / 1000) : Math.floor(ctx.now / SEC),
         observationDomainId: entry.exporter.observationDomainId,
         sequenceNumber,
         maxRecords: 1,
@@ -330,6 +341,12 @@ export function createIpfix(): Process {
   function parseCollectorEvent(ctx: ProcessCtx, ev: Extract<ProcessEvent, { kind: 'sock.datagram' }>): void {
     try {
       const result = collector.receive(ev.data, Math.floor(ctx.now / SEC));
+      for (const record of collector.records.slice(collector.records.length - result.dataRecords)) {
+        if (record.flowStartMilliseconds === undefined) continue;
+        record.exporterAddress = ev.from;
+        record.startStamp = formatClock({ source: 'host', authoritative: true, unixMs: record.flowStartMilliseconds,
+          subMsNs: 0, tz: { name: 'UTC', offsetMin: 0 } }, 'timestamp-msec');
+      }
       collectedMessages++;
       collectedRecords += result.dataRecords;
       if (result.sequenceGap !== undefined) sequenceGaps++;

@@ -56,6 +56,7 @@ import { readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assert, expect } from 'vitest';
+import { ASSURANCE_ACTIVITY } from '../src/sim/scenarios/encor-assurance.js';
 import type { DeviceId, LinkId, SessionId } from '../src/contracts/ids.js';
 import type { JournalOp, SimJournal } from '../src/contracts/journal.js';
 import type { ScenarioInfo } from '../src/contracts/scenario.js';
@@ -514,6 +515,15 @@ export function replayAdvancedCase(sc: ScenarioInfo): void {
   for (const [name, lines] of Object.entries(sc.solution ?? {})) {
     const result = record(() => sim.configure(idOf(sim, name), lines));
     expect(result.lines.filter(line => !line.ok), name).toEqual([]);
+  }
+  if (sc.name === 'encor-assurance') {
+    sim.runToIdle();
+    for (const { from, lines } of ASSURANCE_ACTIVITY) {
+      const session = record(() => sim.cli.open(idOf(sim, from), 'console'));
+      for (const line of lines) record(() => sim.cli.exec(session, line));
+      sim.runFor(5 * SEC);
+      record(() => sim.cli.close(session));
+    }
   }
   for (const device of sim.devices()) {
     const user = sim.endpointState(device.id)?.fixture.users.find(account => !account.disabled);

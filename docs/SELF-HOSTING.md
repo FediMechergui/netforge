@@ -63,6 +63,8 @@ The walkthrough checks every published cybersecurity and CCNP lesson lab. It gra
 
 The OSPF walkthroughs each grade a third submission with a deliberate mistake. `encor-ospf-areas` retains extra routes into the branch. `enarsi-ospf-summary` pins the summary metric so that it cannot follow the surviving link. In `enarsi-ospf-auth`, delaying acceptance of key 20 until the changeover loses the staging and clock skew tasks for a score of 55. In `enarsi-ospf-nssa`, restoring forwarding address suppression after solving the lab loses only the translation task for a score of 75. Each check requires the expected tasks to lose credit while the others still pass.
 
+Run `node apps/platform/scripts/verify-course-grades.mjs encor-assurance` to check the assurance lab. The grader replays a DESK traffic burst after EDGE establishes authenticated time. The starting state scores 0, the reference scores 100 and disabling global NTP enforcement scores 80. Use only the disposable time key in the exercise. The simulated devices can retain that value in configuration and replay data.
+
 The two path selection labs also test partial solutions. In `encor-pbr`, monitoring the local interface alone loses the remote failover task and scores 75. In `enarsi-track`, reducing the recovery delay to one second loses the hold and recovery tasks and scores 60. Run both with `node apps/platform/scripts/verify-course-grades.mjs encor-pbr enarsi-track`.
 
 To repeat only selected labs, append their IDs to the command, for example `node apps/platform/scripts/verify-course-grades.mjs soc-router-export enarsi-eigrp-summary`. The [browser checks](DEPLOYMENT-RENDER.md#verify-a-release) can also target the local web service by setting `NETFORGE_QA_URL` to its address.

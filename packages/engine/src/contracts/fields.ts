@@ -522,6 +522,8 @@ export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.fr
     f('originTimestamp', 'string', "Origin timestamp, decimal 's.fffffffff' (64-bit on the wire)."),
     f('receiveTimestamp', 'string', "Receive timestamp, decimal 's.fffffffff' (64-bit on the wire)."),
     f('transmitTimestamp', 'string', "Transmit timestamp, decimal 's.fffffffff' (64-bit on the wire)."),
+    f('keyId', 'uint', 'Symmetric authentication key identifier. Its presence alone does not prove trust.', u(32)),
+    f('mac', 'string', 'Symmetric authentication tag in hexadecimal, verified by the configured peer.'),
   ], 'NTPv4 over UDP 123 (RFC 5905); timestamps are decimal strings so no bigint enters a field.'),
   // [S13]
   telnet: table('telnet', 'P3', [

@@ -27,6 +27,8 @@ import type { CommandCtx, CommandHandler } from '../../contracts/cli.js';
 import { formatClock, type DeviceClockView } from '../../contracts/clock.js';
 import type { ClockRow, NtpPeerRow, NtpStateView } from '../../contracts/tables.js';
 import { SEC, type SimTime } from '../../contracts/time.js';
+import { ntpKey } from '../../core/ntp-auth.js';
+import { recoverablePasswordTokens } from './wan.js';
 import { ntpConfigOf } from '../../protocols/ntp.js';
 import { fmtDuration, fmtSince, table } from '../format.js';
 import { CLOCK_MONTHS, NTP_PREFER_ARG, SHOW_CLOCK_DETAIL_ARG, SHOW_NTP_DETAIL_ARG, TIME_HANDLERS } from '../grammar/time.js';
@@ -92,9 +94,26 @@ const ntpServer: CommandHandler = (ctx, args, negate) => {
   if (server === undefined || server === '') return negate ? {} : { error: '% Give the address or name of the time server.' };
   if (negate) return outcomeOf(ctx.config(['ntp', 'server', server], true, globalContext()));
   const line = ['ntp', 'server', server];
+  if (args.keyId) line.push('key', String(Number(args.keyId)));
   if (args[NTP_PREFER_ARG] !== undefined) line.push('prefer');
   if (args['iface'] !== undefined) line.push('source', args['iface']);
   return outcomeOf(ctx.config(line, false, globalContext()));
+};
+
+const ntpAuthentication: CommandHandler = (ctx, args, no) => {
+  const kind = args.kind!;
+  if (kind === 'authenticate') return outcomeOf(ctx.config(['ntp', kind], no, []));
+  if (!args.keyId) return { error: '% Specify a key identifier.' };
+  const id = Number(args.keyId);
+  const line = ['ntp', kind, String(id)];
+  if (!no && kind === 'authentication-key') {
+    const algorithm = args.algorithm;
+    const input = args.secret ?? '';
+    if (!algorithm || !ntpKey(id, algorithm, input))
+      return { error: '% CMAC requires 16 visible ASCII characters or 32 hex digits. Legacy MD5 accepts 1 to 32 visible ASCII characters.' };
+    line.push(algorithm, ...recoverablePasswordTokens(ctx, input));
+  }
+  return outcomeOf(ctx.config(line, no, []));
 };
 
 /** `ntp master [<stratum>]` / `no ntp master`. */
@@ -224,6 +243,10 @@ const showNtpAssociations: CommandHandler = (ctx, args) => {
         const offset = row.offsetMs === undefined ? 'unknown' : `${ntpOffsetText(row.offsetMs, row.offsetSubMsNs ?? 0)} ms`;
         lines.push(`  Delay ${delay}, offset ${offset}`);
       }
+      if (peer?.authenticated !== undefined) {
+        lines.push('  Authentication ' + (peer.authenticated ? 'verified' : 'unverified') +
+          (peer.keyId ? ', key ' + peer.keyId + ' ' + (peer.algorithm ?? 'undefined') + (peer.trusted ? ' trusted' : ' untrusted') : ', no key'));
+      }
       if (peer !== undefined) {
         const next = peer.nextPollAt === undefined ? 'No poll scheduled' : `Next poll in ${fmtDuration(peer.nextPollAt - ctx.now)}`;
         lines.push(`  ${next}; quick retries left ${peer.retriesLeft}`);
@@ -255,6 +278,23 @@ const showNtpAssociations: CommandHandler = (ctx, args) => {
     ]);
   }
   return { output: [table(out, { gap: 2, minWidths: [1, 15, 9] }), NTP_ASSOCIATIONS_LEGEND, ...note].join('\n') };
+};
+
+const showNtpAuthentication: CommandHandler = ctx => {
+  const view = ntpStateView(ctx);
+  const auth = view?.auth;
+  if (!auth) return { output: 'No NTP authentication configured.' };
+  const lines = ['NTP authentication ' + (auth.required ? 'required' : 'per association')];
+  for (const key of auth.keys) lines.push('  Key ' + key.id + ' ' + key.algorithm + (key.trusted ? ' trusted' : ' untrusted'));
+  for (const id of auth.trusted) if (!auth.keys.some(key => key.id === id)) lines.push('  Key ' + id + ' trusted but undefined');
+  for (const peer of view.peers) {
+    lines.push('  ' + peer.address + ' ' + (peer.authenticated ? 'verified' : 'unverified') +
+      (peer.keyId ? ' using key ' + peer.keyId : ' without a key'));
+  }
+  lines.push('  Verified requests ' + auth.acceptedRequests + ', verified replies ' + auth.acceptedReplies +
+    ', refused ' + auth.rejected + ', replayed ' + auth.replays);
+  if (auth.lastReject) lines.push('  Last refusal ' + auth.lastReject);
+  return { output: lines.join('\n') };
 };
 
 /** The words of a clock source in `show ntp status`. */
@@ -294,6 +334,8 @@ const showNtpStatus: CommandHandler = (ctx) => {
 export const timeHandlers: Readonly<Record<string, CommandHandler>> = {
   [TIME_HANDLERS.configClockTimezone]: clockTimezone,
   [TIME_HANDLERS.configNtpServer]: ntpServer,
+  [TIME_HANDLERS.configNtpAuth]: ntpAuthentication,
+  [TIME_HANDLERS.showNtpAuth]: showNtpAuthentication,
   [TIME_HANDLERS.configNtpMaster]: ntpMaster,
   [TIME_HANDLERS.configNtpSource]: ntpSource,
   [TIME_HANDLERS.execClockSet]: clockSet,

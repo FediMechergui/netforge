@@ -731,6 +731,8 @@ export interface NtpPeerRow extends TableRow {
  * gradeable device clock (rule 20); the runtime keeps the clock itself.
  */
 export interface ClockRow extends TableRow {
+  /** Set only when the selected NTP association supplied a verified time sample. */
+  authenticationKeyId?: number;
   source: 'user' | 'ntp' | 'master';
   stratum?: number;
   reference?: string;
@@ -1081,8 +1083,22 @@ export interface OspfStateView {
 /** @since P3c [S6] StateView kind 'ospfv3' (display only): the OspfStateView shape. */
 export type Ospf6StateView = OspfStateView;
 /** @since P3 StateView kind 'ntp' (display only). */
+export interface NtpAuthView {
+  required: boolean;
+  keys: { id: number; algorithm: string; trusted: boolean }[];
+  trusted: number[];
+  acceptedRequests: number;
+  acceptedReplies: number;
+  rejected: number;
+  replays: number;
+  lastReject?: string;
+}
 export interface NtpStateView {
-  peers: readonly { address: IpAddress; nextPollAt?: SimTime; retriesLeft: number; lastSentAt?: SimTime; lastReject?: string }[];
+  auth?: NtpAuthView;
+  peers: readonly {
+    address: IpAddress; nextPollAt?: SimTime; retriesLeft: number; lastSentAt?: SimTime; lastReject?: string;
+    keyId?: number; algorithm?: string; authenticated?: boolean; trusted?: boolean; verifiedAt?: SimTime;
+  }[];
   master?: { stratum: number };
   /** Requests answered. */
   served: number;

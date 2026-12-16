@@ -99,6 +99,8 @@ const showCollector: CommandHandler = (ctx) => {
     const destinationPort = record['destinationPort'] === undefined ? '' : `:${String(record['destinationPort'])}`;
     const sampling = record['samplingInterval'] === undefined ? '' : `, sample 1-in-${String(record['samplingInterval'])}`;
     lines.push(`Domain ${String(record['observationDomainId'])}, ${String(record['source'])}${sourcePort} -> ${String(record['destination'])}${destinationPort}, protocol ${String(record['protocol'])}, ${String(record['packets'])} packets, ${String(record['ipOctets'])} IP octets${sampling}`);
+    if (record['flowStartMilliseconds'] !== undefined) lines.push('  First packet ' + record['startStamp'] + ' UTC, milliseconds ' + record['flowStartMilliseconds'] + ' to ' +
+      record['flowEndMilliseconds'] + ', exporter ' + record['exporterAddress'] + ', exported at ' + record['exportTimeSeconds'] + ' s');
   }
   if (typeof state['lastError'] === 'string') lines.push(`Last telemetry error: ${state['lastError']}`);
   return { output: lines.join('\n') };

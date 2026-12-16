@@ -85,4 +85,13 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
       theory: '', lab: 'encor-pbr', estimatedMinutes: 35, topic: 'Policy-based routing',
     }],
   },
+  {
+    id: 'encor-assurance-module', title: 'Network assurance',
+    summary: 'Establish who supplied the clock before comparing flow and log observations.',
+    lessons: [{
+      id: 'encor-assurance', title: 'Reconcile a burst with the collector clock',
+      outcome: 'Authenticate the source of time, collect an unsampled flow and explain how one log can describe a twelve-packet burst.',
+      theory: '', lab: 'encor-assurance', estimatedMinutes: 35, topic: 'Network assurance',
+    }],
+  },
 ];

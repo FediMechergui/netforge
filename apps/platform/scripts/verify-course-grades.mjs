@@ -19,6 +19,7 @@ const module = await build({
       "export { labDocumentOf } from './src/contracts/lab-document.ts';",
       "export { parseLabDocument } from './src/io/lab-schema.ts';",
       "export { SEC } from './src/contracts/time.ts';",
+      "export { ASSURANCE_ACTIVITY } from './src/sim/scenarios/encor-assurance.ts';",
       "export { SECURE_ACCESS_LOGINS } from './src/sim/scenarios/ccna3/hardening.ts';",
       "export { MONITORING_LAB_ACTIONS } from './src/sim/scenarios/ccna3/mgmt.ts';",
       "export { default as reviews } from './test/fixtures/control-reviews.json';",
@@ -55,7 +56,7 @@ function solve(sim, name, solution) {
   }
   if (solution) {
     for (const [label, lines] of Object.entries(solution)) configure(label, lines);
-    const actions = { 'def-management': engine.SECURE_ACCESS_LOGINS, 'def-sensors': engine.MONITORING_LAB_ACTIONS }[name];
+    const actions = { 'def-management': engine.SECURE_ACCESS_LOGINS, 'def-sensors': engine.MONITORING_LAB_ACTIONS, 'encor-assurance': engine.ASSURANCE_ACTIVITY }[name];
     for (const action of actions ?? []) {
       const session = sim.cli.open(id(action.from), 'console');
       for (const line of action.lines) {
@@ -150,6 +151,7 @@ function solve(sim, name, solution) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'encor-assurance': { commands: { EDGE: ['no ntp authenticate'] }, missed: ['trust'] },
   'encor-pbr': {
     commands: { EDGE: ['track 99 interface GigabitEthernet0/1 line-protocol', 'route-map EXPRESS permit 10',
       'set ip next-hop verify-availability 10.12.0.2 10 track 99', 'exit'] },

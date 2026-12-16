@@ -54,7 +54,7 @@
  * stateSnapshot (kind 'ntp', NtpStateView): { peers: [{ address, nextPollAt?, retriesLeft, lastSentAt?, lastReject? }],
  *   master?: { stratum }, served }.
  *
- * ponytail: IPv4 servers only; `prefer` is stored but the first valid reply wins; no authentication (C25), no
+ * ponytail: IPv4 servers only; `prefer` is stored but the first valid reply wins; symmetric signing applies to unicast only, no
  * broadcast or symmetric modes, no drift model (a clock whose server went away keeps its last step).
  */
 import { isIpv4, type Ipv4Address } from '../contracts/addr.js';
@@ -68,7 +68,8 @@ import type { ClockRow, NtpPeerRow, NtpStateView, RouteRow, Table } from '../con
 import { SEC, type SimTime } from '../contracts/time.js';
 import type { ProcessEvent } from '../contracts/transport.js';
 import { configTextLinesOf } from '../cli/config-text.js';
-import { NTP_LEAP_ALARM, NTP_STRATUM_UNSYNCHRONISED } from '../pdu/codecs/ntp.js';
+import { checkNtp, ntpKeyId, readNtpTrust, sameNtpKey, signNtp, type NtpTrust } from '../core/ntp-auth.js';
+import { NTP_LEAP_ALARM, NTP_PACKET_BYTES, NTP_STRATUM_UNSYNCHRONISED } from '../pdu/codecs/ntp.js';
 
 const NAME: ProcessName = 'ntp';
 /** Debug categories (§5.8). */
@@ -110,6 +111,8 @@ const TIMESTAMP_TEXT = /^(\d{1,10})(?:\.(\d{1,9}))?$/;
 export interface NtpServerConfig {
   readonly address: Ipv4Address;
   readonly prefer: boolean;
+  /** A configured association must never silently switch to unsigned requests. */
+  readonly keyId?: number;
   /** `source <if>` on the line (overrides `ntp source`). */
   readonly source?: string;
 }
@@ -143,11 +146,13 @@ export function ntpConfigOf(root: ConfigNode): NtpConfig {
       if (servers.some((s) => s.address === t[2])) continue;
       let prefer = false;
       let src: string | undefined;
+      let keyId: number | undefined;
       for (let i = 3; i < t.length; i++) {
         if (t[i] === 'prefer') prefer = true;
+        else if (t[i] === 'key') keyId = ntpKeyId(t[++i]) ?? 0;
         else if (t[i] === 'source' && t[i + 1] !== undefined) src = t[++i];
       }
-      servers.push(src === undefined ? { address: t[2], prefer } : { address: t[2], prefer, source: src });
+      servers.push({ address: t[2], prefer, ...(src === undefined ? {} : { source: src }), ...(keyId === undefined ? {} : { keyId }) });
     } else if (t[1] === 'master') {
       const n = t[2] === undefined ? NTP_MASTER_DEFAULT_STRATUM : Number(t[2]);
       if (Number.isInteger(n) && n >= 1 && n <= 15) master = n;
@@ -209,6 +214,8 @@ interface Peer {
   readonly address: Ipv4Address;
   prefer: boolean;
   source?: string;
+  keyId?: number;
+  verifiedAt?: SimTime;
   reach: number;
   stratum: number;
   refId: string;
@@ -263,6 +270,24 @@ export function createNtp(): Process {
   /** The lpm list registered with ipv4 (comma-joined; '' = no watch). */
   let watched = '';
   let served = 0;
+  let trust: NtpTrust = { required: false, keys: new Map(), trusted: new Set() };
+  let acceptedRequests = 0, acceptedReplies = 0, rejected = 0, replays = 0;
+  let lastReject: string | undefined;
+  // Keep a bounded window across key edits. Repeated polls in one simulated tick need distinct T1s.
+  const recent = new Set<string>();
+  function remember(id: string) {
+    if (recent.has(id)) return false;
+    if (recent.size >= 512) recent.delete(recent.values().next().value!);
+    recent.add(id);
+    return true;
+  }
+  function refuse(ctx: ProcessCtx, address: string, why: string, replay = false): Action[] {
+    rejected++;
+    if (replay) replays++;
+    lastReject = address + ' ' + why;
+    debug(ctx, NTP_DEBUG_EVENTS, 'Refused NTP exchange with ' + address + ' (' + why + ')', { address, why });
+    return [];
+  }
 
   function debug(ctx: ProcessCtx, category: string, message: string, data?: Record<string, unknown>): void {
     ctx.debug(category, message, data);
@@ -314,6 +339,10 @@ export function createNtp(): Process {
     const row: ClockRow = { key: 'clock', updatedAt: ctx.now, source: clk.source, offsetMs, offsetSubMsNs, since: ctx.now };
     if (clk.stratum !== undefined) row.stratum = clk.stratum;
     if (clk.reference !== undefined) row.reference = clk.reference;
+    if (clk.source === 'ntp' && clk.reference) {
+      const peer = peers.get(clk.reference);
+      if (peer?.verifiedAt !== undefined && peer.keyId !== undefined) row.authenticationKeyId = peer.keyId;
+    }
     const prev = t.get('clock');
     if (prev !== undefined && sameRow({ ...prev, since: 0 }, { ...row, since: 0 })) return;
     t.set(row);
@@ -377,7 +406,21 @@ export function createNtp(): Process {
       p.outstanding = undefined;
       recordResult(ctx, p, false);
     }
-    const t1 = ntpTimestamp(ctx.clock());
+    const key = p.keyId === undefined ? undefined : trust.keys.get(p.keyId);
+    if (trust.required || p.keyId !== undefined) {
+      const reason = p.keyId === undefined ? 'no key assigned' : !key ? 'undefined key' :
+        !trust.trusted.has(p.keyId) ? 'untrusted key' : undefined;
+      if (reason) {
+        p.lastReject = reason;
+        p.selected = 'reject';
+        writePeer(ctx, p);
+        return refuse(ctx, p.address, reason);
+      }
+    }
+    let t1 = ntpTimestamp(ctx.clock());
+    if (key) {
+      while (!remember('tx|' + p.address + '|' + t1)) t1 = ntpText(ntpNs(t1) + 1n);
+    }
     p.outstanding = t1;
     p.lastSentAt = ctx.now;
     const fields: Record<string, FieldValue> = {
@@ -395,6 +438,7 @@ export function createNtp(): Process {
       receiveTimestamp: ZERO_TS,
       transmitTimestamp: t1,
     };
+    if (key) signNtp(fields, key);
     const req: Extract<ProcessRequest, { kind: 'udp.send' }> = {
       kind: 'udp.send',
       socket: NTP_SOCKET,
@@ -463,6 +507,7 @@ export function createNtp(): Process {
       retryArmed: false,
     };
     if (s.source !== undefined) p.source = s.source;
+    if (s.keyId !== undefined) p.keyId = s.keyId;
     peers.set(s.address, p);
     debug(ctx, NTP_DEBUG_EVENTS, `server ${s.address} configured`, { server: s.address });
     writePeer(ctx, p);
@@ -510,7 +555,16 @@ export function createNtp(): Process {
     for (const name of next.ignored) if (!cfg.ignored.includes(name)) debug(ctx, NTP_DEBUG_EVENTS, `server ${name} ignored: give the server's address`, { server: name });
     const before = cfg.master;
     cfg = next;
-    for (const p of [...peers.values()]) if (!next.servers.some((s) => s.address === p.address)) out.push(...removePeer(ctx, p));
+    const previous = trust;
+    trust = readNtpTrust(ctx.config.root);
+    for (const p of [...peers.values()]) {
+      const server = next.servers.find(s => s.address === p.address);
+      const id = p.keyId;
+      // Discard the outstanding exchange and the clock reference on any change of trust for this peer.
+      const changed = (id === undefined && previous.required !== trust.required) || server?.keyId !== id || (id !== undefined &&
+        (previous.trusted.has(id) !== trust.trusted.has(id) || !sameNtpKey(previous.keys.get(id), trust.keys.get(id))));
+      if (!server || changed) out.push(...removePeer(ctx, p));
+    }
     if (next.master !== before) out.push(...masterChanged(ctx, before));
     for (const s of next.servers) {
       const p = peers.get(s.address);
@@ -534,6 +588,16 @@ export function createNtp(): Process {
 
   /** Answer one client request (mode 4) at once. */
   function serve(ctx: ProcessCtx, f: Readonly<Record<string, FieldValue>>, ev: Extract<ProcessEvent, { kind: 'sock.datagram' }>): Action[] {
+    const layer = ev.pdu.layer('ntp')!;
+    const verified = checkNtp(trust, ev.pdu, layer);
+    if ('error' in verified) return refuse(ctx, ev.from, verified.error);
+    if (verified.key) {
+      if (typeof f.transmitTimestamp !== 'string' || f.transmitTimestamp === ZERO_TS)
+        return refuse(ctx, ev.from, 'missing client timestamp');
+      if (!remember(['request', ev.from, ev.fromPort, ev.to, verified.key.id, f.transmitTimestamp].join('|')))
+        return refuse(ctx, ev.from, 'duplicate request', true);
+      acceptedRequests++;
+    }
     const now = ntpTimestamp(ctx.clock());
     const ok = serving();
     const stratum = ok ? (clk.stratum ?? NTP_STRATUM_UNSYNCHRONISED) : NTP_STRATUM_UNSYNCHRONISED;
@@ -559,6 +623,7 @@ export function createNtp(): Process {
       receiveTimestamp: now,
       transmitTimestamp: now,
     };
+    if (verified.key) signNtp(fields, verified.key);
     served++;
     debug(ctx, NTP_DEBUG_PACKETS, `answered ${ev.from} at stratum ${stratum}${ok ? '' : ' (not synchronised)'}`, { client: ev.from, stratum, pdu: ev.pdu.id });
     const req: Extract<ProcessRequest, { kind: 'udp.send' }> = {
@@ -581,11 +646,24 @@ export function createNtp(): Process {
       debug(ctx, NTP_DEBUG_PACKETS, `reply from ${ev.from}, which is not a configured server, ignored`, { from: ev.from, pdu: ev.pdu.id });
       return [];
     }
+    const layer = ev.pdu.layer('ntp')!;
+    const keyed = p.keyId !== undefined || trust.required;
+    if (keyed || layer.length !== NTP_PACKET_BYTES) {
+      if (ev.fromPort !== UDP_PORT_NTP) return refuse(ctx, ev.from, 'unexpected source port');
+      if (!p.keyId) return refuse(ctx, ev.from, 'no association key');
+      const verified = checkNtp(trust, ev.pdu, layer, p.keyId);
+      if ('error' in verified) return refuse(ctx, ev.from, verified.error);
+      if (typeof f.transmitTimestamp !== 'string' || f.transmitTimestamp === ZERO_TS)
+        return refuse(ctx, ev.from, 'missing server timestamp');
+    }
     const origin = typeof f.originTimestamp === 'string' ? f.originTimestamp : '';
     if (p.outstanding === undefined || origin !== p.outstanding) {
+      if (keyed) return refuse(ctx, ev.from, 'stale or duplicate reply', true);
       debug(ctx, NTP_DEBUG_PACKETS, `reply from ${p.address} does not answer the last request (origin ${origin}); ignored`, { server: p.address, pdu: ev.pdu.id });
       return [];
     }
+    if (keyed && !remember(['reply', p.address, p.keyId, f.transmitTimestamp].join('|')))
+      return refuse(ctx, ev.from, 'duplicate server timestamp', true);
     const t1 = p.outstanding;
     const t4 = ntpTimestamp(ctx.clock());
     p.outstanding = undefined;
@@ -614,6 +692,11 @@ export function createNtp(): Process {
     p.offsetMs = split.offsetMs;
     p.offsetSubMsNs = split.offsetSubMsNs;
     delete p.lastReject;
+    if (keyed) {
+      p.verifiedAt = ctx.now;
+      acceptedReplies++;
+      debug(ctx, NTP_DEBUG_EVENTS, 'Verified time from ' + p.address + ' using key ' + p.keyId, { server: p.address, keyId: p.keyId });
+    }
     const out: Action[] = [...cancelRetry(p)];
     const newStratum = stratum + 1;
     const step = !synchronised() && (clk.source !== 'master' || newStratum < (clk.stratum ?? NTP_STRATUM_UNSYNCHRONISED));
@@ -700,6 +783,13 @@ export function createNtp(): Process {
       switch (kind) {
         case 'ntp-poll': {
           const out = sendPoll(ctx, p, 'periodic poll');
+          if (p.keyId !== undefined && p.reach === 0 && p.verifiedAt !== undefined) {
+            delete p.verifiedAt;
+            p.lastReject = 'authenticated source expired';
+            if (clk.source === 'ntp' && clk.reference === p.address) {
+              out.push(...loseSource(ctx, 'authenticated source expired'), ...updateWatch());
+            }
+          }
           out.push(armPoll(ctx, p));
           return out;
         }
@@ -760,12 +850,30 @@ export function createNtp(): Process {
           if (p.nextPollAt !== undefined) row.nextPollAt = p.nextPollAt;
           if (p.lastSentAt !== undefined) row.lastSentAt = p.lastSentAt;
           if (p.lastReject !== undefined) row.lastReject = p.lastReject;
+          if (trust.required || p.keyId !== undefined) {
+            row.authenticated = p.verifiedAt !== undefined;
+            if (p.keyId !== undefined) {
+              row.keyId = p.keyId;
+              row.trusted = trust.trusted.has(p.keyId);
+              const key = trust.keys.get(p.keyId);
+              if (key) row.algorithm = key.algorithm;
+            }
+            if (p.verifiedAt !== undefined) row.verifiedAt = p.verifiedAt;
+          }
           return row;
         }),
         served,
       };
       const state: Record<string, unknown> = { peers: view.peers };
       if (cfg.master !== undefined) state.master = { stratum: cfg.master };
+      if (trust.required || trust.keys.size || trust.trusted.size || acceptedRequests || acceptedReplies || rejected ||
+          view.peers.some(p => p.keyId !== undefined)) {
+        state.auth = {
+          required: trust.required,
+          keys: [...trust.keys.values()].map(k => ({ id: k.id, algorithm: k.algorithm, trusted: trust.trusted.has(k.id) })),
+          trusted: [...trust.trusted], acceptedRequests, acceptedReplies, rejected, replays, ...(lastReject ? { lastReject } : {}),
+        } satisfies NonNullable<NtpStateView['auth']>;
+      }
       state.served = served;
       return { process: NAME, state };
     },

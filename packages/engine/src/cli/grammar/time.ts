@@ -18,12 +18,14 @@
  */
 import type { ArgSpec, CommandSpec } from '../../contracts/cli.js';
 import type { Capability } from '../../contracts/catalog.js';
-import { choiceArg, debugSpecs, type GrammarDebugCategory, HOST_ONLY, hostArg, ifaceArg, intArg, NFOS_ONLY, wordArg } from './core-exec.js';
+import { choiceArg, debugSpecs, type GrammarDebugCategory, HOST_ONLY, hostArg, ifaceArg, intArg, NFOS_ONLY, secretArg, wordArg } from './core-exec.js';
 
 /** Handler ids of the time fragment. Never rename. */
 export const TIME_HANDLERS = {
   configClockTimezone: 'config.clock-timezone',
   configNtpServer: 'config.ntp-server',
+  configNtpAuth: 'config.ntp-auth',
+  showNtpAuth: 'show.ntp-auth',
   configNtpMaster: 'config.ntp-master',
   configNtpSource: 'config.ntp-source',
   execClockSet: 'exec.clock-set',
@@ -79,13 +81,15 @@ const SERVER_ARG: ArgSpec = hostArg('Address or name of the time server');
 const SOURCE_ARG: ArgSpec = ifaceArg('Interface whose address the requests come from');
 
 /** One `ntp server` spec (the options in their fixed order). */
-function ntpServerSpec(prefer: boolean, source: boolean): CommandSpec {
-  const path = ['ntp', 'server', '<server>', ...(prefer ? ['prefer'] : []), ...(source ? ['source', '<iface>'] : [])];
+const KEY_ID = intArg('Key identifier', 1, 65535);
+function ntpServerSpec(prefer: boolean, source: boolean, key: 'first' | 'last' | 'none' = 'none'): CommandSpec {
+  const path = ['ntp', 'server', '<server>', ...(key === 'first' ? ['key', '<keyId>'] : []),
+    ...(prefer ? ['prefer'] : []), ...(source ? ['source', '<iface>'] : []), ...(key === 'last' ? ['key', '<keyId>'] : [])];
   return {
     ...GLOBAL,
     path,
     help: source ? 'Send the requests from this interface\'s address' : prefer ? 'Choose this server over the others when they agree' : 'Take the time from a server',
-    args: source ? { server: SERVER_ARG, iface: SOURCE_ARG } : { server: SERVER_ARG },
+    args: { server: SERVER_ARG, ...(source ? { iface: SOURCE_ARG } : {}), ...(key === 'none' ? {} : { keyId: KEY_ID }) },
     handler: H.configNtpServer,
     noArgsOptional: true,
     ...(prefer ? { fixedArgs: { [NTP_PREFER_ARG]: 'prefer' } } : {}),
@@ -112,6 +116,23 @@ export const TIME_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>
   ntpServerSpec(true, false),
   ntpServerSpec(false, true),
   ntpServerSpec(true, true),
+  ntpServerSpec(false, false, 'first'),
+  ntpServerSpec(false, true, 'first'),
+  ntpServerSpec(true, false, 'first'),
+  ntpServerSpec(true, true, 'first'),
+  ntpServerSpec(false, true, 'last'),
+  ntpServerSpec(true, false, 'last'),
+  ntpServerSpec(true, true, 'last'),
+  { ...GLOBAL, path: ['ntp', 'authenticate'], handler: H.configNtpAuth, fixedArgs: { kind: 'authenticate' },
+    help: 'Require authenticated clock exchanges', objectives: OBJ },
+  { ...GLOBAL, path: ['ntp', 'trusted-key', '<keyId>'], args: { keyId: KEY_ID }, handler: H.configNtpAuth,
+    fixedArgs: { kind: 'trusted-key' }, help: 'Trust this key for time synchronisation', objectives: OBJ },
+  { ...GLOBAL, path: ['ntp', 'authentication-key', '<keyId>', '<algorithm>', '<secret>'], noArgsOptional: true,
+    args: { keyId: KEY_ID, algorithm: choiceArg('Authentication algorithm', ['cmac-aes-128', 'md5']),
+      secret: secretArg('Simulation key. For CMAC use 16 ASCII characters or 32 hexadecimal digits', 80) },
+    handler: H.configNtpAuth, fixedArgs: { kind: 'authentication-key' }, help: 'Define a shared time key', objectives: OBJ },
+  { path: ['show', 'ntp', 'authentication'], mode: '@exec', privilege: 1, grammars: NFOS_ONLY, since: 'P3',
+    requiresAny: NTP_CAPABILITIES, filterable: true, handler: H.showNtpAuth, help: 'Show trusted keys and verified or refused time samples', objectives: OBJ },
   {
     ...GLOBAL,
     path: ['ntp', 'master', '<stratum>'],

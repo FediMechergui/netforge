@@ -41,6 +41,22 @@ describe('IPFIX v10 bounded template and collector path', () => {
     ]);
   });
 
+  it('preserves millisecond times as 64-bit values and keeps untimed records on their original template', () => {
+    const times = { flowStartMilliseconds: 1_700_000_000_001, flowEndMilliseconds: 1_700_000_001_101 };
+    const exported = buildIpfixExport([tcpFlow(), tcpFlow(times), tcpFlow({ ...times, samplingInterval: 3 }),
+      tcpFlow({ flowEndMilliseconds: 10 }), tcpFlow({ flowStartMilliseconds: 3, flowEndMilliseconds: 2 }),
+      tcpFlow({ ...times, flowEndMilliseconds: Number.MAX_SAFE_INTEGER + 1 })],
+    { exportTimeSeconds: 1_700_000_002, observationDomainId: 524 });
+    expect(exported.templateIds).toEqual([256, 264, 268]);
+    const collector = new IpfixCollector();
+    deliver(exported, collector);
+    expect(collector.records).toHaveLength(3);
+    expect(collector.records[0]?.flowStartMilliseconds).toBeUndefined();
+    expect(collector.records[1]).toMatchObject({ ...times, exportTimeSeconds: 1_700_000_002 });
+    expect(collector.records[2]).toMatchObject({ ...times, samplingInterval: 3 });
+    expect(collector.learnedTemplates[1]?.fields.slice(-2)).toMatchObject([{ id: 152, length: 8 }, { id: 153, length: 8 }]);
+  });
+
   it('supports IPv6 address information elements and protocol-only flows', () => {
     const flow = tcpFlow({
       proto: 'ip', ipProtocol: 1, src: '2001:db8::1', dst: '2001:db8::2',
