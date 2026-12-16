@@ -147,6 +147,7 @@ import {
   type MacAddress,
 } from '../contracts/addr.js';
 import { L3_ROLES, ROLE_TRAITS, defaultRoleFor } from '../contracts/catalog.js';
+import { ZoneFirewall, zoneChanged, ZONE_TIMER } from './zone-firewall.js';
 import { IpSla } from './ip-sla.js';
 import { IngressPolicy, monitorChanged, policyChanged } from './path-policy.js';
 import { IpFragmentReceiver } from './ip-fragments.js';
@@ -574,6 +575,7 @@ export function createIpv4(): Process {
   let monitoredPorts: ReadonlyMap<PortId, string> = new Map();
   const reassembly = new IpFragmentReceiver(4);
   const monitors = new IpSla();
+  const zones = new ZoneFirewall();
   const policies = new IngressPolicy();
   let nextIdentification = 1;
   const interfaces = new Map<PortId, IfaceAddress>();
@@ -1613,6 +1615,22 @@ export function createIpv4(): Process {
         icmpError(pdu, ICMP_DEST_UNREACHABLE, ICMP_UNREACH_NET, port),
       ];
     }
+    // Classify the inside tuple after inbound translation and route selection. Commit only
+    // once outbound translation and any outbound access list have allowed this exact packet.
+    const zone = zones.decide(ctx, pdu, port, egress.iface);
+    if (zone) {
+      const z = zone.event;
+      const detail = `Zone ${z.source} → ${z.destination} (${z.pair}, ${z.rule}): ${z.reason}`;
+      debug(ctx, CAT_PACKET, `${z.action} ${describe(ip)}: ${detail}`, {pdu: pdu.id, port, list: z.pair});
+      if (z.action === 'drop') {
+        const denied = drop(ctx, pdu, 'zone-deny', detail, port);
+        if (denied.type === 'drop') denied.rule = { kind: 'zone', text: detail, iface: port, list: z.pair, key: z.rule };
+        if (!z.logged) return [denied];
+        return [denied, {type: 'log', severity: 6, facility: 'ZBF', message: detail + ' ' + describe(ip)}];
+      }
+    }
+    const via: Action = { type: 'request', to: 'arp', req: { kind: 'arp.sendVia', pdu, nextHop: egress.nextHop, iface: egress.iface, cause } };
+    const sendVia: Action = zone ? {type: 'request', to: NAME, req: {kind: 'ipv4.zonePermit', plan: zone, onPermit: via}} : via;
     ctx.mutate(pdu, 'ipv4.ttl', ttl - 1, 'TtlDecrement', cause);
     forwarded++;
     debug(ctx, CAT_PACKET, `forward ${describe(pdu.layer('ipv4') ?? ip)} via ${egress.iface} next hop ${egress.nextHop} (${cause})`, {
@@ -1630,9 +1648,9 @@ export function createIpv4(): Process {
       const req: Extract<ProcessRequest, { kind: 'nat.outbound' }> = outList === undefined
         ? { kind: 'nat.outbound', pdu, inPort: port, iface: egress.iface, nextHop: egress.nextHop, cause }
         : { kind: 'nat.outbound', pdu, inPort: port, iface: egress.iface, nextHop: egress.nextHop, cause, filterOut: true };
+      if (zone) req.onPermit = sendVia;
       return [{ type: 'request', to: NAT_PROCESS, req }];
     }
-    const sendVia: Action = { type: 'request', to: 'arp', req: { kind: 'arp.sendVia', pdu, nextHop: egress.nextHop, iface: egress.iface, cause } };
     if (outList !== undefined) {
       // §3.0 (a) step 7: the outbound list; a deny's ICMP is sourced from the ingress port (inPort)
       debug(ctx, CAT_PACKET, `filtering ${describe(pdu.layer('ipv4') ?? ip)} on the way out ${egress.iface} (ip access-group ${outList} out)`, { pdu: pdu.id, inPort: port, iface: egress.iface, list: outList });
@@ -1809,6 +1827,8 @@ export function createIpv4(): Process {
   /** `onRequest` without the watch step. */
   function request(ctx: ProcessCtx, req: ProcessRequest): Action[] {
     switch (req.kind) {
+      case 'ipv4.zonePermit':
+        return [...zones.commit(req.plan), req.onPermit];
       case 'ipv4.send':
         return send(ctx, req);
       case 'ipv4.route':
@@ -1855,6 +1875,7 @@ export function createIpv4(): Process {
       syncTransport(ctx);
       syncAccessGroups(ctx);
       policies.configure(ctx);
+      zones.configure(ctx);
       const timers = monitors.configure(ctx);
       return [...reassembly.configure(ctx), ...withWatches(ctx, syncFromConfig(ctx)), ...timers];
     },
@@ -1894,6 +1915,7 @@ export function createIpv4(): Process {
     },
 
     onTimer(ctx: ProcessCtx, key: string): Action[] {
+      if (key === ZONE_TIMER) return zones.timer(ctx.now);
       if (!key.startsWith('sla:')) return reassembly.timer(ctx, key);
       const actions = monitors.timer(ctx, key);
       settleStatics(ctx);
@@ -1913,6 +1935,7 @@ export function createIpv4(): Process {
       syncTransport(ctx);
       if (isAccessGroupDelta(delta)) syncAccessGroups(ctx);
       if (policyChanged(delta)) policies.configure(ctx);
+      if (zoneChanged(delta)) zones.configure(ctx);
       const actions = configDelta(ctx, delta);
       if (monitorChanged(delta)) {
         actions.push(...monitors.configure(ctx));
@@ -1923,7 +1946,7 @@ export function createIpv4(): Process {
 
     onLinkChange(ctx: ProcessCtx, port: PortId, up: boolean): Action[] {
       const actions = reconcile(ctx, port, up);
-      if (!up) withdrawPathsVia(ctx, port);
+      if (!up) { zones.down(port); withdrawPathsVia(ctx, port); }
       if ([...statics.values()].some(s => s.def.track !== undefined)) settleStatics(ctx);
       return withWatches(ctx, actions);
     },
@@ -1947,6 +1970,8 @@ export function createIpv4(): Process {
       }
       const state: Record<string, unknown> = { forwarding, interfaces: ifaces, staticRoutes: statics.size, forwarded, delivered, sent, dropped };
       if (monitors.configured) state.ipSla = monitors.snapshot();
+      const zoneView = zones.snapshot();
+      if (zoneView) state.zones = zoneView;
       const policiesView = policies.snapshot();
       if (policiesView) state.policies = policiesView;
       const fragments = reassembly.snapshot();

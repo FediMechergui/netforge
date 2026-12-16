@@ -62,6 +62,8 @@ export const DROP_VOCAB: Readonly<Record<DropReason, DropVocab>> = Object.freeze
   'no-l3-address': drop('no-l3-address', 'no IP address', 'The outgoing interface has no IP address to send from', 'network',
     'Give the outgoing interface an address.'),
   // First emitted in P3 (ARCHITECTURE-P3 D12, §3.3): the detail and the drop's `rule` name the list and the entry.
+  'zone-deny': drop('zone-deny', 'blocked by zone policy', 'The IPv4 firewall refused to forward this packet between security zones', 'policy',
+    'Check both interface memberships, the direction of the zone pair, the first matching class and active sessions.'),
   'acl-deny': drop('acl-deny', 'denied by an access list', 'An access list on this device refused the packet', 'policy',
     'The detail names the list and the entry that matched; "show access-lists" counts the matches of every entry.'),
   other: drop('other', 'discarded', 'Discarded for the reason given in the detail line', 'device',

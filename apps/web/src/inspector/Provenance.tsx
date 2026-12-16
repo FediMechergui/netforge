@@ -65,6 +65,7 @@ export const DROP_LABEL: Record<string, string> = {
   'unsupported-protocol': 'no handler for protocol',
   'bad-checksum': 'bad header checksum',
   'no-l3-address': 'no IPv4 address on interface',
+  'zone-deny': 'denied by zone firewall',
   'acl-deny': 'denied by access list',
   other: 'discarded',
   collision: 'collided on a shared segment',

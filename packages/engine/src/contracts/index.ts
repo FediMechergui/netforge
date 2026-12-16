@@ -15,6 +15,7 @@ export * from './config.js';
 export * from './transport.js';
 export * from './services.js';
 export * from './process.js';
+export * from './zones.js';
 export * from './device.js';
 export * from './trace.js';
 export * from './cli.js';

@@ -754,7 +754,7 @@ class NatDaemon implements Process {
      * as its continuation; `natted` = a rule translated the packet.
      */
     const send = (natted = false): Action[] => {
-      const via: Action = { type: 'request', to: 'arp', req: { kind: 'arp.sendVia', pdu, nextHop: req.nextHop, iface: req.iface, ...(req.cause !== undefined ? { cause: req.cause } : {}) } };
+      const via: Action = req.onPermit ?? { type: 'request', to: 'arp', req: { kind: 'arp.sendVia', pdu, nextHop: req.nextHop, iface: req.iface, ...(req.cause !== undefined ? { cause: req.cause } : {}) } };
       if (req.filterOut !== true) return [via];
       const filter: Extract<ProcessRequest, { kind: 'acl.filter' }> = natted
         ? { kind: 'acl.filter', family: 4, dir: 'out', iface: req.iface, inPort: req.inPort, natted: true, pdu, onPermit: via }

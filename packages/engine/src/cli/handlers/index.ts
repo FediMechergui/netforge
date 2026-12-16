@@ -1,5 +1,6 @@
 import { aclDynamicHandlers } from './acl-dynamic.js';
 import {privateVlanHandlers} from './private-vlan.js';
+import { zoneHandlers } from './zones.js';
 import { ndInspectionHandlers } from './nd-inspection.js';
 import { telemetryHandlers } from './telemetry.js';
 /**
@@ -151,5 +152,6 @@ export const HANDLER_REGISTRY: Record<string, CommandHandler> = {
   ...aclDynamicHandlers,
   ...ipv6GuardHandlers,
   ...ndInspectionHandlers,
+  ...zoneHandlers,
   ...telemetryHandlers,
 };

@@ -36,7 +36,7 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
   {
     id: 'network-defense-stateful-policy',
     title: 'Stateful access control',
-    summary: 'Use reflexive ACL entries to preserve initiated traffic and block unsolicited connections.',
+    summary: 'Use reflexive access lists and zone policies to admit replies and block unsolicited connections.',
     lessons: [
       {
         id: 'network-defense-07-reflexive-acls',
@@ -46,6 +46,12 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
         lab: 'def-dynamic-acl',
         estimatedMinutes: 20,
         topic: 'Stateful access control',
+      },
+      {
+        id: 'network-defense-zones',
+        title: 'Open the staff portal and protect the return path',
+        outcome: 'Inspect HTTP and echo across two security zones, read the session table and verify logged denials.',
+        theory: '', lab: 'def-zones', estimatedMinutes: 30, topic: 'Stateful access control',
       },
     ],
   },

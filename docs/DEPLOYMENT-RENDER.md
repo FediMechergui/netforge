@@ -26,6 +26,7 @@ node apps/web/test/browser/verify-public-build.mjs
 node apps/web/test/browser/classroom-entry.mjs
 node apps/web/test/browser/course-catalog.mjs
 node apps/web/test/browser/network-defense-publication.mjs
+node apps/web/test/browser/def-zones.mjs
 node apps/web/test/browser/enarsi-policy.mjs
 node apps/web/test/browser/encor-ospf.mjs
 node apps/web/test/browser/path-control.mjs

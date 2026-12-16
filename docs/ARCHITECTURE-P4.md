@@ -1,6 +1,6 @@
 # P4: security simulation and courses
 
-Implementation brief, 2026-11-24; implementation evidence updated 2026-11-30. **In progress; no completed P4 course or release is claimed.**
+Implementation brief, 2026-11-24; implementation evidence updated 2026-12-16. **In progress; no completed P4 course or release is claimed.**
 
 The product owner authorized the full roadmap through P5. This brief implements `netforge-spec.md` sections 2.5-2.7 and 11, plus the P4 deferrals in `ARCHITECTURE-P3.md` section 12.1 and `ARCHITECTURE-P3C.md` section 12. It does not reduce those requirements. P3c supplies working protocol, ACL, storage, capture and grading foundations; P3b supplies classroom persistence, collaborative sessions and submissions.
 
@@ -221,4 +221,12 @@ The Control review pane uses the same sandboxed endpoint commands as the classro
 
 The catalog test parses the P4 and P5 inventory rows and compares them with published lesson links. Each graded task must resolve to a course objective. The school importer now accepts the IPv6 guard and dynamic ACL documents using the simulated process name in the expression view. The guard probe waits five simulated seconds for address configuration. The private VLAN checks now require the intended port associations and unresolved neighbor addresses on isolated client pairs, alongside successful service and same-community traffic.
 
-Current objective totals are 40 in Security Foundations, 57 in Security Operations, 40 in Network Defense and 60 in Ethical Assessment. Eight Network Defense exercise IDs and the remaining feature and release tests are pending.
+Current objective totals are 40 in Security Foundations, 57 in Security Operations, 44 in Network Defense and 60 in Ethical Assessment. Seven Network Defense exercise IDs and the remaining feature and release tests are pending.
+
+## SEC-06 stateful transit inspection — 2026-12-16
+
+`def-zones` adds four assessed objectives. Students assign the staff and service interfaces to zones, attach an ordered policy to their direction, preserve HTTP and echo replies, log the default denial and prove that a new connection from the server stops at the router. The [zone-based firewall design guide](https://www.cisco.com/c/dam/en/us/support/docs/security/ios-firewall/98628-zone-design-guide-01.pdf#page=8) describes the distinction between inspect, pass and drop, and the final default class.
+
+NFOS applies the policy to forwarded IPv4 packets after inbound translation and egress selection. It commits session changes only after outbound translation and access-list permission. Two unassigned interfaces or two members of one zone retain ordinary forwarding. A missing pair, an incomplete binding or a pair without a policy blocks transit across the boundary. Traffic to the device itself, IPv6 and transit fragment reassembly are outside this exercise. Inter-zone fragments are dropped. A match on a service name uses transport and destination port. Content inspection, URL categories and inline prevention have separate requirements.
+
+The per-device table holds at most 512 sessions. ICMP echo replies consume one outstanding sequence for that identifier. UDP uses reversed addresses and ports. TCP follows the handshake, reset and two-sided FIN exchange without modelling TCP sequence windows. The simulated idle limits are 10 seconds for echo, 30 for UDP, 15 for setup or closing and 300 for established TCP. A policy edit invalidates the table and a link outage removes affected rows. Runtime state is absent from startup configuration. The Processes tab shows active sessions and the most recent 48 decisions, with filters for a zone pair, replies and denials. A logged drop also generates a simulated device message.

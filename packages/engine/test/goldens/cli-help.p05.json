@@ -74,7 +74,9 @@
       "time-range",
       "track",
       "users",
-      "version"
+      "version",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -136,7 +138,9 @@
       "tftp-server",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/routed": [
       "bandwidth",
@@ -157,7 +161,8 @@
       "service-policy",
       "shutdown",
       "speed",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -230,6 +235,43 @@
       "confreg",
       "dir",
       "reset"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -337,7 +379,9 @@
       "time-range",
       "track",
       "users",
-      "version"
+      "version",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -399,7 +443,9 @@
       "tftp-server",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/routed": [
       "bandwidth",
@@ -420,7 +466,8 @@
       "service-policy",
       "shutdown",
       "speed",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-if serial/wan": [
       "bandwidth",
@@ -438,7 +485,8 @@
       "no",
       "ppp",
       "service-policy",
-      "shutdown"
+      "shutdown",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -511,6 +559,43 @@
       "confreg",
       "dir",
       "reset"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -619,7 +704,9 @@
       "time-range",
       "track",
       "users",
-      "version"
+      "version",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -681,7 +768,9 @@
       "tftp-server",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/routed": [
       "bandwidth",
@@ -702,7 +791,8 @@
       "service-policy",
       "shutdown",
       "speed",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -775,6 +865,43 @@
       "confreg",
       "dir",
       "reset"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -883,7 +1010,9 @@
       "time-range",
       "track",
       "users",
-      "version"
+      "version",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -945,7 +1074,9 @@
       "tftp-server",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/routed": [
       "bandwidth",
@@ -966,7 +1097,8 @@
       "service-policy",
       "shutdown",
       "speed",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -1039,6 +1171,43 @@
       "confreg",
       "dir",
       "reset"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -1147,7 +1316,9 @@
       "time-range",
       "track",
       "users",
-      "version"
+      "version",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -1209,7 +1380,9 @@
       "tftp-server",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -1282,6 +1455,43 @@
       "confreg",
       "dir",
       "reset"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -2469,7 +2679,9 @@
       "track",
       "users",
       "version",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -2543,7 +2755,9 @@
       "time-range",
       "track",
       "username",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/switched": [
       "cdp",
@@ -2587,7 +2801,8 @@
       "spanning-tree",
       "speed",
       "standby",
-      "switchport"
+      "switchport",
+      "zone-member"
     ],
     "config-if virtual/svi": [
       "description",
@@ -2600,7 +2815,8 @@
       "private-vlan",
       "service-policy",
       "shutdown",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -2709,6 +2925,43 @@
       "no",
       "tracking",
       "trusted-port"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -2826,7 +3079,9 @@
       "track",
       "users",
       "version",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -2900,7 +3155,9 @@
       "time-range",
       "track",
       "username",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/switched": [
       "cdp",
@@ -2944,7 +3201,8 @@
       "spanning-tree",
       "speed",
       "standby",
-      "switchport"
+      "switchport",
+      "zone-member"
     ],
     "config-if virtual/svi": [
       "description",
@@ -2957,7 +3215,8 @@
       "private-vlan",
       "service-policy",
       "shutdown",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -3066,6 +3325,43 @@
       "no",
       "tracking",
       "trusted-port"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -3183,7 +3479,9 @@
       "track",
       "users",
       "version",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -3257,7 +3555,9 @@
       "time-range",
       "track",
       "username",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/switched": [
       "cdp",
@@ -3301,7 +3601,8 @@
       "spanning-tree",
       "speed",
       "standby",
-      "switchport"
+      "switchport",
+      "zone-member"
     ],
     "config-if virtual/svi": [
       "description",
@@ -3314,7 +3615,8 @@
       "private-vlan",
       "service-policy",
       "shutdown",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -3423,6 +3725,43 @@
       "no",
       "tracking",
       "trusted-port"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -3540,7 +3879,9 @@
       "track",
       "users",
       "version",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -3614,7 +3955,9 @@
       "time-range",
       "track",
       "username",
-      "vlan"
+      "vlan",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/switched": [
       "cdp",
@@ -3658,7 +4001,8 @@
       "spanning-tree",
       "speed",
       "standby",
-      "switchport"
+      "switchport",
+      "zone-member"
     ],
     "config-if virtual/svi": [
       "description",
@@ -3671,7 +4015,8 @@
       "private-vlan",
       "service-policy",
       "shutdown",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -3780,6 +4125,43 @@
       "no",
       "tracking",
       "trusted-port"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -4291,7 +4673,9 @@
       "time-range",
       "track",
       "users",
-      "version"
+      "version",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -4348,7 +4732,9 @@
       "snmp-server",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/routed": [
       "bandwidth",
@@ -4369,7 +4755,8 @@
       "service-policy",
       "shutdown",
       "speed",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -4436,6 +4823,43 @@
       "remark",
       "sequence",
       "<1-2147483647>"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -4534,7 +4958,9 @@
       "time-range",
       "track",
       "users",
-      "version"
+      "version",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -4591,7 +5017,9 @@
       "snmp-server",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/routed": [
       "bandwidth",
@@ -4612,7 +5040,8 @@
       "service-policy",
       "shutdown",
       "speed",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -4679,6 +5108,43 @@
       "remark",
       "sequence",
       "<1-2147483647>"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -5284,7 +5750,9 @@
       "track",
       "users",
       "version",
-      "wireless"
+      "wireless",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -5337,7 +5805,9 @@
       "service",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/wan": [
       "bandwidth",
@@ -5356,7 +5826,8 @@
       "no",
       "service-policy",
       "shutdown",
-      "speed"
+      "speed",
+      "zone-member"
     ],
     "config-if ethernet/switched": [
       "cdp",
@@ -5400,7 +5871,8 @@
       "no",
       "service-policy",
       "shutdown",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -5457,6 +5929,43 @@
       "remark",
       "sequence",
       "<1-2147483647>"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",
@@ -5541,7 +6050,9 @@
       "track",
       "users",
       "version",
-      "wireless"
+      "wireless",
+      "zone",
+      "zone-pair"
     ],
     "priv-exec debug": [
       "all",
@@ -5594,7 +6105,9 @@
       "service",
       "time-range",
       "track",
-      "username"
+      "username",
+      "zone",
+      "zone-pair"
     ],
     "config-if ethernet/wan": [
       "bandwidth",
@@ -5613,7 +6126,8 @@
       "no",
       "service-policy",
       "shutdown",
-      "speed"
+      "speed",
+      "zone-member"
     ],
     "config-if ethernet/switched": [
       "cdp",
@@ -5657,7 +6171,8 @@
       "no",
       "service-policy",
       "shutdown",
-      "standby"
+      "standby",
+      "zone-member"
     ],
     "config-router-eigrp": [
       "auto-summary",
@@ -5714,6 +6229,43 @@
       "remark",
       "sequence",
       "<1-2147483647>"
+    ],
+    "config-sec-zone": [
+      "description",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-sec-zone-pair": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "service-policy"
+    ],
+    "config-cmap-inspect": [
+      "do",
+      "end",
+      "exit",
+      "match",
+      "no"
+    ],
+    "config-pmap-inspect": [
+      "class",
+      "do",
+      "end",
+      "exit",
+      "no"
+    ],
+    "config-pmap-inspect-c": [
+      "do",
+      "drop",
+      "end",
+      "exit",
+      "inspect",
+      "no",
+      "pass"
     ],
     "config-keychain": [
       "do",

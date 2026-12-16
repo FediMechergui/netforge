@@ -97,6 +97,11 @@ export type CliMode =
   | 'config-nd-inspection'
   | 'config-time-range'
   | 'config-ip-sla'
+  | 'config-sec-zone'
+  | 'config-sec-zone-pair'
+  | 'config-cmap-inspect'
+  | 'config-pmap-inspect'
+  | 'config-pmap-inspect-c'
   | 'config-archive'
   | 'config-track'
   | 'config-route-map'
@@ -629,6 +634,11 @@ export const MODE_PROMPT: Readonly<Record<string, string>> = {
   'config-nd-inspection': '(config-nd-inspection)#',
   'config-time-range': '(config-time-range)#',
   'config-ip-sla': '(config-ip-sla)#',
+  'config-sec-zone': '(config-sec-zone)#',
+  'config-sec-zone-pair': '(config-sec-zone-pair)#',
+  'config-cmap-inspect': '(config-cmap-inspect)#',
+  'config-pmap-inspect': '(config-pmap-inspect)#',
+  'config-pmap-inspect-c': '(config-pmap-inspect-c)#',
   'config-archive': '(config-archive)#',
   'config-track': '(config-track)#',
   'config-route-map': '(config-route-map)#',
@@ -705,6 +715,11 @@ export const MODES: Readonly<Record<string, ModeDef>> = Object.freeze({
   'config-nd-inspection': { name: 'config-nd-inspection', class: 'config', parent: 'config', prompt: '(config-nd-inspection)#', contextKey: 'ipv6 nd inspection policy', grammars: ['nfos'] },
   'config-time-range': { name: 'config-time-range', class: 'config', parent: 'config', prompt: '(config-time-range)#', contextKey: 'time-range', grammars: ['nfos'] },
   'config-ip-sla': { name: 'config-ip-sla', class: 'config', parent: 'config', prompt: '(config-ip-sla)#', contextKey: 'ip sla', grammars: ['nfos'] },
+  'config-sec-zone': { name: 'config-sec-zone', class: 'config', parent: 'config', prompt: '(config-sec-zone)#', contextKey: 'zone security', grammars: ['nfos'] },
+  'config-sec-zone-pair': { name: 'config-sec-zone-pair', class: 'config', parent: 'config', prompt: '(config-sec-zone-pair)#', contextKey: 'zone-pair security', grammars: ['nfos'] },
+  'config-cmap-inspect': { name: 'config-cmap-inspect', class: 'config', parent: 'config', prompt: '(config-cmap-inspect)#', contextKey: 'class-map type inspect', grammars: ['nfos'] },
+  'config-pmap-inspect': { name: 'config-pmap-inspect', class: 'config', parent: 'config', prompt: '(config-pmap-inspect)#', contextKey: 'policy-map type inspect', grammars: ['nfos'] },
+  'config-pmap-inspect-c': { name: 'config-pmap-inspect-c', class: 'config', parent: 'config-pmap-inspect', prompt: '(config-pmap-inspect-c)#', contextKey: 'class type inspect', grammars: ['nfos'] },
   'config-archive': { name: 'config-archive', class: 'config', parent: 'config', prompt: '(config-archive)#', contextKey: 'archive', grammars: ['nfos'] },
   'config-track': { name: 'config-track', class: 'config', parent: 'config', prompt: '(config-track)#', contextKey: 'track', grammars: ['nfos'] },
   'config-route-map': { name: 'config-route-map', class: 'config', parent: 'config', prompt: '(config-route-map)#', contextKey: 'route-map', grammars: ['nfos'] },

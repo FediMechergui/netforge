@@ -566,6 +566,22 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('ip arp inspection limit <rest>', IF, 4, 'single', { group: 'ip' }),
 
   // ── P3 §5.4 QoS marking (MUST) ──
+  // SEC-06. Separate inspection policies from QoS, including their respective class-default contexts.
+  rule('zone security <name>', G, 3, 'single', {section: {mode: 'config-sec-zone', separator: true}, ...QOS_CMAP_SECTION}),
+  rule('description <rest>', ['zone security'], 1, 'single'),
+  rule('zone-member security <name>', IF, 2, 'single'),
+  rule('zone-pair security <name> source <source> destination <destination>', G, 3, 'single',
+    {section: {mode: 'config-sec-zone-pair', separator: true}, ...CRYPTO_SECTION}),
+  rule('service-policy type inspect <name>', ['zone-pair security'], 3, 'single'),
+  rule('class-map type inspect <mode> <name>', G, 5, 'single', {section: {mode: 'config-cmap-inspect', separator: true}, ...QOS_CMAP_SECTION}),
+  rule('match <rest>', ['class-map type inspect'], 2, 'multi'),
+  rule('policy-map type inspect <name>', G, 4, 'single', {section: {mode: 'config-pmap-inspect', separator: true}, ...QOS_PMAP_SECTION}),
+  rule('class type inspect <name>', ['policy-map type inspect'], 4, 'single', {section: {mode: 'config-pmap-inspect-c', separator: false}}),
+  rule('class class-default', ['policy-map type inspect'], 2, 'single', {section: {mode: 'config-pmap-inspect-c', separator: false}}),
+  rule('inspect', ['class type inspect'], 1, 'single'),
+  rule('pass', ['class type inspect'], 1, 'single'),
+  rule('drop <rest>', ['class type inspect'], 1, 'single'),
+
   rule('class-map <rest>', G, 2, 'single', { section: { mode: 'config-cmap', separator: true }, ...QOS_CMAP_SECTION }),
   rule('match <rest>', CMAP, 2, 'multi'),
   rule('policy-map <name>', G, 2, 'single', { section: { mode: 'config-pmap', separator: true }, ...QOS_PMAP_SECTION }),
@@ -816,6 +832,7 @@ export function ruleMatchScore(r: ConfigLineRule, line: readonly string[]): numb
 /** Context key of a context stack for rule lookup: `''` at global level, else the innermost entry's key. */
 export function ruleContextKey(context: readonly (readonly string[])[]): string {
   const last = context[context.length - 1];
+  if (last?.[0] === 'class' && last[1] === 'class-default' && context[0]?.[2] === 'inspect') return 'class type inspect';
   return last === undefined ? GLOBAL_CONTEXT_KEY : contextKeyOf(last);
 }
 

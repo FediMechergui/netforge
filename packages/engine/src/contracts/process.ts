@@ -36,6 +36,7 @@
  */
 import type { DeviceId, PduId, PortId, ProcessName, SessionId } from './ids.js';
 import type { IpAddress, IpFamily, Ipv4Address, Ipv6Address, MacAddress } from './addr.js';
+import type { ZonePermit } from './zones.js';
 import type { ConfigAst, ConfigDelta } from './config.js';
 import type { DeviceModel } from './device.js';
 import type { DropReason } from './link.js';
@@ -320,7 +321,8 @@ export type ProcessRequest =
    * list; after translating, nat hands the packet to acl `acl.filter` {dir 'out', natted: true} with onPermit = the
    * `arp.sendVia` request it would have sent. Absent = the P2 seam.
    */
-  | { kind: 'nat.outbound'; pdu: Pdu; inPort: PortId; iface: PortId; nextHop: Ipv4Address; cause?: string; filterOut?: true }
+  | { kind: 'ipv4.zonePermit'; plan: ZonePermit; onPermit: Action }
+  | { kind: 'nat.outbound'; onPermit?: Action; pdu: Pdu; inPort: PortId; iface: PortId; nextHop: Ipv4Address; cause?: string; filterOut?: true }
   /**
    * @since P2 nat → ipv4: continue receive processing at the for-me test; never handed to nat again.
    * `after` @since P3 (optional by meaning; D12): 'acl-in' = acl → ipv4, continue at the NAT inbound hook (the packet
@@ -654,7 +656,7 @@ export type AnyPacketTuple = PacketTuple | PacketTuple6;
 /** @since P3 Why a policy dropped a packet (D12, D13): the sentence, and where the rule lives. */
 export interface DropRule {
   /** 'ip-source-guard' @since P3c [S15]; 'storm-control' @since P3c [S16] (appended). */
-  readonly kind: 'acl' | 'dhcp-snooping' | 'arp-inspection' | 'ip-source-guard' | 'storm-control' | 'ipv6-guard';
+  readonly kind: 'acl' | 'zone' | 'dhcp-snooping' | 'arp-inspection' | 'ip-source-guard' | 'storm-control' | 'ipv6-guard';
   /** Original wording, e.g. 'denied by access list 101 line 20 (deny tcp host 10.1.1.10 any eq www), inbound on GigabitEthernet0/0'. */
   readonly text: string;
   readonly table?: TableName;

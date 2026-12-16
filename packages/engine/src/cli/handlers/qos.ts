@@ -127,7 +127,7 @@ function classMaps(ctx: CommandCtx): ClassMapNode[] {
 }
 
 function policyMaps(ctx: CommandCtx): ConfigNode[] {
-  return ctx.running.root.children.filter((n) => n.key === 'policy-map' && n.args[0] !== undefined);
+  return ctx.running.root.children.filter((n) => n.key === 'policy-map' && n.args.length === 1);
 }
 
 /** The session's innermost context entry when it starts with `key`. */

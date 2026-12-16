@@ -299,6 +299,7 @@ export type DropReason =
   | 'bad-checksum'
   | 'no-l3-address'
   | 'acl-deny'
+  | 'zone-deny'
   | 'other'
   // ── P0.5 ──
   /** Receiver on a half-duplex segment port was hit by a collision (no error counter). */

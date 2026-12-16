@@ -153,6 +153,10 @@ function solve(sim, name, solution, steps) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'def-zones': {
+    commands: { EDGE: ['policy-map type inspect VISITS', 'class type inspect PORTAL', 'pass', 'exit', 'exit'] },
+    missed: ['inspect'],
+  },
   'enarsi-evidence': { commands: { EDGE: ['ip route 10.44.80.0 255.255.255.0 10.17.12.2'] }, missed: ['repair'] },
   'encor-config-archive': { commands: { EDGE: ['ip route 198.51.100.0 255.255.255.0 10.1.12.2'] }, missed: ['repair', 'restart'] },
   'encor-assurance': { commands: { EDGE: ['no ntp authenticate'] }, missed: ['trust'] },

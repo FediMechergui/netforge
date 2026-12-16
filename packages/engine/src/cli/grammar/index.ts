@@ -1,6 +1,7 @@
 import { ACL_DYNAMIC_GRAMMAR, ACL_DYNAMIC_HANDLERS } from './acl-dynamic.js';
 import { TELEMETRY_GRAMMAR, TELEMETRY_HANDLERS } from './telemetry.js';
 import {PRIVATE_VLAN_GRAMMAR,PRIVATE_VLAN_HANDLERS} from './private-vlan.js';
+import { ZONE_GRAMMAR, ZONE_HANDLERS } from './zones.js';
 import { ND_INSPECTION_GRAMMAR, ND_INSPECTION_HANDLERS } from './nd-inspection.js';
 /**
  * cli/grammar/index.ts — the full built-in command table assembled from its fragments (spec §7.2, §7.3, §7.6;
@@ -357,6 +358,7 @@ export const HANDLERS = Object.freeze({
   ...FRAGMENT_HANDLERS,
   ...IPV6_GUARD_HANDLERS,
   ...ND_INSPECTION_HANDLERS,
+  ...ZONE_HANDLERS,
   ...PRIVATE_VLAN_HANDLERS,
   ...ACL_DYNAMIC_HANDLERS,
   ...TELEMETRY_HANDLERS,
@@ -369,6 +371,7 @@ export const P4_GRAMMAR_FRAGMENTS = Object.freeze({
   'ip-fragments': FRAGMENT_GRAMMAR,
   'ipv6-guard': IPV6_GUARD_GRAMMAR,
   'nd-inspection': ND_INSPECTION_GRAMMAR,
+  zones: ZONE_GRAMMAR,
   'private-vlan': PRIVATE_VLAN_GRAMMAR,
   'acl-dynamic': ACL_DYNAMIC_GRAMMAR,
   telemetry: TELEMETRY_GRAMMAR,

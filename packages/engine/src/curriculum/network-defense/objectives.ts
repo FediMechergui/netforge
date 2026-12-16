@@ -10,6 +10,15 @@ export interface NetworkDefenseObjective {
 }
 
 export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
+  ...([
+    ['boundary', 'Bind staff and server interfaces to a directed inspection policy.'],
+    ['inspect', 'Inspect staff HTTP and echo requests and admit their matching replies.'],
+    ['limit', 'Verify the default rule denies and logs an unapproved service.'],
+    ['inbound', 'Distinguish return traffic from a new server-initiated conversation.'],
+  ] as const).map(([task, text]): NetworkDefenseObjective => ({
+    id: 'P4.ND.zones.' + task, text, task, course: 'network-security', lab: 'def-zones',
+    lesson: 'network-defense-zones', prerequisites: task === 'boundary' ? [] : ['P4.ND.zones.boundary'], fidelity: 'simulated',
+  })),
   { id: 'P4.ND.segmentation.attachments', text: 'Connect isolated hosts and the shared gateway to their correct private VLAN roles.', course: 'network-security',
     lesson: 'network-defense-05-private-vlans', lab: 'def-pvlan', task: 'attachments', prerequisites: ['P4.ND.segmentation.domain'], fidelity: 'simulated' },
   { id: 'P4.ND.access-layer.snooping', text: 'Enable DHCP snooping globally and for the client VLAN.', course: 'network-security',

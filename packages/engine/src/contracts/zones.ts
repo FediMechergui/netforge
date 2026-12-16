@@ -1,0 +1,66 @@
+/** SEC-06. Configuration and observable state of the simulated IPv4 transit firewall. */
+import type { PortId } from './ids.js';
+
+export const ZONE_PROTOCOLS = ['tcp', 'udp', 'icmp', 'dns', 'http', 'https', 'ssh'] as const;
+export type ZoneProtocol = typeof ZONE_PROTOCOLS[number];
+export type ZoneAction = 'inspect' | 'pass' | 'drop';
+export interface ZoneClass {
+  name: string;
+  mode: 'match-any' | 'match-all';
+  matches: ({protocol: ZoneProtocol} | {acl: string})[];
+}
+export interface ZoneRule { name: string; action: ZoneAction; log: boolean }
+export interface ZonePair { name: string; source: string; destination: string; policy?: string }
+export interface ZoneConfig {
+  zones: string[];
+  members: {port: PortId; zone: string}[];
+  classes: ZoneClass[];
+  policies: {name: string; rules: ZoneRule[]}[];
+  pairs: ZonePair[];
+}
+
+export interface ZoneSession {
+  pair: string;
+  rule: string;
+  source: string;
+  destination: string;
+  input: PortId;
+  output: PortId;
+  protocol: 'tcp' | 'udp' | 'icmp';
+  src: string;
+  dst: string;
+  srcPort?: number;
+  dstPort?: number;
+  echoId?: number;
+  pending?: number[];
+  phase: 'echo' | 'replied' | 'datagram' | 'syn' | 'syn-ack' | 'established' | 'closing' | 'last-ack';
+  firstFin?: 'forward' | 'return';
+  opened: number;
+  expires: number;
+  sent: number;
+  returned: number;
+}
+export interface ZoneEvent {
+  time: number;
+  source: string;
+  destination: string;
+  src: string;
+  dst: string;
+  service: string;
+  pair: string;
+  rule: string;
+  action: ZoneAction | 'return';
+  reason: string;
+  logged: boolean;
+}
+/** Prepared before translation, applied after outbound NAT and access-list checks succeed. */
+export interface ZonePermit {
+  event: ZoneEvent;
+  key?: string;
+  session?: ZoneSession;
+}
+export interface ZoneState extends ZoneConfig {
+  sessions: ZoneSession[];
+  recent: ZoneEvent[];
+  counters: {inspected: number; returned: number; passed: number; dropped: number; expired: number; closed: number; revoked: number};
+}

@@ -168,8 +168,8 @@ describe('serial lines', () => {
     // Ethernet port; §9.2 item 20e (architect ruling of 2026-09-23, W5 cli): the serial port (role `wan`, a
     // point-to-point link) loses `standby` again. ARCHITECTURE-P3 §9.2 W2 items 21 and 21b (the W2 fold): the serial port
     // gains `delay` [C1], `fair-queue` [S21], `ppp` [S19] and `service-policy`; the routed Ethernet port the item 21 :60 list
-    expect(tokens(serial, '')).toEqual(['bandwidth', 'clock', 'delay', 'description', 'do', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'keepalive', 'no', 'ppp', 'service-policy', 'shutdown']);
-    expect(tokens(gig, '')).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby']);
+    expect(tokens(serial, '')).toEqual(['bandwidth', 'clock', 'delay', 'description', 'do', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'keepalive', 'no', 'ppp', 'service-policy', 'shutdown', 'zone-member']);
+    expect(tokens(gig, '')).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
   });
 
   it('show controllers serial and debug serial run but are not listed; the bare show controllers is (R56, item 40h), on routing models and the Internet cloud (R58 (d))', () => {
@@ -282,7 +282,7 @@ describe('inventory and status tables', () => {
     // item 21b, the W2 subset of item 21's priv-exec show list) `class-map`, `clock` and `policy-map`, and (W3 item 30e)
     // item 21's final list, and (W6a integration, item 40h: ruling R56) the bare `show controllers` form
     // The advanced router also exposes configuration archives, key chains, packet traces and route maps.
-    expect(tokens(r1, 'show ')).toEqual(['access-lists', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version']);
+    expect(tokens(r1, 'show ')).toEqual(['access-lists', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version', 'zone', 'zone-pair']);
     expect(ok(r1, 'show interfaces serial0/0/0').args.iface).toBe('Serial0/0/0');
   });
 

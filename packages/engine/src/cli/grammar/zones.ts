@@ -1,0 +1,58 @@
+import type { CommandSpec } from '../../contracts/cli.js';
+import { ZONE_PROTOCOLS } from '../../contracts/zones.js';
+import { choiceArg, NFOS_ONLY, restArg, wordArg } from './core-exec.js';
+
+export const ZONE_HANDLERS = {
+  zoneDefine: 'zone.define', zoneDescribe: 'zone.describe', zoneMember: 'zone.member', zonePair: 'zone.pair',
+  zoneClass: 'zone.class', zoneMatch: 'zone.match', zonePolicy: 'zone.policy', zoneRule: 'zone.rule',
+  zoneAction: 'zone.action', zoneApply: 'zone.apply', zoneShow: 'zone.show',
+} as const;
+const H = ZONE_HANDLERS;
+const base = {privilege: 15, grammars: NFOS_ONLY, requiresAny: ['routing'], since: 'P4', objectives: ['P4.ND.zones.inspect']} as const;
+const config = {...base, mode: 'config', allowNo: true} as const;
+const show = {...base, mode: '@exec', privilege: 1, handler: H.zoneShow, filterable: true} as const;
+const name = wordArg('Name using letters, digits, dots, underscores or hyphens', {maxLength: 64});
+const classes = ['class-map', 'type', 'inspect'];
+const policy = ['policy-map', 'type', 'inspect'];
+const reports = ['show', ...policy, 'zone-pair'];
+export const ZONE_GRAMMAR = Object.freeze<CommandSpec[]>([
+  {...config, path: ['zone', 'security', '<name>'], args: {name}, handler: H.zoneDefine,
+    entersMode: 'config-sec-zone', help: 'Define an IPv4 transit security zone'},
+  {...config, mode: 'config-sec-zone', path: ['description', '<text>'], args: {text: restArg('Zone description', 128)},
+    handler: H.zoneDescribe, noArgsOptional: true, help: 'Describe the role of this zone'},
+  {...config, mode: ['config-if', 'config-subif'], path: ['zone-member', 'security', '<name>'], args: {name},
+    portRequires: {roles: ['routed', 'subif', 'svi', 'wan'], mismatch: '% Security zones require a routed interface.'},
+    handler: H.zoneMember, noArgsOptional: true, help: 'Assign this interface to a security zone'},
+  {...config, path: ['zone-pair', 'security', '<name>', 'source', '<source>', 'destination', '<destination>'],
+    args: {name, source: name, destination: name}, handler: H.zonePair, entersMode: 'config-sec-zone-pair',
+    help: 'Define a direction between two security zones'},
+  {...config, path: ['zone-pair', 'security', '<name>'], args: {name}, handler: H.zonePair,
+    entersMode: 'config-sec-zone-pair', help: 'Edit an existing zone pair'},
+  {...config, mode: 'config-sec-zone-pair', path: ['service-policy', 'type', 'inspect', '<name>'], args: {name},
+    handler: H.zoneApply, noArgsOptional: true, help: 'Apply an inspection policy to this direction'},
+  {...config, path: [...classes, '<name>'], args: {name}, handler: H.zoneClass, entersMode: 'config-cmap-inspect',
+    help: 'Define a class that requires all its conditions'},
+  {...config, path: [...classes, '<combine>', '<name>'], args: {combine: choiceArg('How to combine conditions', ['match-any', 'match-all']), name},
+    handler: H.zoneClass, entersMode: 'config-cmap-inspect', help: 'Group protocol and access-list matches'},
+  {...config, mode: 'config-cmap-inspect', path: ['match', 'protocol', '<protocol>'],
+    args: {protocol: choiceArg('Protocol or well-known server port', ZONE_PROTOCOLS)}, handler: H.zoneMatch,
+    help: 'Classify a protocol or service by its destination port'},
+  {...config, mode: 'config-cmap-inspect', path: ['match', 'access-group', 'name', '<name>'], args: {name},
+    handler: H.zoneMatch, help: 'Match packets permitted by this IPv4 access list'},
+  {...config, path: [...policy, '<name>'], args: {name}, handler: H.zonePolicy,
+    entersMode: 'config-pmap-inspect', help: 'Create an ordered inspection policy'},
+  {...config, mode: 'config-pmap-inspect', path: ['class', 'type', 'inspect', '<name>'], args: {name},
+    handler: H.zoneRule, entersMode: 'config-pmap-inspect-c', help: 'Select an inspection class'},
+  {...config, mode: 'config-pmap-inspect', path: ['class', 'class-default'], fixedArgs: {name: 'class-default'},
+    handler: H.zoneRule, entersMode: 'config-pmap-inspect-c', help: 'Set the action for unmatched packets'},
+  ...['inspect', 'pass', 'drop', 'drop log'].map(action => ({
+    ...config, mode: 'config-pmap-inspect-c', path: action.split(' '), fixedArgs: {action}, handler: H.zoneAction,
+    help: action === 'inspect' ? 'Track matching connections and permit their replies'
+      : action === 'pass' ? 'Forward in this direction without creating state'
+      : action === 'drop' ? 'Deny matching packets' : 'Deny matching packets and record a log message',
+  })),
+  {...show, path: ['show', 'zone', 'security'], fixedArgs: {view: 'zones'}, help: 'List zones and member interfaces'},
+  {...show, path: ['show', 'zone-pair', 'security'], fixedArgs: {view: 'pairs'}, help: 'List directed pairs and inspection policies'},
+  {...show, path: reports, fixedArgs: {view: 'rules'}, help: 'Show ordered rules, actions and firewall counters'},
+  {...show, path: [...reports, 'sessions'], fixedArgs: {view: 'sessions'}, help: 'Show tracked flows and their remaining lifetimes'},
+]);

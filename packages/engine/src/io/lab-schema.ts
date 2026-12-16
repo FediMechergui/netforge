@@ -177,6 +177,7 @@ const DROP_REASONS: Record<DropReason, true> = {
   'bad-checksum': true,
   'no-l3-address': true,
   'acl-deny': true,
+  'zone-deny': true,
   other: true,
   collision: true,
   'late-collision': true,

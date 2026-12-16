@@ -213,6 +213,7 @@ export function modeForContextEntry(entry: readonly string[]): CliMode | undefin
 /** Mode for a whole context stack: `config` for an empty stack, else the mode of the innermost entry. */
 export function modeForContext(context: readonly (readonly string[])[]): CliMode | undefined {
   const last = context[context.length - 1];
+  if (last?.[0] === 'class' && last[1] === 'class-default' && context[0]?.[2] === 'inspect') return 'config-pmap-inspect-c';
   return last === undefined ? 'config' : modeForContextEntry(last);
 }
 

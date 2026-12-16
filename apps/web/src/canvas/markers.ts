@@ -83,6 +83,8 @@ export function dropRuleLabel(rule: Pick<DropRule, 'kind' | 'list' | 'seq' | 'if
       if (rule.seq === 'implicit') return `${list} implicit deny`;
       return rule.seq === undefined ? list : `${list} #${rule.seq}`;
     }
+    case 'zone':
+      return rule.list === undefined || rule.list === 'none' ? 'Zone firewall' : `Zone pair ${rule.list}`;
     case 'dhcp-snooping':
       return rule.iface === undefined ? 'DHCP snooping' : `DHCP snooping on ${rule.iface}`;
     case 'arp-inspection':
