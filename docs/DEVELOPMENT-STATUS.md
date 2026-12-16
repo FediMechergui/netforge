@@ -6,9 +6,17 @@ Updated 2026-12-16. This file records implementation and verification against th
 
 The product owner requested completion of all planned features, courses and labs, including the platform, cybersecurity and CCNP phases on 2026-11-23. The existing TypeScript engine and React client remain the implementation foundation. Protocol and security exercises stay inside the simulated network. Security Foundations has twelve registered lessons and graded labs with forty task-mapped objectives. Security Operations has eighteen lessons and 57 task-mapped objectives. Remaining P4/P5 feature units, courses, labs and release gates are still open.
 
+## OSPF stub areas — 2026-12-16
+
+There are 127 published lesson labs. Of the 106 exercises named in the two advanced briefs, 57 are registered and 49 remain. These comprise eight Network Defense, 22 Enterprise Core and 19 Advanced Routing and Services exercises. Feature breadth, accepted behavior and course exit gates are tracked separately.
+
+The new Enterprise Core lab `encor-ospf-areas` covers the normal, stub and totally stubby area behaviors on both sides of an OSPFv2 area border. It adds four objectives. Students compare a costed inter-area default with the external route on the backbone, combine the return routes and verify that the aggregate follows the accessible floors.
+
+The Compose browser walkthrough opened and graded all 127 initial states. Both OSPF labs matched the isolated grader at 0, 100 and 75 points. In Enterprise Core, restoring extra routes cost the default task. In Advanced Routing and Services, fixing the aggregate cost at its initial value cost the single-link recovery task. All six submissions matched on individual tasks as well as totals. Both lab journals reproduced the final state and trace in focused Node checks. The engine and web type checks and production builds passed. Full regression and phase release checks are tracked separately.
+
 ## OSPF area policy — 2026-12-16
 
-The simulator has 126 lesson labs. Of the 106 named P4 and P5 exercises, 56 are registered. The 50 remaining exercises comprise eight Network Defense, 23 Enterprise Core and 19 Advanced Routing and Services items. Registration counts are separate from the feature and course release checks.
+The first OSPF area release reached 126 lesson labs and 56 registered exercises from the advanced briefs. The school site opened and graded the initial state of all 126 from the catalog.
 
 The new ENARSI lesson `enarsi-ospf-summary` covers IPv4 route prefix lists, OSPFv2 type 3 filters and range advertisements. The lab measures cost changes after each individual LAN failure and withdrawal after loss of both. Five new objectives bring the course to 27.
 
@@ -72,7 +80,7 @@ P3b, P4 and P5 have requirements in `netforge-spec.md` and the deferred lists of
 
 ## Cybersecurity and CCNP course coverage
 
-The catalog includes 65 exercises across these six courses, in addition to 61 CCNA labs. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
+The catalog includes 66 exercises across these six courses, in addition to 61 CCNA labs. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
 
 | Course | Published exercises | Registered roadmap IDs / planned |
 |---|---:|---:|
@@ -80,7 +88,7 @@ The catalog includes 65 exercises across these six courses, in addition to 61 CC
 | Security Operations | 18 | 16 / 16 |
 | Network Defense | 9 | 8 / 16 |
 | Ethical Assessment | 12 | 12 / 12 |
-| Enterprise Core | 6 | 3 / 26 |
+| Enterprise Core | 7 | 4 / 26 |
 | Advanced Routing and Services | 8 | 5 / 24 |
 
 ## Delivery sequence
@@ -99,9 +107,9 @@ The catalog includes 65 exercises across these six courses, in addition to 61 CC
 | P4 simulation | Host process/file/permission state, attack state machines, fragmentation, AAA, IPv6 guards, stateful firewall, IDS/IPS, security grading | P4-A foundation verified: topology 1.5, endpoint/range lifecycle, assigned identities, scheduler/journal/replay, policy controls and desktop; 50 final focused tests pass. IPv4/IPv6 packet reassembly, first-hop guards/ND inspection and private VLANs are implemented and verified (see `ARCHITECTURE-P4.md`). Remaining protocols, packet adapters, attack inventory, scoring and courses remain unfinished |
 | P4 learning tools | NetFlow/IPFIX, RSPAN, SIEM, triage, endpoint controls, range scoring, crypto/PKI, evidence and incident-response workflow | Endpoint controls, router IPFIX sampling and collection, RSPAN, saved searches, a seven-source timeline, passive record rules, case queue and incident reports are implemented. Continuous ingestion, packet-level inline prevention and other feature and release checks remain open. |
 | P4 courses | Security foundations/Junior Analyst, security operations, network defense and ethical assessment: objective maps, lessons, graded exercises, solutions and negative tests | Security Foundations has 12 lessons and labs, Security Operations has 18, Network Defense has 9 and Ethical Assessment has 12. The remaining inventories and P4 exit gate are open. |
-| P5 routing | Route policy, redistribution, BGP, advanced OSPF/EIGRP, IPv6 variants, PBR, IP SLA, tracking, VRF | HSRP interface tracking, EIGRP variance, branch stub boundaries, interface summaries, classic metric offsets, recursive static route selection, IPv4 prefix lists and OSPFv2 area summaries and type 3 filtering are implemented. Other routing inventory remains pending. |
+| P5 routing | Route policy, redistribution, BGP, advanced OSPF/EIGRP, IPv6 variants, PBR, IP SLA, tracking, VRF | HSRP interface tracking, EIGRP variance, branch stub boundaries, interface summaries, classic metric offsets, recursive static route selection, IPv4 prefix lists, OSPFv2 area summaries, type 3 filtering and stub areas are implemented. Other routing inventory remains pending. |
 | P5 enterprise | Multicast/RPF, redundancy, advanced VPN, DMVPN, campus and conceptual overlays, QoS, NAT64/DNS64, NETCONF, controller automation | HSRP tracking is locally simulated; other enterprise feature units remain pending |
-| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has six lessons and labs with 26 task-mapped objectives. Advanced Routing and Services has eight lessons and labs with 27 task-mapped objectives covering recursive route selection and withdrawal, DUAL recovery, variance, stub boundaries, summarization, selective metric offsets and OSPFv2 area policy. The remaining inventories and P5 exit gate are open. |
+| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has seven lessons and labs with 30 task-mapped objectives. Advanced Routing and Services has eight lessons and labs with 27 task-mapped objectives covering recursive route selection and withdrawal, DUAL recovery, variance, stub boundaries, summarization, selective metric offsets and OSPFv2 area policy. The remaining inventories and P5 exit gate are open. |
 
 P6 ecosystem work (marketplace, SDK, imports, mobile and deeper internationalization) is tracked separately from the clarified scope through CCNP. Explicitly conceptual topics in the specification remain conceptual; they must have complete interactive teaching tools, not unsupported emulation claims.
 

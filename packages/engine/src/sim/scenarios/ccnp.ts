@@ -3,6 +3,7 @@ import type { ScenarioInfo } from '../../contracts/scenario.js';
 import { ccna2HsrpGateway } from './ccna2/fhrp.js';
 import { ccna2EtherchannelLacp } from './ccna2/etherchannel.js';
 import { ccna2StpRootPlacement } from './ccna2/stp.js';
+import { encorOspfAreas } from './encor-ospf.js';
 import { encorCampusDesign, encorCampusSwitching } from './encor-campus.js';
 
 /** First ENCOR vertical slice: a virtual gateway with preemption and observed failover. */
@@ -101,5 +102,5 @@ export const encorCampusStp: ScenarioInfo = {
 };
 
 export const ENCOR_LABS: readonly ScenarioInfo[] = [
-  encorFirstHop, encorHsrpInterfaceTracking, encorCampusEtherchannel, encorCampusStp, encorCampusSwitching, encorCampusDesign,
+  encorFirstHop, encorHsrpInterfaceTracking, encorCampusEtherchannel, encorCampusStp, encorCampusSwitching, encorCampusDesign, encorOspfAreas,
 ];

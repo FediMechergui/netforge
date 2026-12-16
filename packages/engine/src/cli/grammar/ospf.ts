@@ -44,6 +44,7 @@ export const OSPF_HANDLERS = {
   showIpProtocols: 'show.ip-protocols',
   ospfAreaAuthentication: 'ospf.area-authentication',
   ospfRange: 'ospf.area-range',
+  ospfStub: 'ospf.area-stub',
   ospfFilter: 'ospf.area-filter',
   prefixList: 'config.ip-prefix-list',
   showPrefixList: 'show.ip-prefix-list',
@@ -217,6 +218,16 @@ export const OSPF_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>
     args: { name: wordArg('Prefix list name', { optional: true, maxLength: 63 }),
       prefix: wordArg('Route to test in A.B.C.D/L notation', { optional: true, maxLength: 18 }) },
     objectives: ['P5.ENARSI.ospf-summary'],
+  },
+  {
+    ...ROUTER, since: 'P4', path: ['area', '<area>', 'stub', '<mode>'],
+    args: { area: AREA_ARG, mode: choiceArg('On the border, advertise only a default into this area', ['no-summary'], true) },
+    help: 'Exclude external LSAs from a non-backbone area', handler: H.ospfStub, fixedArgs: { kind: 'stub' }, objectives: ['P5.ENCOR.ospf-areas'],
+  },
+  {
+    ...ROUTER, since: 'P4', path: ['area', '<area>', 'default-cost', '<cost>'], noArgsOptional: true,
+    args: { area: AREA_ARG, cost: intArg('Default summary cost (default 1)', 0, 16777214) },
+    help: 'Set the border router’s default cost for a stub area', handler: H.ospfStub, fixedArgs: { kind: 'default-cost' }, objectives: ['P5.ENCOR.ospf-areas'],
   },
   {
     ...ROUTER, since: 'P4', path: ['area', '<area>', 'range', '<network>', '<mask>', '<options>'],

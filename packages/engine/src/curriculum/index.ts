@@ -153,7 +153,7 @@ const ENCOR: Course = {
   level: 'CCNP · core',
   title: 'Enterprise core',
   subtitle: 'Enterprise architecture, routing, switching and automation',
-  description: 'Design and troubleshoot enterprise networks. Current labs cover gateway tracking, LACP, per-VLAN spanning trees, campus isolation and recovery from link and router failures.',
+  description: 'Design and troubleshoot enterprise networks. Current labs cover gateway tracking, LACP, per-VLAN spanning trees, campus isolation, OSPF area types and recovery from link and router failures.',
   status: 'in-progress',
   modules: withContent(ENCOR_MODULES, ENCOR_THEORY, {}),
   profile: 'P3',

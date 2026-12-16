@@ -49,6 +49,7 @@ import type { LabFactName, NeighborProtocol } from '../../contracts/scenario.js'
 import type { Ospf6InterfaceRow, Ospf6NeighborRow, OspfInterfaceRow, OspfLsaRow, OspfNeighborRow } from '../../contracts/tables.js';
 import { parseOspfArea, readOspfConfig } from '../../protocols/ospf/config.js';
 import { lsdbForArea, sortedLsdb } from '../../protocols/ospf/lsdb.js';
+import { readAreaPolicy, stubOf } from '../../protocols/ospf/area-policy.js';
 import { noPort, portNamed } from './core.js';
 import type { FactContext, FactReader, FactReading, FactValue, IdentitySource, IdentitySourceName, NeighborSource, NeighborView } from './facts.js';
 
@@ -136,7 +137,8 @@ function headerText(r: OspfLsaRow): string {
 /** The headers of a device's database for `area`, in database order. */
 function areaHeaders(dev: DeviceRuntime, area: string): string[] {
   const rows = dev.tables.get<OspfLsaRow>('ospf-lsdb')?.rows() ?? [];
-  return sortedLsdb(lsdbForArea(rows, area)).map(headerText);
+  const stub = stubOf(readAreaPolicy(dev.running.root), area);
+  return sortedLsdb(lsdbForArea(rows, area, !!stub)).map(headerText);
 }
 
 /** ospf.lsdbSynced (file header). */

@@ -1,6 +1,26 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-ospf-areas': [
+    '## How many routes does a branch need?', '',
+    'Every packet from either floor to another campus leaves by the same serial circuit. R1 needs to know which networks are local and which way to send everything else. R3 has a different problem. It must return traffic to the correct building. Plan the information that travels in each direction before changing the area.',
+    '',
+    '## Read the initial database', '',
+    'Start on R1 with `show ip ospf database`. R3 originates a type 5 link-state advertisement (LSA) for the external default. A type 4 LSA tells R1 how to reach R3 across the area border. A separate type 3 LSA advertises the library network. The routing table prefers this specific network when a student opens the library service.',
+    '',
+    '## Agree on the area type', '',
+    'A stub area accepts no external advertisements. Configure `area 20 stub` on all its routers. The external capability bit in their Hello packets must agree. Between edits, use `show ip ospf interface` to find the refused Hello. A healthy backbone adjacency on R2 helps narrow the fault to area 20.',
+    '',
+    'Once the adjacency is full, types 4 and 5 are absent inside the branch. R2 still learns external routes over the backbone. As the area border router (ABR), R2 originates its own type 3 default into area 20. The ordinary stub still receives inter-area networks, including the library.',
+    '',
+    '## Reduce the information coming in', '',
+    'Set `area 20 stub no-summary` on the ABR for a totally stubby area. R2 now sends only the default summary into this area. R1 still knows its local networks. With `area 20 default-cost 12` at the border and a path cost of 3 to that border, the default on R1 is O*IA at cost 15. Compare the metric in the database with the installed cost. Then ping the library to test the return path.',
+    '',
+    '## Combine the routes going out', '',
+    'The two /24 networks start at 172.20.8.0 and 172.20.9.0. They share exactly 23 leading bits. A range on source area 20 advertises their /23 toward the backbone while R2 retains both specific paths. The discard on R2 catches traffic for an unavailable floor while the summary still exists.',
+    '',
+    'R2 reaches the floors at costs 6 and 10. The summary uses 10, and R3 adds 1. Losing UPPER leaves the route at cost 7 on R3. Losing both floors withdraws the /23. The separate serial network stays up and still carries the branch default. Check that difference before attributing an outage to the adjacency.',
+  ].join('\n'),
   'encor-distribution-triangle': [
     '## Establish the physical and logical paths',
     'Draw the triangle first. A pair of distribution switches can share two physical links in one negotiated channel. A third switch can reach each of them directly. Count the channel once when you draw the spanning tree, but inspect each member when checking resilience.',

@@ -67,4 +67,13 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
       },
     ],
   },
+  {
+    id: 'encor-ospf', title: 'OSPF area design',
+    summary: 'Control route visibility on each side of an area border and test the failure of a component network.',
+    lessons: [{
+      id: 'encor-ospf-areas', title: 'Give two floors one exit to the library',
+      outcome: 'Turn an ordinary area into a stub, suppress extra summaries on the border and verify withdrawal of the return route.',
+      theory: '', lab: 'encor-ospf-areas', estimatedMinutes: 30, topic: 'OSPF area types',
+    }],
+  },
 ];

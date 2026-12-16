@@ -278,6 +278,27 @@ const ifIpOspf: CommandHandler = (ctx, args, negate) => {
   return outcomeOf(ctx.config(['ip', 'ospf', setting, value], false));
 };
 
+const areaStub: CommandHandler = (ctx, args, negate) => {
+  const context = ospfContext(ctx);
+  if (!context) return { error: MSG_NO_OSPF_SELECTED };
+  const area = areaDotted(args['area'] ?? '');
+  if (!area || area === '0.0.0.0') return { error: '% Use a non-backbone area for a stub.' };
+  const kind = args['kind']!;
+  const value = kind === 'stub' ? args['mode'] : args['cost'];
+  if (kind === 'default-cost' && !negate && value === undefined) return { error: '% Supply the default cost.' };
+  const section = ospfSections(ctx).find(node => node.args[1] === context[2]);
+  let keepStub = false;
+  for (const node of [...(section?.children ?? [])]) {
+    if (node.key !== 'area' || areaDotted(node.args[0] ?? '') !== area || node.args[1] !== kind) continue;
+    if (negate && value !== undefined && value !== node.args[2]) continue;
+    keepStub = negate && value === 'no-summary';
+    const error = ctx.config(['area', ...node.args], true);
+    if (error) return { error };
+  }
+  if (negate && !keepStub) return {};
+  return outcomeOf(ctx.config(['area', area, kind, ...(negate || value === undefined ? [] : [value])], false));
+};
+
 const areaRange: CommandHandler = (ctx, args, negate) => {
   const context = ospfContext(ctx);
   if (!context) return { error: MSG_NO_OSPF_SELECTED };
@@ -441,10 +462,13 @@ const showIpOspf: CommandHandler = (ctx) => {
   const ifRows = rowsOf<OspfInterfaceRow>(ctx, 'ospf-interfaces');
   const nbrRows = rowsOf<OspfNeighborRow>(ctx, 'ospf-neighbors');
   const areas = [...new Set(ifRows.map((r) => r.area))].sort((x, y) => (ipv4ToU32(x) >>> 0) - (ipv4ToU32(y) >>> 0));
+  const stubs = readAreaPolicy(ctx.running.root)?.stubs;
   for (const area of areas) {
     const ports = new Set(ifRows.filter((r) => r.area === area).map((r) => r.port));
     const full = nbrRows.filter((n) => ports.has(n.port) && n.state === 'full').length;
-    const label = area === '0.0.0.0' ? `Area ${area} (backbone)` : `Area ${area}`;
+    const stub = stubs?.find(entry => entry.area === area);
+    const kind = stub ? (stub.noSummary ? ' (stub, no-summary)' : ' (stub)') : '';
+    const label = area === '0.0.0.0' ? `Area ${area} (backbone)` : `Area ${area}${kind}`;
     lines.push(`  ${label}: ${ports.size} interface${ports.size === 1 ? '' : 's'}, ${full} fully adjacent neighbour${full === 1 ? '' : 's'}`);
   }
   if (areas.length === 0) lines.push('  No interface runs OSPF yet.');
@@ -693,6 +717,9 @@ function ospfProtocolSection(ctx: CommandCtx, cfg: OspfConfig, proc: OspfProcess
   const routerId = routerIdShown(ctx, proc, sv);
   const lines = [`Routing process "ospf ${proc.pid}"`, `  Router ID ${routerId}`];
   const policy = readAreaPolicy(ctx.running.root);
+  for (const stub of policy?.stubs ?? []) {
+    lines.push('  Area ' + areaNumber(stub.area) + ' stub' + (stub.noSummary ? ' no-summary' : '') + ' default cost ' + stub.defaultCost);
+  }
   for (const range of policy?.ranges ?? []) {
     lines.push('  Area ' + areaNumber(range.area) + ' range ' + range.network + '/' + range.prefixLen
       + (range.advertise ? ' advertise' : ' not-advertise') + ' cost ' + (range.cost ?? 'maximum'));
@@ -792,6 +819,7 @@ const clearIpOspf: CommandHandler = (ctx) => {
 export const ospfHandlers: Readonly<Record<string, CommandHandler>> = {
   [OSPF_HANDLERS.ospfAreaAuthentication]: areaAuthentication,
   [OSPF_HANDLERS.ospfRange]: areaRange,
+  [OSPF_HANDLERS.ospfStub]: areaStub,
   [OSPF_HANDLERS.ospfFilter]: areaFilter,
   [OSPF_HANDLERS.prefixList]: ipPrefixList,
   [OSPF_HANDLERS.showPrefixList]: showIpPrefixList,

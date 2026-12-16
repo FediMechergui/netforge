@@ -61,6 +61,8 @@ node apps/platform/scripts/verify-course-grades.mjs
 
 The walkthrough checks every published cybersecurity and CCNP lesson lab. It grades the initial state and the reference solution in separate disposable containers with networking disabled. Each job receives the published tasks, submitted topology and action journal. The script checks the replay result against the simulator for each task and the total. It fails when a new lab lacks a walkthrough, the starting state earns full credit or the reference solution loses points. It uses no student data and writes no grades to the school database.
 
+The OSPF walkthroughs each grade a third submission with a deliberate mistake. `encor-ospf-areas` retains extra routes into the branch. `enarsi-ospf-summary` pins the summary metric so that it cannot follow the surviving link. Each check requires the expected task to lose credit while the others still pass.
+
 To repeat only selected labs, append their IDs to the command, for example `node apps/platform/scripts/verify-course-grades.mjs soc-router-export enarsi-eigrp-summary`. The [browser checks](DEPLOYMENT-RENDER.md#verify-a-release) can also target the local web service by setting `NETFORGE_QA_URL` to its address.
 
 ## Direct local development

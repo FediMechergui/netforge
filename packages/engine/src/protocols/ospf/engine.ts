@@ -153,6 +153,8 @@ export interface Nbr {
 export interface Iface {
   readonly port: PortId;
   area: OspfAreaId;
+  /** Configured per-area options replace the family's normal external capability. */
+  areaOptions?: number;
   role: PortRole;
   networkType: OspfNetworkType;
   address?: Ipv4Address;
@@ -195,6 +197,7 @@ export interface Iface {
 export interface IfaceWant {
   readonly port: PortId;
   readonly area: OspfAreaId;
+  readonly areaOptions?: number;
   readonly role: PortRole;
   readonly networkType: OspfNetworkType;
   readonly address?: Ipv4Address;
@@ -285,6 +288,8 @@ export interface OspfLsaOps<B extends OspfLsaIdentity = V4Body, W extends OspfLs
   forIface(rows: Iterable<OspfDbRow<B>>, i: Iface): OspfDbRow<B>[];
   /** An LSA of `scope` is flooded out `i`. */
   floodsOn(scope: OspfAreaId | 'as', i: Iface): boolean;
+  /** Capability restrictions also apply to requests and received LSAs. */
+  acceptsOn?(type: number, i: Iface): boolean;
   /** Database order (§4.5). */
   sorted(rows: Iterable<OspfDbRow<B>>): OspfDbRow<B>[];
   /** A full LSA as an update carries it at `now`. */
@@ -579,7 +584,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     const s = n.lastSent;
     if (s === undefined) return;
     const mtu = ifaceMtu(ctx, i);
-    sendPacket(ctx, out, i, groupOf(directDestination(i.networkType, n.address)), OSPF_PACKET.dbd, { mtu, options: family.dbdOptions, flags: s.flags, ddSeq: s.ddSeq >>> 0 }, s.headers, `seq ${s.ddSeq}, flags ${ddFlagsText(s.flags)}, ${s.headers.length} headers`);
+    sendPacket(ctx, out, i, groupOf(directDestination(i.networkType, n.address)), OSPF_PACKET.dbd, { mtu, options: i.areaOptions ?? family.dbdOptions, flags: s.flags, ddSeq: s.ddSeq >>> 0 }, s.headers, `seq ${s.ddSeq}, flags ${ddFlagsText(s.flags)}, ${s.headers.length} headers`);
   }
 
   function sendLsr(ctx: ProcessCtx, out: Out, i: Iface, n: Nbr): void {
@@ -919,7 +924,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
   function takeHeaders(ctx: ProcessCtx, i: Iface, n: Nbr, layers: readonly LayerView[]): boolean {
     for (const l of layers) {
       const w = L.wireOf(l.fields);
-      if (w === undefined || !L.isKnownType(w.type)) return false;
+      if (w === undefined || !L.isKnownType(w.type) || L.acceptsOn?.(w.type, i) === false) return false;
       const key = L.keyOf(L.scopeOf(w.type, i.area, i.port), w.type, w.lsid, w.advRouter);
       const db = lsdb.get(key);
       if (db === undefined || compareLsaInstances(wireInstance(w), rowInstance(db, ctx.now)) > 0) {
@@ -1118,7 +1123,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     debug(ctx, family.debug.flood, `${i.port}: ${n.routerId} requests ${entries.length} ${entries.length === 1 ? 'LSA' : 'LSAs'}`, { port: i.port, neighbor: n.routerId });
     for (const e of entries) {
       const key = L.keyOf(L.scopeOf(e.type, i.area, i.port), e.type, e.lsid, e.advRouter);
-      if (!lsdb.has(key)) {
+      if (!lsdb.has(key) || L.acceptsOn?.(e.type, i) === false) {
         enterExStart(ctx, out, i, n, OSPF_NSM_EVENT_NAMES['bad-ls-req'], true);
         return;
       }
@@ -1145,6 +1150,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
         debug(ctx, family.debug.flood, `${i.port}: discarded an LSA from ${n.routerId}: ${l.error ?? (w === undefined ? 'incomplete LSA' : w.checksumValid !== true ? 'bad checksum' : `unknown type ${w.type}`)}`, { port: i.port });
         continue;
       }
+      if (L.acceptsOn?.(w.type, i) === false) continue;
       const scope = L.scopeOf(w.type, i.area, i.port);
       const key = L.keyOf(scope, w.type, w.lsid, w.advRouter);
       const db = lsdb.get(key);
@@ -1232,7 +1238,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     let floodedBack = false;
     for (const i of ordered(ctx)) {
       if (!running(i) || i.silent || i.state === 'loopback') continue;
-      if (!L.floodsOn(row.scope, i)) continue;
+      if (!L.floodsOn(row.scope, i) || L.acceptsOn?.(row.type, i) === false) continue;
       const nbrs = [...i.nbrs.values()].sort(byRid);
       const view: FloodIface = {
         networkType: i.networkType,
@@ -1489,6 +1495,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     return {
       port: w.port,
       area: w.area,
+      ...(w.areaOptions === undefined ? {} : { areaOptions: w.areaOptions }),
       role: w.role,
       networkType: w.networkType,
       cost: w.cost,
@@ -1567,6 +1574,7 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
   /** The interface half of a resync: reconcile the running interfaces with `wanted` (the daemon's reading of the ports). */
   function reconcile(ctx: ProcessCtx, out: Out, wanted: readonly IfaceWant[]): void {
     const byPort = new Map(wanted.map((w) => [w.port, w] as const));
+    const changedOptions = new Set<OspfAreaId>();
     for (const i of ordered(ctx)) if (!byPort.has(i.port)) removeIface(ctx, out, i, 'OSPF disabled on the interface');
     for (const w of wanted) {
       let i = ifaces.get(w.port);
@@ -1575,11 +1583,15 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
         ifaces.set(w.port, i);
         debug(ctx, family.debug.adj, `${w.port}: enabled in area ${w.area} (${w.networkType}, cost ${w.cost})`, { port: w.port, area: w.area });
       } else {
-        const structural = i.area !== w.area || i.networkType !== w.networkType || i.address !== w.address || i.prefixLen !== w.prefixLen || i.silent !== w.silent || i.role !== w.role || i.ifaceId !== w.ifaceId;
+        const optionsChanged = i.areaOptions !== w.areaOptions;
+        if (optionsChanged && i.area === w.area) changedOptions.add(i.area);
+        const structural = optionsChanged || i.area !== w.area || i.networkType !== w.networkType || i.address !== w.address || i.prefixLen !== w.prefixLen || i.silent !== w.silent || i.role !== w.role || i.ifaceId !== w.ifaceId;
         if (structural && i.state !== 'down') interfaceDown(ctx, out, i, 'configuration changed', 'kill-nbr', 'cleared');
         if (i.cost !== w.cost) out.originate = true;
         const timersChanged = i.helloS !== w.helloS;
         i.area = w.area;
+        if (w.areaOptions === undefined) delete i.areaOptions;
+        else i.areaOptions = w.areaOptions;
         i.role = w.role;
         i.networkType = w.networkType;
         i.address = w.address;
@@ -1613,6 +1625,17 @@ export function createOspfEngine<B extends OspfLsaIdentity, W extends OspfLsaWir
     const canonical = ordered(ctx);
     ifaces.clear();
     for (const i of canonical) ifaces.set(i.port, i);
+    // A changed area has to learn its neighbours' database again. Only clear AS
+    // advertisements when no remaining local area can exchange them.
+    if (L.acceptsOn && (changedOptions.size || canonical.some(i => i.areaOptions !== undefined))) {
+      for (const row of lsdb.values()) {
+        if (row.self) continue;
+        if (changedOptions.has(row.scope) || (row.scope === 'as' && !canonical.some(i => L.acceptsOn!(row.type, i)))) {
+          removeRow(ctx, row.key, 'cleared');
+          scheduleSpf(ctx, out, 'area capabilities changed');
+        }
+      }
+    }
     out.originate = true;
   }
 

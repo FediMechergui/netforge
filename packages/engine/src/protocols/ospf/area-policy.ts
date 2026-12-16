@@ -2,7 +2,7 @@
 import { isIpv4, maskToPrefixLen, networkOf, type Ipv4Address } from '../../contracts/addr.js';
 import type { ConfigNode } from '../../contracts/config.js';
 import { routeKey, type OspfAreaId } from '../../contracts/tables.js';
-import { OSPF_LS_INFINITY } from '../../core/ospf-spf.js';
+import { OSPF_BACKBONE_AREA, OSPF_LS_INFINITY } from '../../core/ospf-spf.js';
 import { evaluatePrefixList, prefixCovers, readPrefixLists, validPrefixListName, type Ipv4Prefix, type PrefixRule } from '../../core/prefix-list.js';
 import { parseOspfArea } from './config.js';
 import type { SummaryRoute } from './originate.js';
@@ -18,10 +18,18 @@ export interface AreaFilter {
   readonly list: string;
   readonly rules: readonly PrefixRule[];
 }
+export interface StubArea {
+  readonly area: OspfAreaId;
+  readonly noSummary: boolean;
+  readonly defaultCost: number;
+}
 export interface AreaPolicy {
   readonly ranges: readonly AreaRange[];
   readonly filters: readonly AreaFilter[];
+  readonly stubs?: readonly StubArea[];
 }
+
+export const stubOf = (policy: AreaPolicy | undefined, area: OspfAreaId) => policy?.stubs?.find(stub => stub.area === area);
 
 export function parseAreaRange(area: OspfAreaId, address: Ipv4Address, mask: Ipv4Address, options: readonly string[]): AreaRange | undefined {
   if (!isIpv4(address) || !isIpv4(mask)) return undefined;
@@ -40,12 +48,18 @@ export function readAreaPolicy(root: ConfigNode): AreaPolicy | undefined {
   const section = root.children.find(node => node.key === 'router' && node.args[0] === 'ospf');
   if (!section) return undefined;
   const ranges = new Map<string, AreaRange>(), filters = new Map<string, AreaFilter>();
+  const stubs = new Map<OspfAreaId, boolean>(), defaultCosts = new Map<OspfAreaId, number>();
   let lists: ReturnType<typeof readPrefixLists> | undefined;
   for (const item of section.children) {
     if (item.key !== 'area') continue;
     const [id, kind, first, second, ...options] = item.args;
     const area = parseOspfArea(id);
-    if (!area || !first || !second) continue;
+    if (!area) continue;
+    if (area !== OSPF_BACKBONE_AREA && second === undefined) {
+      if (kind === 'stub' && (first === undefined || first === 'no-summary')) stubs.set(area, first === 'no-summary');
+      if (kind === 'default-cost' && first && /^\d{1,8}$/.test(first) && +first < OSPF_LS_INFINITY) defaultCosts.set(area, +first);
+    }
+    if (!first || !second) continue;
     if (kind === 'range') {
       const range = parseAreaRange(area, first, second, options);
       if (range) ranges.set(area + ' ' + routeKey(range.network, range.prefixLen), range);
@@ -56,8 +70,11 @@ export function readAreaPolicy(root: ConfigNode): AreaPolicy | undefined {
       filters.set(area + ' ' + direction, { area, direction, list: second, rules });
     }
   }
-  if (!ranges.size && !filters.size) return undefined;
-  return { ranges: [...ranges.values()].sort((a, b) => b.prefixLen - a.prefixLen), filters: [...filters.values()] };
+  if (!ranges.size && !filters.size && !stubs.size) return undefined;
+  return {
+    ranges: [...ranges.values()].sort((a, b) => b.prefixLen - a.prefixLen), filters: [...filters.values()],
+    ...(stubs.size ? { stubs: [...stubs].map(([area, noSummary]) => ({ area, noSummary, defaultCost: defaultCosts.get(area) ?? 1 })) } : {}),
+  };
 }
 
 export interface ActiveRange extends AreaRange {

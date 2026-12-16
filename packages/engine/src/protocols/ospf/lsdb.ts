@@ -262,9 +262,12 @@ export function sortedLsdb<R extends Pick<OspfLsaRow, 'scope' | 'type' | 'lsid' 
 }
 
 /** @since P3 The rows a database description to a neighbour of `area` summarises: the area's LSAs and the AS-external ones. */
-export function lsdbForArea<R extends Pick<OspfLsaRow, 'scope'>>(rows: Iterable<R>, area: OspfAreaId): R[] {
+export function lsdbForArea<R extends Pick<OspfLsaRow, 'scope'> & { type?: number }>(rows: Iterable<R>, area: OspfAreaId, stub = false): R[] {
   const out: R[] = [];
-  for (const r of rows) if (r.scope === area || r.scope === 'as') out.push(r);
+  for (const r of rows) {
+    if (stub && (r.scope === 'as' || r.type === 4 || r.type === 5)) continue;
+    if (r.scope === area || r.scope === 'as') out.push(r);
+  }
   return out;
 }
 

@@ -63,7 +63,7 @@ import {
 } from './lsdb.js';
 import { ospfNeighborRole } from './nsm.js';
 import { defaultExternalBody, isAreaBorder, networkLsaBody, routerLsaBody, type OriginIface } from './originate.js';
-import { readAreaPolicy, type AreaPolicy } from './area-policy.js';
+import { readAreaPolicy, stubOf, type AreaPolicy } from './area-policy.js';
 import { computeOspfRoutes, ospfRouteText } from './routes.js';
 
 /** @since P3 The DSCP of every OSPF packet (D7: the classic TOS 0xc0). */
@@ -73,6 +73,7 @@ export const OSPF_DSCP = 48;
 export const OSPF_PORT_ROLES: readonly PortRole[] = Object.freeze(['routed', 'wan', 'svi', 'virtual', 'subif', 'tunnel'] as PortRole[]);
 
 const NAME = OSPF_PROCESS;
+const acceptsOn = (type: number, i: Iface) => (type !== 4 && type !== 5) || ((i.areaOptions ?? OSPF_OPTIONS) & OSPF_OPTION_E) !== 0;
 
 /** @since P3c The OSPFv2 LSA forms (protocols/ospf/lsdb.ts): types 1, 2 and 5; scope = the area, or 'as' for type 5. */
 export const OSPF_V4_LSA: OspfLsaOps = Object.freeze({
@@ -81,8 +82,9 @@ export const OSPF_V4_LSA: OspfLsaOps = Object.freeze({
   wireOf: lsaWireOf,
   isKnownType: isOspfLsaType,
   scopeOf: (type: number, area: string) => lsaScopeOf(type, area),
-  forIface: (rows: Iterable<OspfLsaRow>, i: Iface) => lsdbForArea(rows, i.area),
-  floodsOn: (scope: string, i: Iface) => scope === 'as' || scope === i.area,
+  forIface: (rows: Iterable<OspfLsaRow>, i: Iface) => lsdbForArea(rows, i.area, !acceptsOn(5, i)),
+  acceptsOn,
+  floodsOn: (scope: string, i: Iface) => scope === 'as' ? acceptsOn(5, i) : scope === i.area,
   sorted: (rows: Iterable<OspfLsaRow>) => sortedLsdb(rows),
   layerOf: lsaLayerOf,
   headerLayerOf: lsaHeaderLayerOf,
@@ -159,6 +161,7 @@ export function createOspfFamilyV4(): OspfFamily {
       const w: IfaceWant = {
         port: e.port,
         area: e.area,
+        ...(stubOf(areaPolicy, e.area) ? { areaOptions: OSPF_OPTIONS & ~OSPF_OPTION_E } : {}),
         role,
         networkType: ospfNetworkType(role, icfg?.networkType),
         cost,
@@ -267,18 +270,23 @@ export function createOspfFamilyV4(): OspfFamily {
     const oifs = originIfaces(v.ifaces);
     const areas = v.areas;
     const cfg = v.cfg;
-    const external = cfg?.process?.defaultOriginate !== undefined && (cfg.process.defaultOriginate === 'always' || v.haveDefault);
+    const external = cfg?.process?.defaultOriginate !== undefined && (cfg.process.defaultOriginate === 'always' || v.haveDefault)
+      && (!areaPolicy?.stubs || areas.some(area => !stubOf(areaPolicy, area)));
     // @since P3c [S4] the B bit by the D7 rule (an up area-0 interface and one more area), not `areas.length > 1`
     const areaBorder = isAreaBorder(oifs);
     for (const area of areas) {
-      const body = routerLsaBody(rid, area, oifs, { areaBorder, asbr: external });
+      const stub = stubOf(areaPolicy, area);
+      const body = routerLsaBody(rid, area, oifs, { areaBorder, asbr: external && !stub });
       const key = lsaKeyOf(area, 1, rid, rid);
       const had = v.lsdb.get(key);
-      if (body.links.length > 0 || (had !== undefined && had.maxAge !== true)) out.set(key, body);
+      if (body.links.length > 0 || (had !== undefined && had.maxAge !== true)) {
+        out.set(key, stub ? { ...body, options: OSPF_OPTIONS & ~OSPF_OPTION_E } : body);
+      }
     }
     for (const o of oifs) {
       const body = networkLsaBody(rid, o);
-      if (body !== undefined) out.set(lsaKeyOf(o.area, 2, body.lsid, rid), body);
+      if (body !== undefined) out.set(lsaKeyOf(o.area, 2, body.lsid, rid),
+        stubOf(areaPolicy, o.area) ? { ...body, options: OSPF_OPTIONS & ~OSPF_OPTION_E } : body);
     }
     if (external) out.set(lsaKeyOf('as', 5, '0.0.0.0', rid), defaultExternalBody(rid));
     return out;
@@ -332,7 +340,7 @@ export function createOspfFamilyV4(): OspfFamily {
       return {
         mask: prefixLenToMask(i.prefixLen),
         helloInterval: i.helloS,
-        options: OSPF_OPTIONS,
+        options: i.areaOptions ?? OSPF_OPTIONS,
         priority: i.priority,
         deadInterval: i.deadS,
         dr: i.dr,
@@ -354,7 +362,7 @@ export function createOspfFamilyV4(): OspfFamily {
         authType: num(f.auType),
       };
       return checkOspfHello(
-        { routerId: proc.routerId, area: i.area, networkType: i.networkType, address: i.address, prefixLen: i.prefixLen, helloS: i.helloS, deadS: i.deadS, options: OSPF_OPTION_E, authType: ospfAuthType(authOf(i.port)) },
+        { routerId: proc.routerId, area: i.area, networkType: i.networkType, address: i.address, prefixLen: i.prefixLen, helloS: i.helloS, deadS: i.deadS, options: i.areaOptions ?? OSPF_OPTION_E, authType: ospfAuthType(authOf(i.port)) },
         hello,
       );
     },

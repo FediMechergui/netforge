@@ -27,7 +27,8 @@ import { AD_OSPF, routeKey, type OspfAreaId, type OspfLsaRow, type RouteRow, typ
 import type { SimTime } from '../../contracts/time.js';
 import { buildSpfGraph, OSPF_BACKBONE_AREA, ospfAreaRoutes, runSpf, type OspfBorderRouter, type OspfRouteEntry, type SpfNextHop, type SpfRootIface } from '../../core/ospf-spf.js';
 import type { OspfLsaBody } from './lsdb.js';
-import { applyAreaPolicy, type ActiveRange, type AreaPolicy } from './area-policy.js';
+import { applyAreaPolicy, stubOf, type ActiveRange, type AreaPolicy } from './area-policy.js';
+import { lsdbForArea } from './lsdb.js';
 import { summaryLsasOf, type SummaryAsbr, type SummaryRoute } from './originate.js';
 
 /** @since P3 One area to compute: its id and the router's interfaces in it (canonical port order). */
@@ -96,7 +97,9 @@ export function computeOspfRoutes(
   const borders = new Map<Ipv4Address, OspfBorderRouter & { readonly area: OspfAreaId }>();
   const borderAreas = new Map<Ipv4Address, readonly OspfAreaId[]>();
   for (const a of areas) {
-    const graph = buildSpfGraph(lsdb, a.area, opts.now);
+    // The ABR's AS-wide database can contain externals learned over a normal area.
+    const visible = stubOf(opts.areaPolicy, a.area) ? lsdbForArea(lsdb, a.area, true) : lsdb;
+    const graph = buildSpfGraph(visible, a.area, opts.now);
     const result = runSpf(graph, routerId, a.rootIfaces);
     trees.push({ area: a.area, tree: result.tree });
     const area = ospfAreaRoutes(graph, result, { maximumPaths: opts.maximumPaths, summaries: !abr || a.area === OSPF_BACKBONE_AREA });
@@ -149,7 +152,7 @@ export function computeOspfRoutes(
   const routes = [...best.values()].sort((x, y) => ipv4ToU32(x.network) - ipv4ToU32(y.network) || x.prefixLen - y.prefixLen);
   const borderRouters = [...borders.values()].sort((x, y) => ipv4ToU32(x.routerId) - ipv4ToU32(y.routerId));
   const asbrs: SummaryAsbr[] = borderRouters.filter((b) => b.asbr).map((b) => ({ routerId: b.routerId, cost: b.cost, area: b.area, inter: b.inter, hopAreas: [...new Set([...hopAreas(b.nextHops), ...(borderAreas.get(b.routerId) ?? [])])] }));
-  const summaries = summaryLsasOf(routerId, abr, areas.map((a) => a.area), policy?.exported ?? [...candidates.values()], asbrs, policy?.into);
+  const summaries = summaryLsasOf(routerId, abr, areas.map((a) => a.area), policy?.exported ?? [...candidates.values()], asbrs, policy?.into, opts.areaPolicy?.stubs);
   const rows = ospfRouteRows(routes, opts.now);
   for (const discard of discards.values()) rows.push(discard);
   return { rows, routes, trees, abr, borderRouters, summaries, ...(policy ? { ranges: policy.active } : {}) };

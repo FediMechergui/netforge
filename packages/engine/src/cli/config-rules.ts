@@ -655,6 +655,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   // [S5] OSPF authentication: one slot per area in the router section; per interface the mode, the plain key (a secret)
   // and the MD5 keys, one slot per key id (multi-instance: `no ip ospf message-digest-key 1` removes key 1 only)
   rule('area <area> authentication <rest>', ROUTER, 3, 'single'),
+  rule('area <area> stub <rest>', ROUTER, 3, 'single'),
+  rule('area <area> default-cost <metric>', ROUTER, 3, 'single'),
   rule('area <area> range <network> <mask> <rest>', ROUTER, 5, 'single'),
   rule('area <area> filter-list prefix <name> <direction>', ROUTER, 6, 'multi'),
   rule('ip ospf authentication <rest>', IF, 3, 'single', { group: 'ip' }),

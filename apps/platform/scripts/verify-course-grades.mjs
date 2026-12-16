@@ -147,6 +147,19 @@ function solve(sim, name, solution) {
   throw new Error('Add a walkthrough for ' + name);
 }
 
+// These edits leave the normal traffic path working. Each should lose only the
+// points tied to the missing behavior, even when the school replays the journal.
+const afterSolution = {
+  'encor-ospf-areas': {
+    commands: { R2: ['router ospf 1', 'no area 20 stub no-summary', 'exit'] },
+    missed: ['default'],
+  },
+  'enarsi-ospf-summary': {
+    commands: { R2: ['router ospf 1', 'area 10 range 10.44.0.0 255.255.252.0 cost 9', 'exit'] },
+    missed: ['survive'],
+  },
+};
+
 async function verify(lab) {
   const { solution, ...document } = engine.parseLabDocument(engine.labDocumentOf(lab));
   const sim = engine.createSimulation({ seed: document.meta.seed, traceCapacity: 4096, pduRegistryLimit: 4096 });
@@ -154,13 +167,19 @@ async function verify(lab) {
   for (const entry of document.faults ?? []) sim.injectFault(entry.at, entry.fault);
   sim.runToIdle();
   const scores = [];
-  for (const state of ['initial', 'solved']) {
+  const partial = afterSolution[lab.name];
+  const states = partial ? ['initial', 'solved', 'partial'] : ['initial', 'solved'];
+  for (const state of states) {
     if (state === 'solved') solve(sim, lab.name, solution);
+    if (state === 'partial') solve(sim, lab.name, partial.commands);
     const topology = sim.exportTopology();
     const evidence = { topology, journal: sim.journal(), at: sim.position() };
     const local = engine.evaluateLab(sim, lab);
     if (state === 'solved') {
       assert.equal(local.score, local.total, 'Unmet tasks: ' + local.results.filter(entry => !entry.pass).map(entry => entry.task));
+    } else if (state === 'partial') {
+      assert.deepEqual(local.results.filter(entry => !entry.pass).map(entry => entry.task), partial.missed);
+      assert.ok(local.score > 0 && local.score < local.total);
     } else {
       assert.ok(local.score < local.total);
     }

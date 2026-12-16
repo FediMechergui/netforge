@@ -41,6 +41,8 @@ import type { SimTime } from '../../contracts/time.js';
 import { LSA_MIN_INTERVAL_NS } from '../../core/ospf-lsa.js';
 import { OSPF_BACKBONE_AREA, OSPF_LS_INFINITY } from '../../core/ospf-spf.js';
 import { lsaKeyOf, OSPF_OPTIONS, type OspfLsaBody } from './lsdb.js';
+import type { StubArea } from './area-policy.js';
+import { OSPF_OPTION_E } from './hello-check.js';
 
 /** @since P3 One OSPF interface as the router-LSA sees it. */
 export interface OriginIface {
@@ -139,6 +141,7 @@ export function summaryLsasOf(
   routes: readonly SummaryRoute[],
   asbrs: readonly SummaryAsbr[],
   permitInto?: (target: OspfAreaId, route: SummaryRoute) => boolean,
+  stubs?: readonly StubArea[],
 ): Map<string, OspfLsaBody> {
   const out = new Map<string, OspfLsaBody>();
   if (!abr || !areas.includes(OSPF_BACKBONE_AREA) || areas.length < 2) return out;
@@ -146,7 +149,9 @@ export function summaryLsasOf(
   const targetsOf = (area: OspfAreaId, inter: boolean, hopAreas: readonly OspfAreaId[]): OspfAreaId[] =>
     targets.filter((t) => t !== area && !hopAreas.includes(t) && (!inter || (area === OSPF_BACKBONE_AREA && t !== OSPF_BACKBONE_AREA)));
   for (const target of targets) {
-    let into = routes.filter((r) => r.cost < OSPF_LS_INFINITY && targetsOf(r.area, r.inter, r.hopAreas).includes(target));
+    const stub = stubs?.find(entry => entry.area === target);
+    let into = stub?.noSummary ? [] : routes.filter((r) => (!stub || r.prefixLen !== 0)
+      && r.cost < OSPF_LS_INFINITY && targetsOf(r.area, r.inter, r.hopAreas).includes(target));
     if (permitInto) {
       // Several source areas can compress to one prefix. Never allocate a
       // second LSA ID for that same destination on the same ABR.
@@ -159,6 +164,9 @@ export function summaryLsasOf(
       }
       into = [...selected.values()];
     }
+    // A stub default belongs only to its target area. Use the same ID allocator
+    // as all other summaries so e.g. 0.0.0.0/32 can coexist with it.
+    if (stub) into.push({ area: OSPF_BACKBONE_AREA, network: '0.0.0.0', prefixLen: 0, cost: stub.defaultCost, inter: false, hopAreas: [] });
     into.sort((a, b) => ipv4ToU32(a.network) - ipv4ToU32(b.network) || a.prefixLen - b.prefixLen);
     // Prefer the network ID, then host bits (Appendix E). An already allocated host-bit ID can also
     // be a later prefix's network ID, particularly a /32. Relocate the earlier advertisement instead
@@ -222,10 +230,12 @@ export function summaryLsasOf(
       if (id === undefined) continue;
       const mask = prefixLenToMask(r.prefixLen);
       const lsid = u32ToIpv4(id);
-      out.set(lsaKeyOf(target, 3, lsid, routerId), summaryBody(3, lsid, routerId, mask, r.cost));
+      const body = summaryBody(3, lsid, routerId, mask, r.cost);
+      out.set(lsaKeyOf(target, 3, lsid, routerId), stub ? { ...body, options: OSPF_OPTIONS & ~OSPF_OPTION_E } : body);
     }
   }
   for (const target of targets) {
+    if (stubs?.some(stub => stub.area === target)) continue;
     const into = asbrs.filter((a) => a.routerId !== routerId && a.cost < OSPF_LS_INFINITY && targetsOf(a.area, a.inter, a.hopAreas).includes(target));
     into.sort((a, b) => ipv4ToU32(a.routerId) - ipv4ToU32(b.routerId));
     for (const a of into) out.set(lsaKeyOf(target, 4, a.routerId, routerId), summaryBody(4, a.routerId, routerId, '0.0.0.0', a.cost));

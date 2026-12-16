@@ -15,6 +15,11 @@ function campusObjective(lab: string, task: string, text: string, prerequisite: 
     prerequisites: ['P5.ENCOR.' + prerequisite], fidelity: 'simulated' };
 }
 
+function areaObjective(task: string, text: string, ...dependsOn: string[]): EncorObjective {
+  return { id: 'P5.ENCOR.ospf.' + task, course: 'encor', lesson: 'encor-ospf-areas', lab: 'encor-ospf-areas',
+    task, text, prerequisites: dependsOn.map(id => 'P5.ENCOR.ospf.' + id), fidelity: 'simulated' };
+}
+
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   { id: 'P5.ENCOR.tracking.join', text: 'Join the user-facing gateway group before tracking service availability.', course: 'encor',
     lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'join-group', prerequisites: ['P5.ENCOR.first-hop.membership'], fidelity: 'simulated' },
@@ -164,4 +169,8 @@ export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   campusObjective('encor-campus-design', 'isolate', 'Preserve local training traffic in a separate layer-two domain.', 'campus.staff'),
   campusObjective('encor-campus-design', 'routers', 'Verify required and forbidden flows during independent router failures.', 'campus.isolate'),
   campusObjective('encor-campus-design', 'path', 'Change gateway ownership during an uplink-only failure.', 'first-hop.interface-tracking'),
+  areaObjective('boundary', 'Negotiate a stub adjacency and verify the flooding scope of external LSAs.'),
+  areaObjective('default', 'Verify the type 3 default metric and suppress other summaries toward the branch.', 'boundary'),
+  areaObjective('return', 'Aggregate the floor networks into one return route at the border.'),
+  areaObjective('outage', 'Predict cost changes and withdrawal after losing one or both components.', 'default', 'return'),
 ];
