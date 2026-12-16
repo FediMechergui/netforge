@@ -109,7 +109,9 @@ export function Landing({ courses = COURSES, onOpenCourse, onOpenSandbox }: Land
           </button>
           <span className="dim">The full simulator with an empty canvas: every device, no lesson attached.</span>
         </div>
-        <p><a href="/classroom" onClick={event => { event.preventDefault(); navigateClassroom(true); }}>Open your school classroom</a></p>
+        <p><a href="/classroom" onClick={event => { event.preventDefault(); navigateClassroom(true); }}>
+          {import.meta.env.NETFORGE_STATIC_SITE ? 'How to join your school classroom' : 'Open your school classroom'}
+        </a></p>
       </div>
 
       <section aria-label="Levels">

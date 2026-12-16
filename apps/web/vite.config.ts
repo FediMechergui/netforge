@@ -96,10 +96,30 @@ function lazyOnly(ids: readonly string[], info: InfoOf): Set<string> {
   return tainted;
 }
 
+// A public static host has no school API. Only the school build needs a grader digest.
+const publicSite = process.env.NETFORGE_STATIC_SITE === 'true' || process.env.RENDER_SERVICE_TYPE === 'static'
+  || process.env.NETLIFY === 'true';
+
 export default defineConfig({
-  define: {'import.meta.env.NETFORGE_ENGINE_BUILD':JSON.stringify(schoolEngineBuild())},
+  define: {
+    'import.meta.env.NETFORGE_ENGINE_BUILD': JSON.stringify(publicSite ? '' : schoolEngineBuild()),
+    'import.meta.env.NETFORGE_STATIC_SITE': JSON.stringify(publicSite),
+  },
   plugins: [
     react(),
+    publicSite && {
+      name: 'netforge-classroom-entry',
+      apply: 'build',
+      // A direct visit or reload must work on static hosts without an SPA rewrite.
+      generateBundle: {
+        order: 'post',
+        handler(_options, bundle) {
+          const page = bundle['index.html'];
+          if (page?.type !== 'asset') throw new Error('Missing NetForge application entry');
+          this.emitFile({ type: 'asset', fileName: 'classroom/index.html', source: page.source });
+        },
+      },
+    },
     // a fresh lazy-module set for every build (the set is computed once per build, on the first manualChunks call)
     { name: 'netforge-vendor-chunks', buildStart: () => void (lazyModules = undefined) },
   ],

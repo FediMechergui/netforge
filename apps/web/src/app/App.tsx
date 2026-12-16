@@ -43,7 +43,9 @@ import { LearningActivity } from '../classroom/LearningActivity';
  */
 export const loadLearnShell = () => loadCurriculum().then(() => import('../learn/LearnShell'));
 const LearnShell = lazy(() => loadLearnShell().then((m) => ({ default: m.LearnShell })));
-const Classroom = lazy(() => import('../classroom/Classroom').then(m => ({ default: m.Classroom })));
+const Classroom = import.meta.env.NETFORGE_STATIC_SITE
+  ? lazy(() => import('../classroom/SchoolAccess'))
+  : lazy(() => import('../classroom/Classroom').then(m => ({ default: m.Classroom })));
 
 const WALL_TICK_MS = 100;
 const INSPECTOR_MIN = 0;
