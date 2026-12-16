@@ -6,7 +6,11 @@ import { deviceNamed,fail,type Check } from './core.js';
 
 /** @since P3b A custom predicate can inspect structured state but cannot mutate the world or reach host APIs. */
 export function checkExpression(sim:Simulation,a:Extract<LabAssertion,{kind:'expression'}>):Check{
-  const snapshot=sim.snapshot(),devices=snapshot.devices.map(({runningConfig:_,startupConfig:__,...device})=>device);
+  const snapshot = sim.snapshot();
+  // Keep the reserved host identifier out of the evaluator. Only expose the simulated name and state.
+  const devices = snapshot.devices.map(({ runningConfig: _, startupConfig: __, processes, ...device }) => ({
+    ...device, processes: processes.map(({ process: name, state }) => ({ name, state })),
+  }));
   const endpointViews=new Map<string,unknown>();
   let rangeView: ReturnType<typeof sim.rangeState>;
   const find=(name:string)=>{const value=deviceNamed(sim,name);if(!value)throw new Error('Expression device is unavailable: '+name);return value;};

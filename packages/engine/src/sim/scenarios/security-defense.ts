@@ -192,12 +192,15 @@ export const defPvlan: ScenarioInfo = {
       points: 20,
       dependsOn: ['service-access'],
       assertions: [
+        // In a cold probe, the switch forwards ARP to the promiscuous port but never to an
+        // isolated peer. No unicast echo frame can be built until the source resolves ARP.
         { kind: 'connectivity', from: 'C', to: 'D', expect: 'success' },
-        { kind: 'connectivity', from: 'A', to: 'B', expect: 'fail', droppedAt: 'SW1', dropReason: 'vlan-filtered' },
-        { kind: 'connectivity', from: 'A', to: 'C', expect: 'fail', droppedAt: 'SW1', dropReason: 'vlan-filtered' },
-        { kind: 'connectivity', from: 'C', to: 'E', expect: 'fail', droppedAt: 'SW1', dropReason: 'vlan-filtered' },
+        ...hostPorts.map(({ port, secondary }) => switchportConfig(port, 'private-vlan.host-association', `${DEF_PVLAN.primary} ${secondary}`)),
+        { kind: 'connectivity', from: 'A', to: 'B', expect: 'fail', droppedAt: 'A', dropReason: 'arp-unresolved' },
+        { kind: 'connectivity', from: 'A', to: 'C', expect: 'fail', droppedAt: 'A', dropReason: 'arp-unresolved' },
+        { kind: 'connectivity', from: 'C', to: 'E', expect: 'fail', droppedAt: 'C', dropReason: 'arp-unresolved' },
       ],
-      feedbackOnFail: 'An isolated port cannot reach another isolated host; a community reaches only its own members. Each host should still reach the gateway.',
+      feedbackOnFail: 'Check the private VLAN associations. A forbidden peer should remain unresolved in ARP while the gateway and permitted community neighbors still answer.',
     },
   ],
   solution: { SW1: privateVlanSolution },
@@ -342,7 +345,8 @@ export const defIpv6Guard: ScenarioInfo = {
         { kind: 'process', device: 'PC1', process: 'dhcpv6-client', path: 'clients.iface=GigabitEthernet0.state', equals: 'bound' },
         { kind: 'port', device: 'PC1', port: 'GigabitEthernet0', field: 'ipv6', equals: DEF_IPV6_GUARD.trustedLease },
         { kind: 'process', device: 'PC1', process: 'ipv6', path: 'interfaces.port=GigabitEthernet0.defaultRouters.0', equals: DEF_IPV6_GUARD.trustedLinkLocal },
-        { kind: 'connectivity', from: 'PC1', to: 'R1', family: 6, expect: 'success' },
+        // Fresh clones restart autoconfiguration. Allow RA, DHCPv6 and duplicate-address checks to finish before probing.
+        { kind: 'connectivity', from: 'PC1', to: 'R1', family: 6, expect: 'success', waitBeforeMs: 5000 },
       ],
       feedbackOnFail: 'A firewall that blocks all advertisements also breaks the lab. The trusted uplink must accept both R1’s RA and its DHCPv6 reply.',
     },
@@ -353,9 +357,9 @@ export const defIpv6Guard: ScenarioInfo = {
       points: 30,
       dependsOn: ['guard-policy'],
       assertions: [
-        defenseExpression(`device('SW1').processes.find(p => p.process === 'eth-switch').state.ipv6Guards.some(g => g.port === '${IPV6_ROGUE_PORT}' && g.kind === 'ra' && g.dropped > 0)`),
-        defenseExpression(`device('SW1').processes.find(p => p.process === 'eth-switch').state.ipv6Guards.some(g => g.port === '${IPV6_ROGUE_PORT}' && g.kind === 'dhcp' && g.dropped > 0)`),
-        defenseExpression(`device('PC1').processes.find(p => p.process === 'ipv6').state.interfaces.find(i => i.port === 'GigabitEthernet0').defaultRouters.length === 1`),
+        defenseExpression(`device('SW1').processes.find(p => p.name === 'eth-switch').state.ipv6Guards.some(g => g.port === '${IPV6_ROGUE_PORT}' && g.kind === 'ra' && g.dropped > 0)`),
+        defenseExpression(`device('SW1').processes.find(p => p.name === 'eth-switch').state.ipv6Guards.some(g => g.port === '${IPV6_ROGUE_PORT}' && g.kind === 'dhcp' && g.dropped > 0)`),
+        defenseExpression(`device('PC1').processes.find(p => p.name === 'ipv6').state.interfaces.find(i => i.port === 'GigabitEthernet0').defaultRouters.length === 1`),
       ],
       feedbackOnFail: 'Check the per-port guard counters. Rogue RA and DHCPv6 server messages must be dropped at the switch before they reach PC1.',
     },
@@ -462,7 +466,7 @@ export const defDynamicAcl: ScenarioInfo = {
       points: 35,
       hint: 'The outbound list creates the temporary reverse entry. The inbound list must evaluate that same name before its final deny.',
       assertions: [
-        { kind: 'config', device: 'R1', path: 'ip.reflexive-list.timeout', equals: '60' },
+        { kind: 'config', device: 'R1', path: 'ip.reflexive-list.timeout', equals: 'timeout 60' },
         { kind: 'acl', device: 'R1', list: 'OUTBOUND', type: 'extended', entries: ['permit tcp any any reflect TCPFLOWS timeout 30'], match: 'exactly', applied: [{ iface: 'GigabitEthernet0/1', dir: 'out' }] },
         { kind: 'acl', device: 'R1', list: 'INBOUND', type: 'extended', entries: ['evaluate TCPFLOWS', 'deny ip any any'], match: 'exactly', applied: [{ iface: 'GigabitEthernet0/1', dir: 'in' }] },
       ],
@@ -480,7 +484,7 @@ export const defDynamicAcl: ScenarioInfo = {
           then: [
             { kind: 'acl', device: 'R1', list: 'OUTBOUND', entry: 10, minMatches: 1 },
             { kind: 'acl', device: 'R1', list: 'INBOUND', entry: 10, minMatches: 1 },
-            defenseExpression("device('R1').processes.find(p => p.process === 'acl').state.reflexiveSessions.some(s => s.name === 'TCPFLOWS' && s.protocol === 'tcp' && s.destination === '10.90.0.10:80')"),
+            defenseExpression("device('R1').processes.find(p => p.name === 'acl').state.reflexiveSessions.some(s => s.name === 'TCPFLOWS' && s.protocol === 'tcp' && s.destination === '10.90.0.10:80')"),
           ],
         },
       ],
@@ -497,7 +501,7 @@ export const defDynamicAcl: ScenarioInfo = {
           kind: 'connectivity', from: 'SRV', to: 'PC1', proto: 'tcp', port: 22, expect: 'fail', droppedAt: 'R1', dropReason: 'acl-deny', waitBeforeMs: 31_000,
           then: [
             { kind: 'acl', device: 'R1', list: 'INBOUND', entry: 20, minMatches: 1 },
-            defenseExpression("device('R1').processes.find(p => p.process === 'acl').state.reflexiveSessions.length === 0"),
+            defenseExpression("device('R1').processes.find(p => p.name === 'acl').state.reflexiveSessions.length === 0"),
           ],
         },
       ],

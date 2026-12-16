@@ -9,7 +9,7 @@
  *
  *   BW  = floor(10 000 000 / minimum bandwidth in kb/s)
  *   DLY = floor(total delay in µs / 10)
- *   metric = 256 · (K1·BW + floor(K2·BW / (256 − load)) + K3·DLY)
+ *   metric = 256 · (K1·BW + floor(K2·BW / (256 − load)) + K3·DLY) + K3·delayRemainder
  *   metric = floor(metric · K5 / (reliability + K4))            only when K5 ≠ 0
  *
  * with load 1 and reliability 255 as constants (listed deviation: neither is measured). An unreachable vector (delay
@@ -61,6 +61,8 @@ export const EIGRP_DELAY_US = Object.freeze({
 export interface EigrpVector {
   /** Cumulative delay in µs; `EIGRP_DELAY_UNREACHABLE` for an unreachable route. */
   readonly delayUs: number;
+  /** Lower eight bits of the scaled delay after an offset-list. Absent for whole delay units. */
+  readonly delayRemainder?: number;
   /** Minimum bandwidth along the path in kb/s. */
   readonly bwKbps: number;
   readonly mtu: number;
@@ -126,11 +128,21 @@ export function eigrpUnreachable(v: Pick<EigrpVector, 'delayUs'>): boolean {
   return v.delayUs >= EIGRP_DELAY_UNREACHABLE;
 }
 
+/** Offset the scaled delay once. Poison and saturated delays must never wrap into a cheap path. */
+export function eigrpOffsetVector(v: EigrpVector, offset: number): EigrpVector {
+  if (offset === 0 || eigrpUnreachable(v)) return v;
+  const { delayUs, delayRemainder = 0, ...rest } = v;
+  const scaled = Math.floor(delayUs / 10) * 256 + delayRemainder + offset;
+  if (scaled >= EIGRP_INFINITY) return eigrpUnreachableVector();
+  return { ...rest, delayUs: Math.floor(scaled / 256) * 10, ...(scaled % 256 ? { delayRemainder: scaled % 256 } : {}) };
+}
+
 /** The vector of a route advertised as `advertised` and learned on `link`: delay added, bandwidth and MTU minimum. */
 export function eigrpVectorThrough(advertised: EigrpVector, link: EigrpLink): EigrpVector {
   const unreachable = eigrpUnreachable(advertised);
   return {
     delayUs: unreachable ? EIGRP_DELAY_UNREACHABLE : Math.min(EIGRP_DELAY_UNREACHABLE, advertised.delayUs + link.delayUs),
+    ...(advertised.delayRemainder && !unreachable ? { delayRemainder: advertised.delayRemainder } : {}),
     bwKbps: Math.min(advertised.bwKbps, link.bwKbps),
     mtu: Math.min(advertised.mtu, link.mtu ?? EIGRP_DEFAULT_MTU),
     hops: advertised.hops + 1,
@@ -145,12 +157,12 @@ export function eigrpUnreachableVector(): EigrpVector {
 }
 
 /** The composite metric of a vector under `k` (D26); `EIGRP_INFINITY` when unreachable. */
-export function eigrpMetric(v: Pick<EigrpVector, 'delayUs' | 'bwKbps'>, k: EigrpKValues = EIGRP_DEFAULT_K_VALUES): number {
+export function eigrpMetric(v: Pick<EigrpVector, 'delayUs' | 'delayRemainder' | 'bwKbps'>, k: EigrpKValues = EIGRP_DEFAULT_K_VALUES): number {
   if (eigrpUnreachable(v) || v.bwKbps <= 0) return EIGRP_INFINITY;
   const [k1, k2, k3, k4, k5] = k;
   const bw = Math.floor(EIGRP_BANDWIDTH_REFERENCE / v.bwKbps);
   const dly = Math.floor(v.delayUs / 10);
-  let metric = 256 * (k1 * bw + Math.floor((k2 * bw) / (256 - EIGRP_LOAD)) + k3 * dly);
+  let metric = 256 * (k1 * bw + Math.floor((k2 * bw) / (256 - EIGRP_LOAD)) + k3 * dly) + k3 * (v.delayRemainder ?? 0);
   if (k5 !== 0) metric = Math.floor((metric * k5) / (EIGRP_RELIABILITY + k4));
   return metric >= EIGRP_INFINITY ? EIGRP_INFINITY : metric;
 }

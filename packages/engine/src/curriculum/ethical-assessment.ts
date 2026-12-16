@@ -1,11 +1,12 @@
+import { reviewLessons } from './review-lessons.js';
 import type { Course } from '../contracts/curriculum.js';
 
 export const ETHICAL_ASSESSMENT: Course = {
   id: 'ethical-hacker', level: 'P4 · assessment', title: 'Ethical assessment', subtitle: 'Authorization, asset evidence and retesting',
-  description: 'Review an engagement request, reconcile conflicting asset records and report exactly what a remediation retest established.',
+  description: 'Review an engagement request, reconcile asset records and compare defensive controls against retained school evidence. Verify continuity and report the limits of each retest.',
   status: 'in-progress', profile: 'P3',
   modules: [{
-    id: 'assessment-practice', title: 'From authorization to findings',
+    id: 'assessment-practice', title: 'Authorization and evidence',
     summary: 'Make and document assessment decisions from original records on an assigned evidence workstation.',
     lessons: [
       {
@@ -30,6 +31,24 @@ export const ETHICAL_ASSESSMENT: Course = {
           '', 'The case includes a neighboring asset and an earlier DNS export. Use only the supplied material to support each attribution.',
         ].join('\n'),
       },
+    ],
+  }, {
+    id: 'assessment-controls', title: 'Compare controls against recorded activity',
+    summary: 'Classify the original evidence, measure the effects of a change and preserve authorized service.',
+    lessons: reviewLessons.map(item => ({
+      id: 'assessment-' + item.id.slice(4), title: item.title, lab: item.id, topic: item.topic, estimatedMinutes: 24,
+      outcome: item.outcome,
+      theory: [
+        '## ' + item.topic, item.principle,
+        '## Worked example', item.example,
+        '## Apply the method', item.practice, item.mandate,
+        'Use the Control review tool in the Endpoint workspace. Compare the original and revised amounts for each record. All measurements come from a fixed set of simulated observations. Explain which service you preserved and which finding still requires owner verification.',
+      ].join('\n\n'),
+    })),
+  }, {
+    id: 'assessment-report', title: 'Report the residual risk',
+    summary: 'Give the owner a defensible disposition and a follow-up plan.',
+    lessons: [
       {
         id: 'assessment-retest', title: 'Report the retest and its limits', lab: 'eth-report', topic: 'Findings and retesting', estimatedMinutes: 18,
         outcome: 'Choose a finding disposition, cite a specific observation and assign the remaining verification work.',
@@ -45,13 +64,29 @@ export const ETHICAL_ASSESSMENT: Course = {
   }],
 };
 
-const objectives = [
+const objectives: readonly (readonly [string, string, string, string])[] = [
+  ['eth-scope', 'assessment-scope', 'scope', 'Confirm the active scope before opening assigned records.'],
+  ['eth-scope', 'assessment-scope', 'sources', 'Read each original record using the authorized reviewer account.'],
+  ['eth-recon', 'assessment-inventory', 'scope', 'Confirm the active scope before opening assigned records.'],
+  ['eth-recon', 'assessment-inventory', 'sources', 'Read each original record using the authorized reviewer account.'],
+  ['eth-report', 'assessment-retest', 'scope', 'Confirm the active scope before opening assigned records.'],
+  ['eth-report', 'assessment-retest', 'sources', 'Read each original record using the authorized reviewer account.'],
   ['eth-scope', 'assessment-scope', 'asset', 'Identify the owner-approved target.'],
   ['eth-scope', 'assessment-scope', 'method', 'Identify the authorized collection method.'],
   ['eth-scope', 'assessment-scope', 'exception', 'Escalate an unsigned change of scope.'],
   ['eth-recon', 'assessment-inventory', 'address', 'Identify the current address from time-bounded evidence.'],
   ['eth-recon', 'assessment-inventory', 'identity', 'Join records using the hardware identity.'],
   ['eth-recon', 'assessment-inventory', 'discrepancy', 'Explain the discrepancy between current and historical records.'],
+  ...reviewLessons.flatMap(item => {
+    const lesson = 'assessment-' + item.id.slice(4);
+    return [
+      [item.id, lesson, 'scope', 'Confirm the mandate and integrity of the assigned observations.'],
+      [item.id, lesson, 'findings', 'Classify the original evidence in ' + item.topic.toLowerCase() + '.'],
+      [item.id, lesson, 'limits', 'Enforce the specific admission limits in the owner’s mandate.'],
+      [item.id, lesson, 'service', 'Verify the required level of legitimate activity after the control change.'],
+      [item.id, lesson, 'handoff', 'Cite a changed observation and a working positive control in the saved retest.'],
+    ] as const;
+  }),
   ['eth-report', 'assessment-retest', 'disposition', 'Report the verified extent of remediation.'],
   ['eth-report', 'assessment-retest', 'evidence', 'Cite the record that verifies the access-control retest.'],
   ['eth-report', 'assessment-retest', 'follow-up', 'Identify the untested node and the roles to retest.'],

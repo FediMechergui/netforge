@@ -13,6 +13,7 @@
  *    passive-interface <if> | passive-interface default   (`no passive-interface <if>` exempts a port from default)
  *    metric weights 0 <k1> <k2> <k3> <k4> <k5>
  *    maximum-paths <1-4>                           default 4 (D8)
+ *    offset-list <acl|0> in|out <offset> [<if>]   standard ACL against the route network
  *    no auto-summary                               accepted, ignored: automatic summarisation is off (D26)
  *   interface <if>
  *    delay <1-16777215>                            tens of µs
@@ -34,8 +35,9 @@ import type { Ipv4Address } from '../../contracts/addr.js';
 import { ipv4ToU32, isIpv4, maskToPrefixLen, networkOf, u32ToIpv4 } from '../../contracts/addr.js';
 import type { ConfigNode } from '../../contracts/config.js';
 import type { PortId } from '../../contracts/ids.js';
-import { EIGRP_HELLO_S, EIGRP_HOLD_S } from '../../contracts/pdu.js';
+import { EIGRP_HELLO_S, EIGRP_HOLD_S, EIGRP_OFFSET_MAX } from '../../contracts/pdu.js';
 import { configTextLinesOf } from '../../cli/config-text.js';
+import { aclPermits, isStandardAclNumber, readStandardAcls, type StandardAcl } from '../../core/acl.js';
 import { EIGRP_DEFAULT_K_VALUES, type EigrpKValues } from './metric.js';
 
 /** `maximum-paths` when the line is absent (D8: default 4). */
@@ -46,6 +48,33 @@ export const EIGRP_MAXIMUM_PATHS_MAX = 4;
 export const EIGRP_DEFAULT_VARIANCE = 1;
 /** IOS-compatible upper bound for the unequal-cost multiplier. */
 export const EIGRP_VARIANCE_MAX = 128;
+
+export interface EigrpOffset {
+  readonly acl: string;
+  readonly direction: 'in' | 'out';
+  readonly offset: number;
+  readonly iface?: PortId;
+  readonly list?: StandardAcl;
+}
+
+export function eigrpOffsetAcl(name: string): string | undefined {
+  if (name === '0' || isStandardAclNumber(name)) return String(Number(name));
+  return /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(name) ? name : undefined;
+}
+
+/** An interface match overrides a process-wide match. A denied network skips the offset. */
+export function eigrpOffsetFor(offsets: readonly EigrpOffset[] | undefined, prefix: string, direction: 'in' | 'out', iface: PortId): number {
+  if (!offsets?.length) return 0;
+  const network = prefix.split('/')[0]!;
+  let fallback = 0;
+  for (const policy of offsets) {
+    if (policy.direction !== direction || (policy.iface !== undefined && policy.iface !== iface)) continue;
+    if (policy.acl !== '0' && !aclPermits(policy.list, network)) continue;
+    if (policy.iface === iface) return policy.offset;
+    fallback = policy.offset;
+  }
+  return fallback;
+}
 /** Stub route types. Static and redistributed routes are represented for configuration interoperability. */
 export type EigrpStubRouteType = 'connected' | 'static' | 'summary' | 'redistributed';
 /** EIGRP stub route advertisement policy. `receiveOnly` means no route categories are advertised. */
@@ -85,6 +114,7 @@ export interface EigrpProcessConfig {
   readonly maximumPaths: number;
   /** Unequal-cost successors must pass the feasibility condition and this metric multiplier. */
   readonly variance?: number;
+  readonly offsets?: readonly EigrpOffset[];
   /** Advertise only configured stub route categories and signal query-boundary status to peers. */
   readonly stub?: EigrpStubConfig;
 }
@@ -174,6 +204,8 @@ export function readEigrpProcess(root: ConfigNode): EigrpProcessConfig | undefin
   let kValues: EigrpKValues = EIGRP_DEFAULT_K_VALUES;
   let maximumPaths = EIGRP_DEFAULT_MAXIMUM_PATHS;
   let variance = EIGRP_DEFAULT_VARIANCE;
+  const offsets = new Map<string, EigrpOffset>();
+  let lists: Map<string, StandardAcl> | undefined;
   let stub: EigrpStubConfig | undefined;
   for (const l of configTextLinesOf(root)) {
     const t = l.tokens;
@@ -223,6 +255,16 @@ export function readEigrpProcess(root: ConfigNode): EigrpProcessConfig | undefin
         if (m !== undefined) maximumPaths = m;
         break;
       }
+      case 'offset-list': {
+        const acl = eigrpOffsetAcl(t[1] ?? '');
+        const direction = t[2];
+        const offset = intIn(t[3], 0, EIGRP_OFFSET_MAX);
+        const iface = t[4];
+        if (acl === undefined || (direction !== 'in' && direction !== 'out') || offset === undefined || t.length > 5) break;
+        const list = acl === '0' ? undefined : (lists ??= readStandardAcls({ root })).get(acl);
+        offsets.set(direction + '/' + (iface ?? ''), { acl, direction, offset, ...(iface && { iface }), ...(list && { list }) });
+        break;
+      }
       case 'variance': {
         const v = intIn(t[1], 1, EIGRP_VARIANCE_MAX);
         if (v !== undefined) variance = v;
@@ -233,7 +275,12 @@ export function readEigrpProcess(root: ConfigNode): EigrpProcessConfig | undefin
     }
   }
   if (as === undefined) return undefined;
-  return { as, ...(routerId !== undefined ? { routerId } : {}), networks, passiveDefault, passiveInterfaces, activeInterfaces, kValues, maximumPaths, ...(variance !== EIGRP_DEFAULT_VARIANCE ? { variance } : {}), ...(stub !== undefined ? { stub } : {}) };
+  return {
+    as, ...(routerId !== undefined ? { routerId } : {}), networks, passiveDefault, passiveInterfaces, activeInterfaces, kValues, maximumPaths,
+    ...(variance !== EIGRP_DEFAULT_VARIANCE ? { variance } : {}),
+    ...(stub !== undefined ? { stub } : {}),
+    ...(offsets.size > 0 ? { offsets: [...offsets.values()] } : {}),
+  };
 }
 
 /** The EIGRP lines of every interface section of `root`, for the process's AS (hello and hold defaults filled). */

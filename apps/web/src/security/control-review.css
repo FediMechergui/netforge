@@ -1,0 +1,76 @@
+.control-review {
+  container-type: inline-size;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  padding: 4px 2px 18px;
+}
+.control-review p { max-width: 68ch; margin: 4px 0 10px; text-wrap: pretty; }
+.control-review header { padding-block: 4px 10px; }
+.control-review header span, .control-record, .control-measure strong {
+  font: 12px/1.5 var(--mono);
+  color: var(--text-dim);
+}
+.control-review header h3 { margin: 4px 0 8px; font-size: 18px; letter-spacing: -.025em; text-wrap: balance; }
+.control-review fieldset { min-width: 0; border: 0; margin: 0; background: var(--panel-2); padding: 12px; }
+.control-review legend { float: left; font-weight: 600; margin-bottom: 8px; padding: 0; }
+.control-options { clear: both; display: grid; gap: 6px; }
+.control-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-inline-start: 2px solid var(--border);
+  cursor: pointer;
+  transition: background-color .15s;
+}
+.control-options input { margin: 3px 0 0; accent-color: var(--accent); }
+.control-options label:hover, .control-options label:focus-within { background: var(--bg); }
+.control-options label:has(:checked) {
+  border-inline-start-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.control-count, .control-actions, .control-review footer {
+  display: flex;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-block: 12px 4px;
+}
+.control-count, .control-review footer { justify-content: space-between; margin-top: 18px; }
+.control-review progress { width: 100%; height: 4px; display: block; accent-color: var(--accent); }
+.control-review .control-caption { margin: 10px 0; }
+.control-review .control-caption, .control-review footer, .control-actions span, .control-note span,
+.control-count span, .control-measure span { color: var(--text-dim); font-size: 12px; font-weight: 400; }
+.control-records { padding: 0; margin: 0 0 16px; list-style: none; }
+.control-records li {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  padding: 12px 0;
+  border-block-start: 1px solid var(--border);
+}
+.control-records li:last-child { border-block-end: 1px solid var(--border); }
+.control-records p { margin: 0 0 6px; }
+.control-record, .control-measure { display: flex; align-items: baseline; gap: 8px; }
+.control-record strong, .control-measure strong { font-weight: 600; color: var(--text); }
+.control-measure strong { font-size: 14px; white-space: nowrap; }
+.control-measure[data-changed=true] strong { color: var(--accent); }
+.control-review select, .control-review textarea {
+  min-width: 0; max-width: 100%; background: var(--bg); color: var(--text);
+  font: inherit; padding: 6px; border: 1px solid var(--border); border-radius: 4px;
+}
+.control-review textarea { width: 100%; resize: vertical; box-sizing: border-box; }
+.control-note { display: grid; gap: 5px; font-weight: 600; }
+.control-review [role=status]:not(:empty) { display: block; margin-top: 8px; }
+.control-reopen { background: none; border: 0; color: var(--text-dim); text-decoration: underline;
+  text-underline-offset: 3px; font: inherit; padding: 6px 0; margin-top: 8px; cursor: pointer; }
+.control-reopen:hover { color: var(--text); }
+.control-review :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@container (min-width: 460px) {
+  .control-records li { grid-template-columns: 78px minmax(0, 1fr) minmax(92px, 23%); gap: 12px; }
+  .control-record, .control-measure { flex-direction: column; gap: 3px; }
+  .control-record span { font: 11px/1.5 var(--mono); }
+  .control-measure { align-items: flex-end; text-align: right; }
+  .control-options { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}

@@ -10,6 +10,7 @@ import {endpointFixture} from '../../../packages/engine/test/security.endpoint-f
 import { ETHICAL_ASSESSMENT_LABS } from '../../../packages/engine/src/sim/scenarios/ethical-assessment.js';
 import { socEvidence } from '../../../packages/engine/src/sim/scenarios/soc-evidence.js';
 import { incidentLabs } from '../../../packages/engine/src/sim/scenarios/soc-incidents.js';
+import controls from '../../../packages/engine/test/fixtures/control-reviews.json';
 import shifts from '../../../packages/engine/test/fixtures/soc-shifts.json';
 
 function recording(doc:LabDocument){
@@ -84,6 +85,31 @@ describe('recorded input evidence',()=>{
     expect(()=>parseEvidence({...evidence,at:{dispatched:1_000_001,now:evidence.at.now}})).toThrow();
     const hostile=JSON.parse(JSON.stringify(evidence));hostile.journal.entries.unshift({at:{dispatched:0,now:0},traceHead:0,op:{op:'injectFault',at:0,fault:{id:'forged',kind:'power-loss',target:{device:'d_1'}}}});
     expect(()=>replayEvidence(doc,hostile,evidence.topology)).toThrow(/faults/);
+  });
+  for (const row of controls) it('verifies the saved control review for ' + row.id + ' from the original journal', async () => {
+    const document = parseLabDocument(labDocumentOf(ETHICAL_ASSESSMENT_LABS.find(lab => lab.name === row.id)!));
+    const sim = createSimulation({ seed: document.meta.seed });
+    sim.loadTopology(document.topology);
+    sim.runToIdle();
+    expect(sim.securityCommand({ kind: 'range.accept', actor: 'reviewer', version: 1, confirmation: true }).ok).toBe(true);
+    for (const command of ['assess open', 'assess test ' + row.controls, `assess save ${row.controls} ${row.labels} "${row.reason}" -`, 'assess open']) {
+      const result = sim.securityCommand({ kind: 'range.start', actor: 'reviewer', source: 'review', target: 'review',
+        family: 'endpoint-command', input: { command } });
+      expect(result.ok, command).toBe(true);
+    }
+    const topology = sim.exportTopology(), evidence = { topology, journal: sim.journal(), at: sim.position() };
+    const content = { ...contentFixture(), document, solution: topology, hints: [] };
+    const report = validateContent({ ...content, solutionEvidence: evidence });
+    expect(report.ready, report.issues.join(' ')).toBe(true);
+    expect(await engineOperation('grade', { content, topology, evidence })).toMatchObject({
+      score: 100, total: 100, evidence: { kind: 'replayed-input-journal' },
+    });
+    const altered = structuredClone(topology);
+    const endpoint = altered.devices.find(device => device.id === 'review')!.endpoint!;
+    if (!('fixture' in endpoint)) throw new Error('Expected a checkpoint in the submitted topology.');
+    const record = endpoint.fixture.files.find(file => file.path === '/report/retest.json')!;
+    record.content = 'manually replaced';
+    expect(() => replayEvidence(document, evidence, altered)).toThrow(/does not match/);
   });
   for (const row of shifts) it('publishes and replays the reviewed case for ' + row.lab, async () => {
     const document = parseLabDocument(labDocumentOf(incidentLabs.find(lab => lab.name === row.lab)!));

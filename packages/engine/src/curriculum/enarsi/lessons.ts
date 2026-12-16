@@ -4,7 +4,7 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
   {
     id: 'enarsi-eigrp',
     title: 'Advanced EIGRP',
-    summary: 'Apply DUAL feasibility, unequal-cost sharing, query boundaries and route summarization.',
+    summary: 'Apply DUAL feasibility, unequal-cost sharing, query boundaries, route summarization and selective metric offsets.',
     lessons: [
       {
         id: 'enarsi-eigrp-dual',
@@ -42,6 +42,11 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
         estimatedMinutes: 30,
         topic: 'Advanced EIGRP',
       },
+      {
+        id: 'enarsi-eigrp-policy', title: 'Share a branch summary across unequal links',
+        outcome: 'Limit branch queries, adjust the cost of one advertisement and prove the leased path still qualifies for unequal sharing.',
+        theory: '', lab: 'enarsi-eigrp-policy', estimatedMinutes: 35, topic: 'Advanced EIGRP',
+      },
     ],
   },
   {
@@ -49,6 +54,9 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
     summary: 'Trace the selected route to an outgoing link and diagnose how its next hop changes during an outage.',
     lessons: [{ id: 'enarsi-rib', title: 'Repair a recursive route to headquarters',
       outcome: 'Distinguish candidates from installed routes, fix a self-referencing next hop and verify withdrawal after the last resolver disappears.',
-      theory: '', lab: 'enarsi-rib', estimatedMinutes: 28, topic: 'Route selection and recursion' }],
+      theory: '', lab: 'enarsi-rib', estimatedMinutes: 28, topic: 'Route selection and recursion' },
+      { id: 'enarsi-suboptimal', title: 'Separate application and replication paths',
+        outcome: 'Diagnose a valid but undesirable route, scope outbound costs by service and prove both standby circuits remain usable.',
+        theory: '', lab: 'enarsi-suboptimal', estimatedMinutes: 30, topic: 'Route selection and recursion' }],
   },
 ];

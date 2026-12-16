@@ -28,7 +28,8 @@ export async function checkConsoleLabs(labs) {
       await page.getByRole('button', { name: 'Open the lab', exact: true }).click();
       const check = page.getByRole('button', { name: 'Check my work', exact: true });
       await check.click();
-      await page.getByText('Checked: 0 of 100 points.', { exact: true }).waitFor();
+      const initial = lab.initialPoints ?? 0;
+      await page.getByText(`Checked: ${initial} of 100 points.`, { exact: true }).waitFor();
       const idle = page.getByRole('group', { name: 'Playback', exact: true }).getByRole('button', { name: 'Run to idle' });
       if (await idle.isEnabled()) await idle.click();
       for (const [name, commands] of Object.entries(lab.commands)) {
@@ -44,10 +45,13 @@ export async function checkConsoleLabs(labs) {
           await page.keyboard.type(command);
           await page.keyboard.press('Enter');
         }
-        for (const command of ['enable', 'configure terminal', ...commands, 'end']) await send(command);
+        const host = lab.hosts?.includes(name);
+        const lines = host ? commands : ['enable', 'configure terminal', ...commands, 'end'];
+        for (const command of lines) await send(command);
         if (lab.settleBeforeConfirmation) {
-          await send('show clock');
-          await terminal.getByText(name + '#show clock', { exact: false }).first().waitFor();
+          const barrier = host ? 'ipconfig' : 'show clock';
+          await send(barrier);
+          await terminal.getByText(host ? barrier : name + '#' + barrier, { exact: false }).first().waitFor();
           await idle.click();
         }
         await send(show);
@@ -60,7 +64,7 @@ export async function checkConsoleLabs(labs) {
       await page.getByText(/^Checked: \d+ of 100 points\.$/).waitFor();
       assert.match(await page.locator('.dock-panel').filter({ has: check }).innerText(), /Checked: 100 of 100 points\./);
       assert.deepEqual(errors, []);
-      console.log(`${lab.title}: 0/100 at entry, 100/100 after console configuration.`);
+      console.log(`${lab.title}: ${initial}/100 at entry, 100/100 after console configuration.`);
       await page.close();
     }
   } finally {

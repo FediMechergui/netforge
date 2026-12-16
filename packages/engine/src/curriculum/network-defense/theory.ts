@@ -17,7 +17,7 @@ export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
     '',
     '## What the checks prove',
     '',
-    'A successful TCP connection from each client to SRV proves that the shared route and the return path still work. A successful C-to-D check proves that members of one community can communicate. Failed A-to-B, A-to-C, and C-to-E checks must show a VLAN filter at SW1; a disconnected cable or a stopped endpoint is not isolation.',
+    'A successful TCP connection from each client to SRV proves that the shared route and the return path still work. A successful C-to-D check proves that members of one community can communicate. With empty ARP caches, A cannot resolve B or C, and C cannot resolve E. The switch limits who receives each ARP request. Compare those failures with the permitted paths so that a disconnected endpoint cannot pass as an isolated host.',
     '',
     '## Boundaries and common mistakes',
     '',

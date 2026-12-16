@@ -68,7 +68,7 @@ describe('P4 Security Operations: endpoint process triage', () => {
     expect(lessons.every((lesson) => lesson.theory.trim().length > 0 && lesson.lab !== undefined)).toBe(true);
     expect(SECURITY_OPERATIONS_LABS.map((lab) => lab.name)).toEqual(lessons.map((lesson) => lesson.lab));
     expect(SCENARIOS.filter((scenario) => scenario.course === 'Security operations')).toEqual(SECURITY_OPERATIONS_LABS);
-    expect(SECURITY_OPERATIONS_OBJECTIVES).toHaveLength(56);
+    expect(SECURITY_OPERATIONS_OBJECTIVES).toHaveLength(57);
     expect(new Set(SECURITY_OPERATIONS_OBJECTIVES.map((objective) => objective.id)).size).toBe(SECURITY_OPERATIONS_OBJECTIVES.length);
     for (const objective of SECURITY_OPERATIONS_OBJECTIVES) {
       const lesson = lessons.find((candidate) => candidate.id === objective.lesson);

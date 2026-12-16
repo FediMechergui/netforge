@@ -159,6 +159,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -412,6 +413,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -648,6 +650,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -884,6 +887,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -1099,6 +1103,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -2447,6 +2452,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -2776,6 +2782,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -3105,6 +3112,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -3434,6 +3442,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -4110,6 +4119,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -4331,6 +4341,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -5097,6 +5108,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],
@@ -5332,6 +5344,7 @@
       "metric",
       "network",
       "no",
+      "offset-list",
       "passive-interface",
       "variance"
     ],

@@ -1,5 +1,7 @@
 import type { EndpointFile, EndpointFixture } from '../../contracts/security.js';
 import type { LabAssertion, ScenarioInfo } from '../../contracts/scenario.js';
+import { controlStudy, observationPath, reportPath } from '../../security/control-review.js';
+import { reviewCases, type ReviewCase } from '../../security/retest-cases.js';
 import { HOUR } from '../../contracts/time.js';
 import { device, PC, topology } from './kit.js';
 
@@ -119,4 +121,61 @@ function exercise(item: AssessmentCase): ScenarioInfo {
   };
 }
 
-export const ETHICAL_ASSESSMENT_LABS: readonly ScenarioInfo[] = cases.map(exercise);
+/** Each scenario is an offline control comparison. Only the assigned reviewer can issue receipts. */
+function retestLab(item: ReviewCase): ScenarioInfo {
+  const name = item.id;
+  const purpose = 'Review the supplied records at REVIEW. The engagement excludes PAYROLL and any live network activity.';
+  const original = JSON.stringify(controlStudy(item));
+  const assignment: AssessmentCase = {
+    name, title: item.title, seed: item.seed, topic: item.topic, purpose,
+    documents: { 'observations.json': original }, decisions: [],
+  };
+  const base = exercise(assignment);
+  const expr = (source: string): LabAssertion => ({ kind: 'expression', source });
+  const host = "endpoint('REVIEW')";
+  const current = host + ".events.filter(e => e.outcome === 'allowed' && e.target === '" + reportPath +
+    "' && (e.action === 'assess.save' || e.action === 'file.write' || e.action === 'file.remove'))";
+  const verified = (part: string) => [
+    expr(`(${current}.map(e => e.action).at(-1) ?? '') === 'assess.save'`),
+    expr(`(${current}.map(e => e.reason).at(-1) ?? '').includes(' ${part} ')`),
+  ];
+  const tasks = [
+    { id: 'scope', title: 'Review the approved source', description: 'Accept the scope and open the complete record set with the assigned account.', points: 10,
+      assertions: [expr('range().scopeAccepted === true'), expr(`${host}.events.some(e => e.actor === 'reviewer' && e.action === 'assess.open' && e.outcome === 'allowed' && e.reason === '${name}')`),
+        expr(`${host}.fixture.files.some(f => f.path === '${observationPath}' && f.content === ${JSON.stringify(original)})`)] },
+    { id: 'findings', title: 'Classify the original observations', description: 'Identify the finding in each row before applying any controls.',
+      points: 25, assertions: verified('findings'), hint: 'Use the original observation, including the time, even after the retest changes the outcome.' },
+    { id: 'limits', title: 'Contain the policy exception', description: 'The saved retest meets every upper limit in the mandate.',
+      points: 25, assertions: verified('limits'), hint: 'Compare the result for each exception with the approved amount. A change of label cannot adjust delivery.' },
+    { id: 'service', title: 'Preserve the required service', description: 'All approved activity remains available in the retest.',
+      points: 25, assertions: verified('service'), hint: 'Check each authorized row. A broad rule can silently suppress required activity.' },
+    { id: 'handoff', title: 'Document a change and a positive control', description: 'Save a current report citing a changed record and an unaffected record with positive delivery.',
+      points: 15, assertions: verified('handoff'), hint: 'Include both record IDs and explain the comparison. Your instructor can review the reasoning in the report.' },
+  ];
+  return {
+    ...base, description: item.outcome, difficulty: 2, estimatedMinutes: 24, labType: 'troubleshoot', tasks,
+    tags: ['assessment', 'defense', 'retest'], objectives: tasks.map(task => task.title),
+    instructions: [
+      '## Assignment', item.mandate, purpose,
+      '## Inspect the baseline',
+      'Open REVIEW → Desktop → Endpoint workspace. Accept the scope and select Control review. Open the records. Classify the original finding for every row. The observations are retained school examples.',
+      '## Test a change',
+      'Select a control and run the retest. Compare the delivered ' + item.unit + ' before and after. Try a different combination and watch for service loss. Each run starts with the same evidence and uses only these observations.',
+      '## Give the owner a handoff',
+      'Explain one change and one unaffected, working service. Cite both record IDs in the reason and mention a remaining limitation. Save the report. The latest saved version is graded. Reopen the records to inspect or download a verified copy.',
+    ].join('\n\n'),
+    build() {
+      const world = base.build();
+      const review = world.devices.find(device => device.id === 'review')!;
+      const endpoint = fixture(assignment);
+      review.endpoint = { ...endpoint, files: [...endpoint.files, {
+        path: reportPath, kind: 'file', owner: 'reviewer', group: 'reviewers', mode: 0o600,
+        classification: 0, content: '', acl: [], quarantined: false,
+      }] };
+      world.objectives = tasks.map(task => task.title);
+      return world;
+    },
+  };
+}
+
+export const ETHICAL_ASSESSMENT_LABS: readonly ScenarioInfo[] = [...cases.slice(0, 2).map(exercise), ...reviewCases.map(retestLab), exercise(cases[2]!)];

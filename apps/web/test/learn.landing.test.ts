@@ -124,10 +124,10 @@ describe('the landing page', () => {
     expect(t).toContain(ccna3.description);
   });
 
-  it('opens the assessment course with its three graded exercises', () => {
+  it('opens the assessment course with its twelve graded exercises', () => {
     const course = courseById('ethical-hacker')!;
     expect(courseMark(course)).toEqual({ glyph: '◴', label: 'in progress' });
-    expect(courseFacts(course)).toMatchObject({ modules: 1, lessons: 3, labs: 3 });
+    expect(courseFacts(course)).toMatchObject({ modules: 3, lessons: 12, labs: 12 });
     const html = renderToStaticMarkup(createElement(Landing, { courses: [course], onOpenCourse: noop, onOpenSandbox: noop }));
     expect(text(html)).toContain('Start P4 · assessment');
   });

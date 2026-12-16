@@ -49,6 +49,20 @@ Migrations run separately from API startup. They acquire migration and backup lo
 to already applied migrations and create an application role without superuser or row-policy bypass privileges.
 The example seed is repeatable and refuses production mode. It does not reset existing account roles or classes.
 
+## Verify course grading
+
+For a release check, build the platform and its matching grading image from the same checkout. With Node 24, Docker and the workspace dependencies installed, run these commands at the repository root.
+
+```powershell
+npm run build -w @netforge/platform
+docker compose build grader
+node apps/platform/scripts/verify-course-grades.mjs
+```
+
+The walkthrough checks every published cybersecurity and CCNP lesson lab. It grades the initial state and the reference solution in separate disposable containers with networking disabled. Each job receives the published tasks, submitted topology and action journal. The script checks the replay result against the simulator for each task and the total. It fails when a new lab lacks a walkthrough, the starting state earns full credit or the reference solution loses points. It uses no student data and writes no grades to the school database.
+
+To repeat only selected labs, append their IDs to the command, for example `node apps/platform/scripts/verify-course-grades.mjs soc-router-export enarsi-eigrp-summary`. The [browser checks](DEPLOYMENT-RENDER.md#verify-a-release) can also target the local web service by setting `NETFORGE_QA_URL` to its address.
+
 ## Direct local development
 
 Node 24 is used by the container and supports the platform's TypeScript entry points. Install workspace dependencies,

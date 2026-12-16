@@ -14,7 +14,7 @@ export function endpointCommandDriver(endpoints:ReadonlyMap<string,SecurityEndpo
     if(!endpoint||!context.principal)return {finished:{success:false,reason:'This actor has no endpoint identity on the selected target.'}};
     endpoint.advance(context.now);const shell=new EndpointShell(endpoint,context.principal,input.cwd),result=shell.execute(input.command);
     // Structured desk results must survive the per-record limit, including long case histories.
-    if (result.ok && result.output.length > 4000 && /^\s*siem\s+(desk|detect|inspect|report)\s/.test(input.command)) {
+    if (result.ok && result.output.length > 4000 && /^\s*(?:siem\s+(?:desk|detect|inspect|report)\s|assess\s)/i.test(input.command)) {
       const evidence: NonNullable<RangeStep['evidence']>[number][] = [];
       for (let start = 0; start < result.output.length; start += 4000) {
         evidence.push({ device: context.action.target, kind: 'incident-part', message: result.output.slice(start, start + 4000),

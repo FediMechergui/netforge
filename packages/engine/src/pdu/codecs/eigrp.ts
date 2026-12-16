@@ -8,7 +8,8 @@
  *   0x0102 IPv4 internal route (25 + n) — `nextHop(4) delay(4) bandwidth(4) mtu(3) hops(1) reliability(1) load(1)
  *          tag(1)=0 flags(1)=0 prefixLength(1) destination(n = ceil(prefixLength / 8))`, one per `routes` entry
  *  • `routes` holds 'prefix/len,delayUs,bwKbps,mtu,hops,rel,load,nextHop' entries joined by ';'. On the wire the delay
- *    is the RFC's scaled value floor(delayUs / 10) × 256 (0xffffffff for 'inf', an unreachable route) and the bandwidth
+ *    is the RFC's scaled value floor(delayUs / 10) × 256 (0xffffffff for 'inf', an unreachable route).
+ *    'scaled:N' preserves all low bits when a metric offset adds a fraction of a delay unit. The bandwidth is
  *    floor(10⁷ / bwKbps) × 256 (0 for 0 kb/s); decode inverts both: delayUs = floor(delay / 256) × 10 and bwKbps =
  *    floor(10⁷ / floor(bandwidth / 256)). A bandwidth read back may differ from the one sent (7000 kb/s reads 7002),
  *    but floor(10⁷ / bwKbps) — the only thing the metric uses (D26) — is exactly the sender's, and re-encoding
@@ -89,7 +90,7 @@ function decodeRoute(bytes: Uint8Array, v: number, len: number): string | undefi
   dest.set(bytes.subarray(v + 21, v + 21 + prefixBytes(plen)));
   const inv = Math.floor(bw / SCALE);
   const bwKbps = inv === 0 ? 0 : Math.floor(BW_NUMERATOR / inv);
-  const delayText = delay === EIGRP_WIRE_DELAY_INFINITE ? 'inf' : String(Math.floor(delay / SCALE) * 10);
+  const delayText = delay === EIGRP_WIRE_DELAY_INFINITE ? 'inf' : delay % SCALE ? 'scaled:' + delay : String(Math.floor(delay / SCALE) * 10);
   return `${bytesToIpv4(dest, 0)}/${plen},${delayText},${bwKbps},${mtu},${hops},${rel},${load},${nextHop}`;
 }
 
@@ -193,7 +194,9 @@ function encodeRoute(entry: string): number[] {
   const [prefix, lenText] = parts[0]!.split('/');
   const plen = intPart(entry, lenText ?? '', 32);
   if (prefix === undefined || !isIpv4(prefix)) throw new Error(`eigrp.routes entry "${entry}" has a bad prefix`);
-  const delay = eigrpWireDelay(parts[1] === 'inf' ? 'inf' : intPart(entry, parts[1]!, 0xffffffff));
+  const delay = parts[1]!.startsWith('scaled:')
+    ? intPart(entry, parts[1]!.slice(7), EIGRP_WIRE_DELAY_INFINITE - 1)
+    : eigrpWireDelay(parts[1] === 'inf' ? 'inf' : intPart(entry, parts[1]!, 0xffffffff));
   const bw = eigrpWireBandwidth(intPart(entry, parts[2]!, BW_NUMERATOR));
   const mtu = intPart(entry, parts[3]!, 0xffffff);
   const hops = intPart(entry, parts[4]!, 0xff);

@@ -120,6 +120,27 @@ function processInvestigation(os: EndpointOs, seed: number): ScenarioInfo {
   };
 }
 
+// The school grader replays the lab from its authored seed, including when
+// several investigations start from the same two-host topology.
+function captureSetup(seed: number) {
+  return {
+    seed,
+    build: () => {
+      const world = pcRouterPc();
+      world.seed = seed;
+      const router = world.devices.find((d) => d.id === 'r1')!;
+      router.config = configText([
+        ['hostname R1'],
+        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
+        section('interface GigabitEthernet0/1', ['ip address 10.0.1.254 255.255.255.0', 'no shutdown']),
+      ]);
+      return world;
+    },
+  };
+}
+
+const exportSeed = 42006;
+
 export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
   processInvestigation('linux', 42001),
   processInvestigation('windows', 42002),
@@ -128,7 +149,7 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
     title: 'Reconstruct a captured HTTP conversation',
     description: 'Enable a controlled fixture page, capture its real simulated TCP exchange, and reconstruct the request and response while accounting for capture gaps.',
     category: 'security-lab', labType: 'build', course: 'Security operations',
-    topic: 'Capture and session reconstruction', version: 1, difficulty: 2, estimatedMinutes: 25, seed: 42003,
+    topic: 'Capture and session reconstruction', version: 1, difficulty: 2, estimatedMinutes: 25, ...captureSetup(42003),
     tags: ['security-operations', 'capture-analysis', 'tcp-reassembly', 'http', 'evidence-quality'],
     objectives: ['Reassemble a TCP conversation from captured frames and state what the capture cannot prove.'],
     instructions: [
@@ -145,16 +166,6 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
       '', '## Assessment', '',
       'The grader checks that R1 is configured and independently captures the actual simulated exchange at PC1. It requires the HTTP request and fixture response body to be reconstructed from TCP payload. The stream view also reports sequence gaps and the limits of a capture with no observed gap.',
     ].join('\n'),
-    build: () => {
-      const world = pcRouterPc();
-      const router = world.devices.find((d) => d.id === 'r1')!;
-      router.config = configText([
-        ['hostname R1'],
-        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
-        section('interface GigabitEthernet0/1', ['ip address 10.0.1.254 255.255.255.0', 'no shutdown']),
-      ]);
-      return world;
-    },
     tasks: [
       {
         id: 'enable-fixture-service', title: 'Enable the controlled HTTP fixture', description: 'Start the simulated HTTP listener on R1 and serve the authored incident page.', points: 25,
@@ -188,7 +199,7 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
     title: 'Establish a directional flow baseline',
     description: 'Capture a controlled HTTP exchange and compare the payload-free directional flow summaries at the client interface.',
     category: 'security-lab', labType: 'build', course: 'Security operations',
-    topic: 'Flow-based traffic baselines', version: 1, difficulty: 2, estimatedMinutes: 24, seed: 42004,
+    topic: 'Flow-based traffic baselines', version: 1, difficulty: 2, estimatedMinutes: 24, ...captureSetup(42004),
     tags: ['security-operations', 'flow-analysis', 'capture-statistics', 'tcp', 'evidence-quality'],
     objectives: [
       'Compare forward and reverse transport tuples using captured packet and byte counters.',
@@ -207,16 +218,6 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
       '', '## Assessment', '',
       'The grader independently captures the real simulated HTTP exchange at PC1. It requires a paired forward/reverse TCP flow with enough packets and frame bytes to establish that the fixture responded. Failed requests, a one-sided capture, and capture overflow do not pass.',
     ].join('\n'),
-    build: () => {
-      const world = pcRouterPc();
-      const router = world.devices.find((d) => d.id === 'r1')!;
-      router.config = configText([
-        ['hostname R1'],
-        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
-        section('interface GigabitEthernet0/1', ['ip address 10.0.1.254 255.255.255.0', 'no shutdown']),
-      ]);
-      return world;
-    },
     tasks: [
       {
         id: 'enable-fixture-service', title: 'Prepare the inventory baseline page', description: 'Enable R1 HTTP and add the authored response used for repeatable flow observation.', points: 25,
@@ -241,7 +242,7 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
     title: 'Read an IPFIX template and data record',
     description: 'Build IPFIX v10 template/data messages from a bounded simulated capture and decode them with an offline collector.',
     category: 'security-lab', labType: 'build', course: 'Security operations',
-    topic: 'IPFIX templates and collection', version: 1, difficulty: 2, estimatedMinutes: 28, seed: 42005,
+    topic: 'IPFIX templates and collection', version: 1, difficulty: 2, estimatedMinutes: 28, ...captureSetup(42005),
     tags: ['security-operations', 'ipfix', 'flow-export', 'collector', 'template-lifecycle', 'evidence-quality'],
     objectives: [
       'Identify the ordered IANA information elements in an IPFIX template and matching data record.',
@@ -262,16 +263,6 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
       'The grader independently captures the real HTTP exchange, encodes an IPFIX v10 template and data record using the same ordered field profile, and sends them to a bounded collector. It checks the observation domain, template-before-data order, both TCP directions, packet and IP-octet counters, and retained records.',
       '', '> Fidelity limit: this is an offline IPFIX format and collector exercise over captured flow summaries. It does not configure a router exporter, sampling, UDP transport, or remote collector.',
     ].join('\n'),
-    build: () => {
-      const world = pcRouterPc();
-      const router = world.devices.find((d) => d.id === 'r1')!;
-      router.config = configText([
-        ['hostname R1'],
-        section('interface GigabitEthernet0/0', ['ip address 10.0.0.254 255.255.255.0', 'no shutdown']),
-        section('interface GigabitEthernet0/1', ['ip address 10.0.1.254 255.255.255.0', 'no shutdown']),
-      ]);
-      return world;
-    },
     tasks: [
       {
         id: 'prepare-service', title: 'Prepare the inventory baseline page', description: 'Enable R1 HTTP and publish the authored fixture response.', points: 25,
@@ -306,7 +297,7 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
     title: 'Export sampled router flows to a collector',
     description: 'Configure ingress flow sampling on R1, export real IPFIX v10 messages over simulated UDP, and verify decoded bidirectional records at the remote R2 collector.',
     category: 'security-lab', labType: 'build', course: 'Security operations',
-    topic: 'Router flow export and sampling', version: 1, difficulty: 3, estimatedMinutes: 32, seed: 42006,
+    topic: 'Router flow export and sampling', version: 1, difficulty: 3, estimatedMinutes: 32, seed: exportSeed,
     tags: ['security-operations', 'ipfix', 'router-export', 'sampling', 'udp', 'remote-collector', 'evidence-quality'],
     objectives: [
       'Prepare a controlled web fixture on R2 and configure R2 as a bounded dual-stack IPFIX collector.',
@@ -331,6 +322,7 @@ export const SECURITY_OPERATIONS_LABS: readonly ScenarioInfo[] = [
     ].join('\n'),
     build: () => {
       const world = pcRouterPc();
+      world.seed = exportSeed;
       world.devices.splice(world.devices.findIndex((candidate) => candidate.id === 'pc2'), 1);
       world.links = world.links.filter((candidate) => candidate.id !== 'l_r1_pc2');
       const router = world.devices.find((candidate) => candidate.id === 'r1')!;

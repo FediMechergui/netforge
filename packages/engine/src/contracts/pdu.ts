@@ -700,6 +700,8 @@ export const EIGRP_HELLO_S = 5;
 export const EIGRP_HOLD_S = 15;
 /** @since P3 [C1] The infinite (unreachable) metric, 2³² − 1. */
 export const EIGRP_INFINITY = 0xffff_ffff;
+/** Maximum accepted classic EIGRP offset-list increment. */
+export const EIGRP_OFFSET_MAX = 0x7fff_ffff;
 /** @since P3 [C13] ESP IP protocol number (D27). */
 export const IPPROTO_ESP = 50;
 /** @since P3 [C13] IKE (IKEv2-lite, D27). */

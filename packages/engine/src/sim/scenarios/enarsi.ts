@@ -89,6 +89,7 @@ export const enarsiEigrpVariance: ScenarioInfo = {
 };
 
 /** A branch's stub capability limits its advertisements and keeps core queries out of the spoke domain. */
+const stubSeed = 510;
 export const enarsiEigrpStub: ScenarioInfo = {
   ...ccna3EigrpFeasibleSuccessor,
   name: 'enarsi-eigrp-stub',
@@ -112,7 +113,7 @@ export const enarsiEigrpStub: ScenarioInfo = {
     '## Configure and observe',
     '',
     '1. Configure EIGRP AS 100 on all four routers and describe the R1–R3 circuit as 100 Mb/s with `bandwidth 100000` and `delay 10` at both ends.',
-    '2. Under `router eigrp 100` on R3, enter `eigrp stub`. The default advertises connected and summary route categories. Here only connected networks are simulated; static, redistributed and summary route origins are retained as configuration choices for their later feature units.',
+    '2. Under `router eigrp 100` on R3, enter `eigrp stub`. The default advertises connected and summary route categories. This branch has connected networks and no configured summary. Later exercises combine these categories on both uplinks.',
     '3. On R1, run `show ip eigrp neighbors` and confirm R3 is marked `yes` under Stub. Run `show ip route 10.4.0.0`: R1 reaches R4’s LAN through R2 only because R3 does not transit-advertise that learned route.',
     '4. Enable `debug eigrp fsm` on R1. Shut R1 `GigabitEthernet0/0`, the R2 uplink. R1 withdraws the R4 LAN route and does not enter an active query for it because its only remaining peer is a stub. The destination is now unreachable from R1; restore the interface with `no shutdown` and confirm normal routing returns.',
     '',
@@ -122,6 +123,7 @@ export const enarsiEigrpStub: ScenarioInfo = {
     const base = ccna3EigrpFeasibleSuccessor.build();
     return {
       ...base,
+      seed: stubSeed,
       objectives: ['Form EIGRP neighbours', 'Restrict branch advertisements', 'Keep core queries out of the stub domain'],
       notes: 'A four-router EIGRP topology for teaching branch stub advertisement and query-scope boundaries.',
     };
@@ -176,7 +178,7 @@ export const enarsiEigrpStub: ScenarioInfo = {
     ...baseSolution,
     R3: [...(baseSolution.R3 ?? []), 'router eigrp 100', 'eigrp stub', 'exit'],
   },
-  seed: 510,
+  seed: stubSeed,
 };
 
 const EIGRP_SUMMARY = '10.4.0.0/22';
@@ -191,6 +193,7 @@ function addSummaryLan(base: TopologyDevice): TopologyDevice {
 }
 
 /** Advertise two branch LANs as one interface summary while retaining local connected reachability. */
+const summarySeed = 512;
 export const enarsiEigrpSummary: ScenarioInfo = {
   ...ccna3EigrpFeasibleSuccessor,
   name: 'enarsi-eigrp-summary',
@@ -234,6 +237,7 @@ export const enarsiEigrpSummary: ScenarioInfo = {
     devices.push(device('pc6', PC, 'PC6', 980, 480, pcConfig('PC6', '10.4.2.10', '255.255.255.0', '10.4.2.1')));
     return {
       ...base,
+      seed: summarySeed,
       devices,
       links: [...base.links, link('l_r4_pc5', 'r4', 'GigabitEthernet0/1/1', 'pc5', 'GigabitEthernet0')],
       objectives: ['Summarise two connected branch networks', 'Suppress more-specific advertisements upstream', 'Verify discard and longest-prefix forwarding'],
@@ -293,7 +297,7 @@ export const enarsiEigrpSummary: ScenarioInfo = {
       'interface GigabitEthernet0/0/1', 'ip summary-address eigrp 100 10.4.0.0 255.255.252.0', 'exit',
     ],
   },
-  seed: 512,
+  seed: summarySeed,
 };
 
 const primaryFailure = [{ cut: { a: 'R1', b: 'R2', aPort: 'GigabitEthernet0/0' } }] as const;
@@ -364,4 +368,147 @@ export const enarsiEigrpDual: ScenarioInfo = {
   solution: { R3: ['router eigrp 100', 'no passive-interface GigabitEthernet0/0', 'exit', 'interface GigabitEthernet0/1', 'no delay', 'exit'] },
 };
 
-export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual, enarsiRib];
+/** A live AS with two branch LANs. One exercise uses a leased link, the other two identical circuits. */
+function policyBranch(seed: number, objectives: string[], leased: boolean) {
+  const world = enarsiEigrpSummary.build();
+  world.seed = seed;
+  world.objectives = [...objectives];
+  world.notes = leased
+    ? 'R1–R3 is the 100 Mb/s leased circuit. Both core links must carry the branch aggregate.'
+    : 'Two gigabit circuits carry application and replication traffic. Inspect announcements from the core.';
+  world.devices = world.devices.filter(d => d.id !== 'pc6');
+  for (const router of world.devices) {
+    if (router.type === PC) continue;
+    const lines = router.config!.trimEnd().split(/\r?\n/).slice(0, -1).flatMap(line => {
+      if (line.startsWith('ip route 0.0.0.0 ')) return [];
+      if (leased && ((router.name === 'R1' && line === 'interface GigabitEthernet0/1') ||
+          (router.name === 'R3' && line === 'interface GigabitEthernet0/0'))) return [line, ' bandwidth 100000', ' delay 10'];
+      return [line];
+    });
+    const commands = ['network 10.0.0.0'];
+    if (!leased && router.name === 'R2') commands.push('offset-list 0 out 200 GigabitEthernet0/0');
+    router.config = [...lines, ...section('router eigrp 100', commands), '!', 'end', ''].join('\n');
+  }
+  return world;
+}
+
+const policyObjectives = ['Limit queries to core peers', 'Adjust only the branch aggregate', 'Use both feasible links', 'Recover on the leased link'];
+const secondaryFailure = [{ cut: { a: 'R1', b: 'R3', aPort: 'GigabitEthernet0/1' } }] as const;
+
+export const enarsiEigrpPolicy: ScenarioInfo = {
+  name: 'enarsi-eigrp-policy', title: 'Share a branch summary across unequal links', labType: 'build', category: 'ccnp-lab',
+  course: 'Advanced routing and services', topic: 'Advanced EIGRP', difficulty: 3, estimatedMinutes: 35, seed: 515, version: 1,
+  description: 'Contain branch queries, advertise a single aggregate and adjust the leased path without penalizing unrelated routes.',
+  objectives: policyObjectives,
+  instructions: [
+    '## Branch change request', '',
+    'AS 100 is running. R4 owns the PC4 and PC5 LANs. The core needs a single 10.4.0.0/22 announcement on each uplink and must exclude R4 from transit queries. Keep the existing circuit bandwidths and delays.',
+    '', '## Change one path', '',
+    '1. On R4 set the default EIGRP stub categories. Summarize both LANs on Gi0/0/0 toward R2 and Gi0/0/1 toward R3. Check the stub flags at both core routers.',
+    '2. On R1 record the metrics for 10.4.0.0/22 and the R3–R4 transit network with `show ip eigrp topology all-links`. Select only the summary using standard ACL 15. Apply an inbound offset of 128 on Gi0/1, the leased path. Check the scope with `show ip protocols`.',
+    '3. Check whether the adjusted report from R3 still passes the strict feasibility test. Calculate and set the smallest variance that admits both paths. Inspect `show ip route eigrp`.',
+    '4. Verify that both 10.4.0.10 and 10.4.1.10 respond. Return both links to service before grading. The checker removes one link at a time in separate copies.',
+  ].join('\n'),
+  build: () => policyBranch(515, policyObjectives, true),
+  tasks: [
+    { id: 'contain-queries', title: 'Limit the core query scope', points: 20,
+      description: 'R2 and R3 see a stub on their branch-facing links. R4 advertises connected networks and summaries.',
+      assertions: [
+        { kind: 'process', device: 'R4', process: 'eigrp', path: 'process.stub.routeTypes.0', equals: 'connected' },
+        { kind: 'process', device: 'R4', process: 'eigrp', path: 'process.stub.routeTypes.1', equals: 'summary' },
+        { kind: 'table', device: 'R2', table: 'eigrp-neighbors', where: { address: '10.0.24.4', state: 'up', stub: true }, exists: true },
+        { kind: 'table', device: 'R3', table: 'eigrp-neighbors', where: { address: '10.0.34.4', state: 'up', stub: true }, exists: true },
+      ] },
+    { id: 'scope-offset', title: 'Protect the transit metric', points: 30,
+      description: 'The leased aggregate gains 128 points. The faster path and the R3–R4 transit announcement keep their original metrics.',
+      hint: 'Match the network address 10.4.0.0 with ACL 15. A denied address retains its original metric.',
+      assertions: [
+        { kind: 'process', device: 'R1', process: 'eigrp', path: 'process.offsets.0.acl', equals: '15' },
+        { kind: 'process', device: 'R1', process: 'eigrp', path: 'process.offsets.0.direction', equals: 'in' },
+        { kind: 'process', device: 'R1', process: 'eigrp', path: 'process.offsets.0.iface', equals: 'GigabitEthernet0/1' },
+        { kind: 'process', device: 'R1', process: 'eigrp', path: 'process.offsets.0.offset', equals: 128 },
+        { kind: 'route', device: 'R1', destination: '10.4.0.10', network: EIGRP_SUMMARY, source: 'EIGRP', metric: 3328 },
+        { kind: 'expression', source: "table('R1','eigrp-topology').some(r => r.prefix === '10.0.34.0/24' && (r.successors.some(p => p.nextHop === '10.0.13.3' && p.rd === 2816 && p.metric === 28416) || r.feasible.some(p => p.nextHop === '10.0.13.3' && p.rd === 2816 && p.metric === 28416)))" },
+        { kind: 'expression', source: "table('R1','eigrp-topology').some(r => r.prefix === '10.4.0.0/22' && (r.successors.some(p => p.rd === 3200 && p.metric === 28800) || r.feasible.some(p => p.rd === 3200 && p.metric === 28800)))" },
+      ] },
+    { id: 'unequal-summary', title: 'Install two paths to one aggregate', points: 25, dependsOn: ['scope-offset'],
+      description: 'Admit the feasible alternate using the smallest multiplier and suppress both component routes.',
+      assertions: [
+        { kind: 'config', device: 'R1', path: 'router.eigrp.variance', equals: '9' },
+        { kind: 'route', device: 'R1', destination: '10.4.1.10', network: EIGRP_SUMMARY, source: 'EIGRP', minPaths: 2, nextHop: '10.0.13.3' },
+        { kind: 'table', device: 'R1', table: 'rib', where: { key: '10.4.0.0/24' }, exists: false },
+        { kind: 'table', device: 'R1', table: 'rib', where: { key: '10.4.1.0/24' }, exists: false },
+        { kind: 'table', device: 'R4', table: 'rib', where: { key: EIGRP_SUMMARY, source: 'EIGRP', discard: true }, exists: true },
+      ] },
+    { id: 'branch-survival', title: 'Preserve service through either circuit', points: 25, dependsOn: ['contain-queries', 'unequal-summary'],
+      description: 'Traffic still reaches both real branch LANs on a surviving path. The leased path retains its offset after promotion.',
+      assertions: [
+        { kind: 'connectivity', from: 'R1', to: 'PC5', expect: 'success', after: primaryFailure, settleMs: 500,
+          then: [{ kind: 'route', device: 'R1', destination: '10.4.1.10', source: 'EIGRP', network: EIGRP_SUMMARY, nextHop: '10.0.13.3', metric: 28800 }] },
+        { kind: 'connectivity', from: 'R1', to: 'PC4', expect: 'success', after: secondaryFailure, settleMs: 500,
+          then: [{ kind: 'route', device: 'R1', destination: '10.4.0.10', source: 'EIGRP', network: EIGRP_SUMMARY, nextHop: '10.0.12.2', metric: 3328 }] },
+      ] },
+  ],
+  solution: {
+    R4: ['router eigrp 100', 'eigrp stub', 'exit',
+      'interface GigabitEthernet0/0/0', 'ip summary-address eigrp 100 10.4.0.0 255.255.252.0', 'exit',
+      'interface GigabitEthernet0/0/1', 'ip summary-address eigrp 100 10.4.0.0 255.255.252.0', 'exit'],
+    R1: ['access-list 15 permit host 10.4.0.0', 'router eigrp 100', 'offset-list 15 in 128 GigabitEthernet0/1', 'variance 9', 'exit'],
+  },
+};
+
+const preferenceObjectives = ['Return applications to R2', 'Move replication to R3', 'Prove each standby still works'];
+
+export const enarsiSuboptimal: ScenarioInfo = {
+  name: 'enarsi-suboptimal', title: 'Separate application and replication paths', labType: 'troubleshoot', category: 'ccnp-lab',
+  course: 'Advanced routing and services', topic: 'Route selection and recursion', difficulty: 3, estimatedMinutes: 30, seed: 516, version: 1,
+  description: 'Both destinations respond, but a broad metric change pushes both services onto one circuit. Restore the intended preferences and retain the standby paths.',
+  objectives: preferenceObjectives,
+  instructions: [
+    '## A working network with the wrong paths', '',
+    'Application requests to PC4 (10.4.0.10) belong on R2. Replication traffic to PC5 (10.4.1.10) belongs on R3. Both gigabit circuits are healthy. R1 currently sends both flows through R3. Look up both destinations there, then inspect `show ip protocols` on the two core routers.',
+    '', '## Repair the announcements', '',
+    '1. Find the all-networks offset sent toward R1. On R2 replace it with an outbound rule that adds 200 only to the replication LAN. On R3 add 200 only to the application LAN. Use a standard access list on each router. Both use Gi0/0 to reach R1.',
+    '2. Keep the link costs and all four adjacencies intact. Leave the transit networks and R4-facing announcements unchanged. Compare both reports for each destination in `show ip eigrp topology all-links`.',
+    '3. Verify both preferred next hops and check that each alternate qualifies for immediate promotion. Test each single-link failure separately, restoring the first link before removing the second. Leave both circuits up for the checker.',
+  ].join('\n'),
+  build: () => policyBranch(516, preferenceObjectives, false),
+  tasks: [
+    { id: 'application', title: 'Restore the application route through R2', points: 30,
+      description: 'R2 no longer penalizes the application or transit network. Application traffic takes the original 3328 path.',
+      assertions: [
+        { kind: 'route', device: 'R1', destination: '10.4.0.10', network: '10.4.0.0/24', source: 'EIGRP', nextHop: '10.0.12.2', metric: 3328 },
+        { kind: 'route', device: 'R1', destination: '10.0.24.4', network: '10.0.24.0/24', source: 'EIGRP', nextHop: '10.0.12.2', metric: 3072 },
+        { kind: 'connectivity', from: 'R1', to: 'PC4', expect: 'success' },
+      ] },
+    { id: 'replication', title: 'Keep replication on R3', points: 35,
+      description: 'R2 and R3 each apply a selective outbound rule. The alternate report for each service is 3272, strictly below its best distance.',
+      hint: 'Select the network that should prefer the opposite router. Use the port toward R1 for both outbound rules.',
+      assertions: [
+        ...['R2', 'R3'].flatMap(device => [
+          { kind: 'process' as const, device, process: 'eigrp', path: 'process.offsets.0.direction', equals: 'out' },
+          { kind: 'process' as const, device, process: 'eigrp', path: 'process.offsets.0.iface', equals: 'GigabitEthernet0/0' },
+          { kind: 'process' as const, device, process: 'eigrp', path: 'process.offsets.0.offset', equals: 200 },
+        ]),
+        { kind: 'route', device: 'R1', destination: '10.4.1.10', network: '10.4.1.0/24', source: 'EIGRP', nextHop: '10.0.13.3', metric: 3328 },
+        { kind: 'route', device: 'R1', destination: '10.0.34.4', network: '10.0.34.0/24', source: 'EIGRP', nextHop: '10.0.13.3', metric: 3072 },
+        { kind: 'expression', source: "table('R1','eigrp-topology').some(r => r.prefix === '10.4.0.0/24' && r.feasible.some(p => p.nextHop === '10.0.13.3' && p.rd === 3272 && p.metric === 3528))" },
+        { kind: 'expression', source: "table('R1','eigrp-topology').some(r => r.prefix === '10.4.1.0/24' && r.feasible.some(p => p.nextHop === '10.0.12.2' && p.rd === 3272 && p.metric === 3528))" },
+        { kind: 'connectivity', from: 'R1', to: 'PC5', expect: 'success' },
+      ] },
+    { id: 'standbys', title: 'Promote both standby routes independently', points: 35, dependsOn: ['application', 'replication'],
+      description: 'After either preferred circuit fails the affected service still answers through the other core router at metric 3528.',
+      assertions: [
+        { kind: 'connectivity', from: 'R1', to: 'PC4', expect: 'success', after: primaryFailure, settleMs: 500,
+          then: [{ kind: 'route', device: 'R1', destination: '10.4.0.10', source: 'EIGRP', nextHop: '10.0.13.3', metric: 3528 }] },
+        { kind: 'connectivity', from: 'R1', to: 'PC5', expect: 'success', after: secondaryFailure, settleMs: 500,
+          then: [{ kind: 'route', device: 'R1', destination: '10.4.1.10', source: 'EIGRP', nextHop: '10.0.12.2', metric: 3528 }] },
+      ] },
+  ],
+  solution: {
+    R2: ['access-list 31 permit host 10.4.1.0', 'router eigrp 100', 'no offset-list 0 out 200 GigabitEthernet0/0', 'offset-list 31 out 200 GigabitEthernet0/0', 'exit'],
+    R3: ['access-list 32 permit host 10.4.0.0', 'router eigrp 100', 'offset-list 32 out 200 GigabitEthernet0/0', 'exit'],
+  },
+};
+
+export const ENARSI_LABS: readonly ScenarioInfo[] = [enarsiEigrpVariance, enarsiEigrpStub, enarsiEigrpSummary, enarsiEigrpDual, enarsiEigrpPolicy, enarsiRib, enarsiSuboptimal];

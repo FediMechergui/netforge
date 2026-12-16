@@ -131,3 +131,13 @@ Both labs have reference solutions, eight new task-mapped objectives in total, n
 ### ENARSI DUAL troubleshooting exercise
 
 `enarsi-eigrp-dual` starts with four configured routers. The primary path works, a passive interface prevents the alternate adjacency and an incorrect delay invalidates a feasible successor. After repair, R3 reports 3072 for two prefixes. R1’s feasible distances of 3328 and 3072 lead to immediate promotion for the branch LAN and a query for the transit network. Checks include the pre-failure feasibility classifications and forwarding after removing the primary circuit. Three task-mapped objectives bring the ENARSI inventory to four EIGRP lessons and twelve objectives.
+
+### ENARSI metric policy and retesting — 2026-12-16
+
+Classic IPv4 EIGRP now reads numbered or named standard ACLs, all-networks selection with 0, inbound or outbound increments and an optional interface. Among matching rules, the interface rule has priority. A denied network retains its original metric in the absence of another match. The syntax follows the [EIGRP offset-list command reference](https://www.cisco.com/c/en/us/td/docs/ios/iproute_eigrp/command/reference/ire_book/ire_i1.html). The simulator adds the offset to the scaled delay and preserves fractional units in the existing route TLV. Old vectors retain their original representation. Incoming policy changes reevaluate stored reports. Outgoing policy and ACL edits refresh the peer advertisements. A poisoned route stays unreachable.
+
+The `enarsi-eigrp-policy` lab combines a branch stub, interface summaries, a scoped inbound adjustment and variance. A 128-point increment leaves the alternate report at 3200, below the primary distance of 3328. The alternate costs 28800 and needs a multiplier of nine. A 256-point adjustment fails feasibility even with the highest multiplier. The checker removes each core circuit independently.
+
+The `enarsi-suboptimal` lab starts with two working services sharing the wrong circuit preference. Learners narrow the outbound rules to put each service on its intended circuit. The checker measures both alternatives, unchanged transit metrics and forwarding after each failure. A broad rule can retain service but loses credit for policy scope.
+
+Enterprise Core has 26 task-mapped objectives. Advanced Routing and Services has 22 across seven labs. These additions cover four of the 24 named routing exercises. Named EIGRP, wide metrics, authentication, external routes and IPv6 remain open alongside the other enterprise feature units and P5 gates.

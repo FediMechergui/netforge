@@ -1,0 +1,65 @@
+[
+  {
+    "id": "eth-scanning",
+    "title": "Classify incomplete service observations",
+    "controls": "private",
+    "labels": "reachable,closed,filtered,unknown,reachable,reachable",
+    "reason": "S5 guest portal access ended and S6 catalog service survived. S4 still needs a fresh record."
+  },
+  {
+    "id": "eth-lan-range",
+    "title": "Check the access switch trust boundary",
+    "controls": "binding,services,tagged",
+    "labels": "cam,arp,lease,vlan,tree,routine,routine",
+    "reason": "L3 untrusted offers stopped while L6 authorized distribution stayed available. Other rooms remain unverified."
+  },
+  {
+    "id": "eth-transport-range",
+    "title": "Review transport and reassembly decisions",
+    "controls": "state,consistent",
+    "labels": "state,valid,overlap,stream,valid",
+    "reason": "T3 conflicts were excluded and T2 backup delivery survived. Other circuits still need review."
+  },
+  {
+    "id": "eth-application-range",
+    "title": "Retest portal access and recovery",
+    "controls": "access,temporary",
+    "labels": "anonymous,owner,routine,hold,routine",
+    "reason": "A4 was refused during the hold and A5 returned at expiry. Review other accounts separately."
+  },
+  {
+    "id": "eth-wireless-range",
+    "title": "Resolve a wireless identity alarm",
+    "controls": "validate,channel",
+    "labels": "normal,normal,identity,interference,identity",
+    "reason": "W4 recovered on the spare channel while W1 retained access. A new site survey is still needed."
+  },
+  {
+    "id": "eth-privilege",
+    "title": "Audit a delegated permission chain",
+    "controls": "revoke,chain",
+    "labels": "allowed,allowed,expired,inherited,excluded,allowed",
+    "reason": "P4 inherited rights ended while P6 reading remained available. P5 needs a scope amendment."
+  },
+  {
+    "id": "eth-persistence",
+    "title": "Verify cleanup across a restart",
+    "controls": "unschedule,contain,isolate",
+    "labels": "routine,schedule,process,contact,schedule,routine",
+    "reason": "J5 did not restart and J6 continued. Remote intent remains unknown from these records."
+  },
+  {
+    "id": "eth-exfiltration",
+    "title": "Review outbound data handling",
+    "controls": "resolver,diagnostic,register",
+    "labels": "approved,dns,approved,icmp,approved,https",
+    "reason": "D6 unregistered traffic stopped while D5 backup worked. Payload contents remain unknown."
+  },
+  {
+    "id": "eth-availability",
+    "title": "Restore service within a shared budget",
+    "controls": "quota,owners",
+    "labels": "priority,excess,unassigned,starved,starved",
+    "reason": "Q4 classroom service recovered and Q1 retained eight slots. Later windows remain unverified."
+  }
+]

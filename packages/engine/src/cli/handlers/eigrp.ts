@@ -39,7 +39,7 @@ import { EIGRP_HELLO_S, EIGRP_HOLD_S, EIGRP_INFINITY } from '../../contracts/pdu
 import type { ProcessRequest } from '../../contracts/process.js';
 import type { EigrpNeighborRow, EigrpPath, EigrpStateView, EigrpTopologyRow } from '../../contracts/tables.js';
 import { SEC } from '../../contracts/time.js';
-import { eigrpInterfaceEnabled, eigrpInterfacePassive, readEigrpInterfaces, readEigrpProcess } from '../../protocols/eigrp/config.js';
+import { eigrpInterfaceEnabled, eigrpInterfacePassive, eigrpOffsetAcl, readEigrpInterfaces, readEigrpProcess } from '../../protocols/eigrp/config.js';
 import { eigrpBandwidthKbps, eigrpDelayUs } from '../../protocols/eigrp/metric.js';
 import { fmtSince, table } from '../format.js';
 import { EIGRP_HANDLERS, EIGRP_MODE, EIGRP_TOPOLOGY_ALL_LINKS, EIGRP_TOPOLOGY_VIEW_ARG } from '../grammar/eigrp.js';
@@ -212,6 +212,24 @@ const variance: CommandHandler = (ctx, args, negate) => {
   if (eigrpEntry(ctx) === undefined) return { error: MSG_NO_EIGRP_PROCESS };
   if (negate) return outcomeOf(ctx.config(['variance'], true));
   return outcomeOf(ctx.config(['variance', String(Number(args['multiplier'] ?? ''))], false));
+};
+
+/** One rule per direction and scope. The exact no form preserves rules on other interfaces. */
+const offsetList: CommandHandler = (ctx, args, negate) => {
+  if (eigrpEntry(ctx) === undefined) return { error: MSG_NO_EIGRP_PROCESS };
+  const acl = eigrpOffsetAcl(args['acl'] ?? '');
+  if (!acl) return { error: '% Specify a standard IP access list name, number or 0.' };
+  const direction = args['direction']!;
+  const offset = Number(args['offset']);
+  const iface = args['iface'];
+  const tokens = (name: string, value: number) => ['offset-list', name, direction, String(value), ...(iface ? [iface] : [])];
+  const previous = readEigrpProcess(ctx.running.root)?.offsets?.find((p) => p.direction === direction && p.iface === iface);
+  if (negate && (previous?.acl !== acl || previous.offset !== offset)) return {};
+  if (!negate && previous && (previous.acl !== acl || previous.offset !== offset)) {
+    const error = ctx.config(tokens(previous.acl, previous.offset), true);
+    if (error) return outcomeOf(error);
+  }
+  return outcomeOf(ctx.config(tokens(acl, offset), negate));
 };
 
 /** `eigrp stub` route categories / `eigrp stub receive-only` / `no eigrp stub`. */
@@ -463,6 +481,7 @@ export const eigrpHandlers: Readonly<Record<string, CommandHandler>> = {
   [EIGRP_HANDLERS.eigrpMetricWeights]: metricWeights,
   [EIGRP_HANDLERS.eigrpMaximumPaths]: maximumPaths,
   [EIGRP_HANDLERS.eigrpVariance]: variance,
+  [EIGRP_HANDLERS.eigrpOffsetList]: offsetList,
   [EIGRP_HANDLERS.eigrpStub]: eigrpStub,
   [EIGRP_HANDLERS.eigrpAutoSummary]: autoSummary,
   [EIGRP_HANDLERS.ifDelay]: delay,

@@ -1096,7 +1096,11 @@ export interface TransportProbeView {
 }
 /** @since P3 [C1] StateView kind 'eigrp' (display only). */
 export interface EigrpStateView {
-  process?: { as: number; routerId: Ipv4Address; kValues: readonly number[]; maximumPaths: number; variance?: number; stub?: { receiveOnly: boolean; routeTypes: readonly string[] } };
+  process?: {
+    as: number; routerId: Ipv4Address; kValues: readonly number[]; maximumPaths: number; variance?: number;
+    stub?: { receiveOnly: boolean; routeTypes: readonly string[] };
+    offsets?: readonly { acl: string; direction: 'in' | 'out'; offset: number; iface?: PortId }[];
+  };
   neighbors: readonly { iface: PortId; address: Ipv4Address; holdUntil: SimTime; queue: number; lastSeq: number; stub?: boolean }[];
   active: readonly { prefix: string; since: SimTime; waitingFor: readonly Ipv4Address[] }[];
 }

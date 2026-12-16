@@ -698,7 +698,13 @@ function eigrpProtocolSection(ctx: CommandCtx, cfg: EigrpProcessConfig): string[
   for (const n of cfg.networks) lines.push(`    ${n.address}${n.classful ? ' (classful network)' : ` ${n.wildcard}`}`);
   lines.push(`  Passive interfaces: ${passiveText(cfg.passiveDefault, cfg.passiveInterfaces, cfg.activeInterfaces)}`);
   const paths = sv?.process?.maximumPaths ?? cfg.maximumPaths;
-  lines.push(`  Up to ${paths} equal-cost path${paths === 1 ? '' : 's'} per destination`);
+  if (cfg.variance) lines.push(`  Up to ${paths} feasible paths per destination, variance ${cfg.variance}`);
+  else lines.push(`  Up to ${paths} equal-cost path${paths === 1 ? '' : 's'} per destination`);
+  for (const rule of cfg.offsets ?? []) {
+    const scope = rule.iface ?? 'all interfaces';
+    const match = rule.acl === '0' ? 'all networks' : 'ACL ' + rule.acl + (rule.list ? '' : ' (undefined)');
+    lines.push(`  Metric offset ${rule.direction} +${rule.offset} on ${scope}, ${match}`);
+  }
   const up = rowsOf<EigrpNeighborRow>(ctx, 'eigrp-neighbors')
     .filter((n) => n.state === 'up' && n.as === cfg.as)
     .sort((a, b) => (ipv4ToU32(a.address) >>> 0) - (ipv4ToU32(b.address) >>> 0));

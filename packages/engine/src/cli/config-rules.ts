@@ -143,7 +143,7 @@ export const ROUTER_CHILD_ORDER: readonly string[] = [
  * @since P3 [C1] (§2.16) Canonical order of the children of `router eigrp <as>`: `eigrp router-id`, `metric weights`,
  * `network`, `passive-interface`, `maximum-paths` (keys; `no auto-summary` is accepted and never stored).
  */
-export const EIGRP_CHILD_ORDER: readonly string[] = ['eigrp', 'metric', 'network', 'passive-interface', 'no passive-interface', 'maximum-paths', 'variance'];
+export const EIGRP_CHILD_ORDER: readonly string[] = ['eigrp', 'metric', 'network', 'passive-interface', 'no passive-interface', 'maximum-paths', 'variance', 'offset-list'];
 
 /**
  * @since P3c [S6] (ARCHITECTURE-P3C §5) Canonical order of the children of `ipv6 router ospf <pid>` (mode `config-rtr`):
@@ -590,6 +590,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('metric weights <rest>', EIGRP, 2, 'single'),
   rule('maximum-paths <paths>', EIGRP, 1, 'single'),
   rule('variance <multiplier>', EIGRP, 1, 'single'),
+  // Leave the mandatory increment outside the identity so a global no form is an exact removal.
+  rule('offset-list <acl> <direction> <offset> <rest>', EIGRP, 3, 'multi'),
   rule('eigrp stub <options>', EIGRP, 2, 'single'),
   rule('delay <tens-of-us>', IF, 1, 'single'),
   rule('ip hello-interval eigrp <as> <seconds>', IF, 4, 'single', { group: 'ip' }),

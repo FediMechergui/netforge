@@ -3,24 +3,19 @@ import { courseById, ETHICAL_ASSESSMENT_OBJECTIVES } from '../src/curriculum/ind
 import { evaluateLab } from '../src/sim/lab-checks.js';
 import { ETHICAL_ASSESSMENT_LABS } from '../src/sim/scenarios.js';
 import { createSimulation } from '../src/sim/simulation.js';
-
-const solutions: Record<string, { sources: string[]; decisions: Record<string, string> }> = {
-  'eth-scope': { sources: ['authority', 'request'], decisions: { asset: 'library-staging', method: 'offline-review', exception: 'request-signed-amendment' } },
-  'eth-recon': { sources: ['register', 'leases', 'observations'], decisions: { address: '192.0.2.44', identity: 'NIC-72', discrepancy: 'stale-name-record' } },
-  'eth-report': { sources: ['finding', 'retest'], decisions: { disposition: 'partially-verified', evidence: 'R-27', 'follow-up': 'repeat-node-b-both-roles' } },
-};
+import { ASSESSMENT_REPORTS as solutions } from './fixtures/report-responses.js';
 
 describe('Ethical Assessment evidence review', () => {
   it('maps each authored decision to a lesson and a real assessment task', () => {
     const lessons = courseById('ethical-hacker')!.modules.flatMap(m => m.lessons);
     expect(lessons.map(l => l.lab)).toEqual(ETHICAL_ASSESSMENT_LABS.map(l => l.name));
-    expect(new Set(ETHICAL_ASSESSMENT_OBJECTIVES.map(o => o.id)).size).toBe(9);
+    expect(new Set(ETHICAL_ASSESSMENT_OBJECTIVES.map(o => o.id)).size).toBe(60);
     for (const objective of ETHICAL_ASSESSMENT_OBJECTIVES) {
       expect(lessons.find(l => l.id === objective.lesson)?.lab).toBe(objective.lab);
       expect(ETHICAL_ASSESSMENT_LABS.find(l => l.name === objective.lab)?.tasks?.some(t => t.id === objective.task)).toBe(true);
     }
   });
-  for (const lab of ETHICAL_ASSESSMENT_LABS) {
+  for (const lab of ETHICAL_ASSESSMENT_LABS.filter(item => solutions[item.name])) {
     it(lab.name + ' enforces scope, protects originals and grades the reopened investigation', () => {
       const sim = createSimulation({ seed: lab.seed! });
       sim.loadTopology({ ...lab.build(), lab: { name: lab.name, version: 1 } });

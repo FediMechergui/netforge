@@ -1,5 +1,6 @@
 import {EndpointPolicyTools} from './EndpointPolicyTools';
 import { EndpointLogSearch } from './EndpointLogSearch';
+import { ControlReview } from './ControlReview';
 import { IncidentDesk } from './IncidentDesk';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SecurityCommand,SecurityCommandResult} from '@netforge/engine/contracts';
@@ -12,9 +13,9 @@ import {DeviceGone,useDeviceById,type DesktopAppProps} from '../desktop/shared';
 import {endpointArgument,processDepth,type EndpointDesktopView} from './model';
 import './security.css';
 
-type Pane='terminal'|'processes'|'files'|'services'|'activity'|'search'|'desk';
+type Pane='terminal'|'processes'|'files'|'services'|'activity'|'search'|'desk'|'controls';
 const defaultPanes:readonly Pane[]=['terminal','processes','files','services','activity'];
-const labels:Record<Pane,string>={terminal:'Terminal',processes:'Processes',files:'Files',services:'Services & protection',activity:'Activity',search:'Log search',desk:'Incident desk'};
+const labels:Record<Pane,string>={terminal:'Terminal',processes:'Processes',files:'Files',services:'Services & protection',activity:'Activity',search:'Log search',desk:'Incident desk',controls:'Control review'};
 export function EndpointApp({deviceId}:DesktopAppProps){
   const device=useDeviceById(deviceId),epoch=useStore(s=>s.epoch),reviewing=useStore(s=>isReviewing(s.timeline?.review));
   const [view,setView]=useState<EndpointDesktopView|null>(null),[principal,setPrincipal]=useState<string>(),[pane,setPane]=useState<Pane>('terminal');
@@ -68,7 +69,9 @@ export function EndpointApp({deviceId}:DesktopAppProps){
   if(!device)return <DeviceGone/>;
   if(!view)return <div className="desk-app"><p role="status">{error||'Loading the endpoint workspace…'}</p></div>;
   const actor=view.users.find(user=>user.id===view.principal),administrator=actor?.administrator===true;
-  const panes:readonly Pane[]=pane==='search'||pane==='desk'||view.files.some(file=>file.path.endsWith('.jsonl'))?[...defaultPanes,'search','desk']:defaultPanes;
+  const panes: Pane[] = [...defaultPanes];
+  if (pane==='search'||pane==='desk'||view.files.some(file=>file.path.endsWith('.jsonl'))) panes.push('search','desk');
+  if (pane==='controls'||view.files.some(file=>file.path==='/records/observations.json')) panes.push('controls');
   const blocked=reviewing||busy||!view.powered||!!view.range&&(!view.range.view.scopeAccepted||view.range.view.paused||view.at>=view.range.view.startedAt+view.range.view.duration);
   const prompt=view.os==='windows'?`${cwd??'C:/'}>`:`${view.principal}@${view.hostname}:${cwd??'/'}$`;
   return <div className="desk-app security-endpoint">
@@ -83,6 +86,7 @@ export function EndpointApp({deviceId}:DesktopAppProps){
     <div className="security-tabs" role="tablist" aria-label="Endpoint tools" onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const at=panes.indexOf(pane),index=event.key==='Home'?0:event.key==='End'?panes.length-1:(at+(event.key==='ArrowRight'?1:-1)+panes.length)%panes.length;setPane(panes[index]!);(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index])?.focus();}}>{panes.map(item=><button type="button" key={item} id={`endpoint-tab-${deviceId}-${item}`} role="tab" aria-selected={pane===item} aria-controls={`endpoint-pane-${deviceId}`} tabIndex={pane===item?0:-1} onClick={()=>setPane(item)}>{labels[item]}</button>)}</div>
     <section role="tabpanel" id={`endpoint-pane-${deviceId}`} aria-labelledby={`endpoint-tab-${deviceId}-${pane}`} className="security-pane">
       {pane==='search'&&<EndpointLogSearch key={view.principal} files={view.files} disabled={blocked} run={run}/>}
+      {pane==='controls'&&<ControlReview key={view.principal} disabled={blocked} run={run}/>}
       {pane==='desk'&&<IncidentDesk key={view.principal} files={view.files} disabled={blocked} run={run}/>}
       {pane==='terminal'&&<><p className="desk-note">Type <code>help</code> for this endpoint’s supported commands. File and process actions use the selected account’s permissions.</p><pre ref={terminal} className="security-terminal" role="log" aria-label="Endpoint terminal output" aria-live="polite">{transcript||'Ready. No commands have been run in this window.'}</pre><form className="security-command" onSubmit={event=>{event.preventDefault();void run(line);}}><label htmlFor={`endpoint-command-${deviceId}`}>{prompt}</label><input ref={input} id={`endpoint-command-${deviceId}`} aria-label="Endpoint command" value={line} onChange={event=>setLine(event.target.value)} maxLength={4096} disabled={blocked} autoComplete="off" spellCheck={false}/><button className="btn" disabled={blocked||!line.trim()}>Run</button></form></>}
       {pane==='processes'&&<><div className="security-table"><table className="desk-table"><thead><tr><th>PID / parent</th><th>Executable / account</th><th>State</th><th>Action</th></tr></thead><tbody>{view.processes.map(process=><tr key={process.pid}><td>{process.pid} / {process.parent??'—'}</td><td style={{paddingInlineStart:8+processDepth(process,view.processes)*12}}><code>{process.executable}</code><small>{process.user}{process.service?' · '+process.service:''}</small></td><td>{process.state}</td><td><button className="btn btn-small" disabled={blocked||process.state!=='running'||!administrator&&process.user!==view.principal} onClick={()=>void run(`kill ${process.pid}`)}>Stop</button></td></tr>)}</tbody></table></div><h3>Simulated sockets</h3><div className="security-table"><table className="desk-table"><thead><tr><th>Process</th><th>Local / remote</th><th>Protocol / state</th></tr></thead><tbody>{view.sockets.map(socket=><tr key={socket.id}><td>{socket.pid}</td><td>{socket.localPort} → {socket.remote?`${socket.remote.address}:${socket.remote.port}`:'listener'}</td><td>{socket.protocol} · {socket.state}</td></tr>)}</tbody></table></div>{!view.sockets.length&&<p>No sockets.</p>}</>}

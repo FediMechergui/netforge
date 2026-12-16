@@ -4,6 +4,7 @@ import {ENDPOINT_LIMITS,endpointParent,endpointPath,parseEndpointCheckpoint,pars
 import {endpointPermission,endpointRemoteMatches,validEndpointRemote} from './endpoint-policy.js';
 import { custodyHolder, evidenceDigest, evidencePacket, retainedCustody, verifyEvidence } from './evidence.js';
 import { formatHits, logReceipt, readSavedSearch, searchObservations } from './log-search.js';
+import { controlReview, observationPath, reportPath } from './control-review.js';
 import { incidentDesk } from './incident-desk.js';
 import type { EndpointIncident } from '../contracts/security.js';
 
@@ -144,6 +145,26 @@ export class SecurityEndpoint {
     if (!saved.ok) return denied(saved.reason);
     this.event(actor, 'evidence.seal', destination.value, 'allowed', packet.manifestSha256);
     return done(destination.value, 'Exported ' + destination.value + ' with ' + custody.length + ' custody entries.');
+  }
+  assess(actor: string, args: readonly string[]): EndpointResult<string> {
+    const denied = (why: string) => this.deny<string>(actor, 'assess', observationPath, why);
+    const source = this.read(actor, observationPath);
+    if (!source.ok) return denied(source.reason);
+    const saved = this.read(actor, reportPath);
+    if (!saved.ok) return denied(saved.reason);
+    try {
+      const result = controlReview(source.value, saved.value, actor, this.at, this.events, args);
+      const output = JSON.stringify(result.data);
+      if (output.length > 65536) return denied('Review exceeds the endpoint output limit.');
+      if (result.write) {
+        const written = this.write(actor, reportPath, result.write);
+        if (!written.ok) return denied(written.reason);
+      }
+      this.event(actor, result.action, result.write ? reportPath : observationPath, 'allowed', result.receipt);
+      return success(output);
+    } catch (error) {
+      return denied(error instanceof Error ? error.message : 'Invalid control review.');
+    }
   }
   desk(actor: string, action: Parameters<typeof incidentDesk>[0], path: string, args: readonly string[]): EndpointResult<string> {
     const operation = 'siem.' + action;

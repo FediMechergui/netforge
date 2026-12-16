@@ -154,7 +154,7 @@ const EXPECTED_IDS = [
   'pvlan.role', 'pvlan.association', 'pvlan.port', 'pvlan.map', 'pvlan.trunk', 'pvlan.show',
   'acl-dynamic.reflexive-timeout', 'acl-dynamic.time-range', 'acl-dynamic.time-setting', 'acl-dynamic.time-show',
   'config.track-object', 'if.standby-track', 'show.track',
-  'eigrp.stub', 'eigrp.variance', 'if.ip-summary-address-eigrp',
+  'eigrp.stub', 'eigrp.variance', 'eigrp.offsetList', 'if.ip-summary-address-eigrp',
   'ipfix.attach', 'ipfix.collector', 'ipfix.exporter', 'ipfix.monitor', 'ipfix.show-collector', 'ipfix.show-exporter',
   'vlan.remote-span',
 ];

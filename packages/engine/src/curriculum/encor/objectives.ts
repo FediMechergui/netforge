@@ -16,6 +16,16 @@ function campusObjective(lab: string, task: string, text: string, prerequisite: 
 }
 
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
+  { id: 'P5.ENCOR.tracking.join', text: 'Join the user-facing gateway group before tracking service availability.', course: 'encor',
+    lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'join-group', prerequisites: ['P5.ENCOR.first-hop.membership'], fidelity: 'simulated' },
+  { id: 'P5.ENCOR.tracking.preference', text: 'Establish normal gateway ownership before the tracked link changes state.', course: 'encor',
+    lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'preferred-active', prerequisites: ['P5.ENCOR.tracking.join'], fidelity: 'simulated' },
+  { id: 'P5.ENCOR.tracking.clients', text: 'Configure the virtual IP on the clients in the tracked topology.', course: 'encor',
+    lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'virtual-gateway', prerequisites: ['P5.ENCOR.tracking.preference'], fidelity: 'simulated' },
+  { id: 'P5.ENCOR.tracking.failure', text: 'Verify the backup router takes over during complete primary loss.', course: 'encor',
+    lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'survive-failure', prerequisites: ['P5.ENCOR.tracking.clients'], fidelity: 'simulated' },
+  { id: 'P5.ENCOR.switching.load-balance', text: 'Use both endpoint addresses when selecting channel members.', course: 'encor',
+    lesson: 'encor-campus-etherchannel', lab: 'encor-campus-etherchannel', task: 'load-balance', prerequisites: ['P5.ENCOR.switching.member-consistency'], fidelity: 'simulated' },
   {
     id: 'P5.ENCOR.first-hop.membership',
     text: 'Join both routers to the same first-hop redundancy group with the same virtual address and protocol version.',

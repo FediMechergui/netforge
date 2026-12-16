@@ -1,6 +1,25 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENARSI_THEORY: LessonTheoryMap = {
+  'enarsi-eigrp-policy': [
+    '## Give each control one job', '',
+    'The branch has two real LANs behind two uplinks. A stub flag tells the core that the branch is a dead end for transit queries. A summary replaces the component announcements on each uplink. R4 still needs a more specific route for each reachable LAN. Check the peer flags at both ends of the core and compare the two LAN lookups before touching the metrics.',
+    '', '## Apply an offset to one route', '',
+    'In classic IPv4 EIGRP, an offset list selects the network address of an advertised prefix with a standard ACL. A permit adds the increment to the scaled delay. A deny leaves that route eligible at its existing cost. List 0 selects every network. A matching interface rule takes precedence over the process-wide rule. A rule with direction in changes what the receiving router evaluates. An out rule changes the update sent to a peer.',
+    'For example, `offset-list 15 in 128 GigabitEthernet0/1` adds 128 metric points under the default weights to permitted announcements arriving on Gi0/1. Check a neighboring transit prefix as a control. A standard list matches address bits, so it cannot distinguish two masks sharing the same network address. Verify that the component advertisements have actually disappeared.',
+    '', '## Test feasibility before multiplying', '',
+    'The primary distance is 3328. In this exercise the alternate originally reports 3072 and costs 28672 through the slower circuit. After the adjustment its report is 3200 and its total is 28800. The report is strictly below 3328. Eight times 3328 is only 26624, while nine times 3328 is 29952. That makes nine the smallest admitting variance.',
+    'Predict what happens with a 256-point increment. The alternate would report 3328. Equality fails the feasibility test even at maximum variance. Compare `show ip eigrp topology all-links` with `show ip route eigrp`, remove one uplink, then repeat the lookup on the surviving path.',
+  ].join('\n'),
+  'enarsi-suboptimal': [
+    '## A successful ping can hide a policy error', '',
+    'A core change has moved application and replication traffic onto the same circuit. Both servers answer. Start with the expected next hop for each destination. Compare the selected paths in `show ip route eigrp` with the reported and total costs in `show ip eigrp topology all-links`. Identical penalties on unrelated LANs and transit networks point to a broad rule on a shared router.',
+    '', '## Trace the changed advertisement', '',
+    'Check `show ip protocols` and the running configuration on the advertising router. An outbound offset affects what the neighbor receives. The sender can retain its original best route. An interface delay change would affect every destination across that circuit. Use a standard list to select the LAN that should prefer the other core router, and limit the change to the interface toward the decision point.',
+    'At default weights, increasing a report from 3072 by 200 gives 3272. Adding the last link brings the path to 3528. The other router still offers 3328. Since 3272 is below 3328, the more expensive route can remain a feasible successor.',
+    '', '## Verify both directions of recovery', '',
+    'Keep a before-and-after record of the application, replication and transit prefixes. Confirm that each service has one intended primary and a feasible alternate. Remove one circuit and look up the affected host. Restore that circuit, wait for convergence and repeat on the other side. Failure of the preferred link should change the next hop while preserving the reply path.',
+  ].join('\n'),
   'enarsi-rib': [
     '## Start with the missing destination', '',
     'A configured route is a candidate for the routing information base (RIB). To install a next-hop static, the router needs a way to reach the next hop. If the only matching route is the entry being resolved, following it would return to the same lookup. Check the configured line, then look up its next hop separately.',
@@ -49,7 +68,7 @@ export const ENARSI_THEORY: LessonTheoryMap = {
     '',
     'Use `show ip eigrp neighbors` to verify the stub flag, `show ip eigrp topology` to inspect the route state, and `debug eigrp fsm` to observe query transitions. Restore the failed link and confirm the route returns through the normal update exchange.',
     '',
-    'Static, redistributed and summary route origins are recorded as policy choices in this lesson; this simulator slice currently originates connected EIGRP routes only. Those route-origin feature units remain separate roadmap work.',
+    'R3 has connected networks and no manual summary in this exercise. In the next lab, R4 advertises an aggregate on both uplinks. Static and redistributed stub origins are still pending.',
   ].join('\n'),
   'enarsi-eigrp-summary': [
     '## Advertise an aggregate at an interface boundary',

@@ -10,6 +10,26 @@ export interface NetworkDefenseObjective {
 }
 
 export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
+  { id: 'P4.ND.segmentation.attachments', text: 'Connect isolated hosts and the shared gateway to their correct private VLAN roles.', course: 'network-security',
+    lesson: 'network-defense-05-private-vlans', lab: 'def-pvlan', task: 'attachments', prerequisites: ['P4.ND.segmentation.domain'], fidelity: 'simulated' },
+  { id: 'P4.ND.access-layer.snooping', text: 'Enable DHCP snooping globally and for the client VLAN.', course: 'network-security',
+    lesson: 'network-defense-08-access-layer', lab: 'def-access-layer', task: 'snooping-on', prerequisites: [], fidelity: 'simulated' },
+  { id: 'P4.ND.access-layer.uplink', text: 'Restrict DHCP server trust to the distribution uplink.', course: 'network-security',
+    lesson: 'network-defense-08-access-layer', lab: 'def-access-layer', task: 'trust-uplink', prerequisites: ['P4.ND.access-layer.snooping'], fidelity: 'simulated' },
+  { id: 'P4.ND.access-layer.inspection', text: 'Inspect ARP claims on the protected client VLAN.', course: 'network-security',
+    lesson: 'network-defense-08-access-layer', lab: 'def-access-layer', task: 'dai-on', prerequisites: ['P4.ND.access-layer.snooping'], fidelity: 'simulated' },
+  { id: 'P4.ND.access-layer.server', text: 'Retain the approved server with its static address under inspection.', course: 'network-security',
+    lesson: 'network-defense-08-access-layer', lab: 'def-access-layer', task: 'static-server', prerequisites: ['P4.ND.access-layer.inspection'], fidelity: 'simulated' },
+  { id: 'P4.ND.access-layer.storm', text: 'Limit broadcast volume at the assigned uplink threshold.', course: 'network-security',
+    lesson: 'network-defense-08-access-layer', lab: 'def-access-layer', task: 'storm-threshold', prerequisites: [], fidelity: 'simulated' },
+  { id: 'P4.ND.management.ssh-ready', text: 'Prepare the device identity and keys for SSH version 2.', course: 'network-security',
+    lesson: 'network-defense-09-management-access', lab: 'def-management', task: 'ssh-ready', prerequisites: [], fidelity: 'simulated' },
+  { id: 'P4.ND.management.local', text: 'Require individual administrator accounts for remote access.', course: 'network-security',
+    lesson: 'network-defense-09-management-access', lab: 'def-management', task: 'local-users', prerequisites: ['P4.ND.management.ssh-ready'], fidelity: 'simulated' },
+  { id: 'P4.ND.management.shutdown', text: 'Disable unassigned switch ports without disrupting active management.', course: 'network-security',
+    lesson: 'network-defense-09-management-access', lab: 'def-management', task: 'unused-ports', prerequisites: [], fidelity: 'simulated' },
+  { id: 'P4.ND.vpn.tunnel', text: 'Bind the negotiated protection profile to both ends of the tunnel.', course: 'network-security',
+    lesson: 'network-defense-10-site-to-site-vpn', lab: 'def-site-vpn', task: 'protect-tunnel', prerequisites: ['P4.ND.vpn.ike-profile'], fidelity: 'simulated' },
   ...([
     ['transport', 'Reserve a transport VLAN on the source, transit and destination switches.'],
     ['source', 'Select both directions of the branch client port for remote monitoring.'],

@@ -19,7 +19,8 @@
  */
 import type { CommandSpec } from '../../contracts/cli.js';
 import { L3_ROLES, type PortRole } from '../../contracts/catalog.js';
-import { debugSpecs, ifaceArg, intArg, ipv4Arg, maskArg, NFOS_ONLY, restArg, type GrammarDebugCategory } from './core-exec.js';
+import { choiceArg, debugSpecs, ifaceArg, intArg, ipv4Arg, maskArg, NFOS_ONLY, restArg, wordArg, type GrammarDebugCategory } from './core-exec.js';
+import { EIGRP_OFFSET_MAX } from '../../contracts/pdu.js';
 import { ROUTE_SOURCE_ARG, SHOW_HANDLERS } from './show.js';
 
 /** @since P3 [C1] Handler ids of the EIGRP fragment. Never rename. */
@@ -32,6 +33,7 @@ export const EIGRP_HANDLERS = {
   eigrpMetricWeights: 'eigrp.metric-weights',
   eigrpMaximumPaths: 'eigrp.maximum-paths',
   eigrpVariance: 'eigrp.variance',
+  eigrpOffsetList: 'eigrp.offsetList',
   eigrpStub: 'eigrp.stub',
   eigrpAutoSummary: 'eigrp.auto-summary',
   ifDelay: 'if.delay',
@@ -207,6 +209,20 @@ export const EIGRP_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]
     handler: H.eigrpVariance,
     noArgsOptional: true,
     objectives: ['P5.ENARSI.eigrp-variance'],
+  },
+  {
+    ...PROCESS_LINE,
+    since: 'P4',
+    path: ['offset-list', '<acl>', '<direction>', '<offset>', '<iface>'],
+    help: 'Increase selected route metrics on receipt or advertisement',
+    args: {
+      acl: wordArg('Standard IP access list name or number, or 0 for all networks', { maxLength: 64 }),
+      direction: choiceArg('Apply on receipt (in) or advertisement (out)', ['in', 'out']),
+      offset: intArg('Increment in classic metric units', 0, EIGRP_OFFSET_MAX),
+      iface: ifaceArg('Limit to one interface', { optional: true, completion: 'interfaces', portFilter: { roles: L3_ROLES } }),
+    },
+    handler: H.eigrpOffsetList,
+    objectives: ['P5.ENARSI.eigrp-policy'],
   },
   {
     ...PROCESS_LINE,
