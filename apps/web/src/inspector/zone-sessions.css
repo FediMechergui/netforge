@@ -32,3 +32,5 @@
 .zf-rows li[data-action=drop] { border-color: var(--danger, #df805c); }
 .zf-rows li[data-action=pass] { border-color: var(--text-dim); }
 .zf-rows li:last-child { margin-bottom: 0; }
+.zf-repeats summary { color: var(--accent); cursor: pointer; }
+.zf-repeats div { color: var(--text-dim); padding-top: 4px; }

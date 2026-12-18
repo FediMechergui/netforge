@@ -41,6 +41,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -105,6 +106,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "banner",
       "boot",
@@ -250,6 +252,13 @@
       "no",
       "service-policy"
     ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
+    ],
     "config-cmap-inspect": [
       "do",
       "end",
@@ -347,6 +356,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -410,6 +420,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "banner",
       "boot",
@@ -574,6 +585,13 @@
       "no",
       "service-policy"
     ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
+    ],
     "config-cmap-inspect": [
       "do",
       "end",
@@ -671,6 +689,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -735,6 +754,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "banner",
       "boot",
@@ -879,6 +899,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -977,6 +1004,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -1041,6 +1069,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "banner",
       "boot",
@@ -1186,6 +1215,13 @@
       "no",
       "service-policy"
     ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
+    ],
     "config-cmap-inspect": [
       "do",
       "end",
@@ -1283,6 +1319,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -1347,6 +1384,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "banner",
       "boot",
@@ -1469,6 +1507,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -2637,6 +2682,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -2716,6 +2762,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "arp",
       "banner",
@@ -2939,6 +2986,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -3037,6 +3091,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -3116,6 +3171,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "arp",
       "banner",
@@ -3339,6 +3395,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -3437,6 +3500,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -3516,6 +3580,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "arp",
       "banner",
@@ -3739,6 +3804,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -3837,6 +3909,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "archive",
       "arp",
       "cdp",
@@ -3916,6 +3989,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "archive",
       "arp",
       "banner",
@@ -4139,6 +4213,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -4645,6 +4726,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "arp",
       "cdp",
       "class-map",
@@ -4703,6 +4785,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "banner",
       "cdp",
       "class-map",
@@ -4837,6 +4920,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -4930,6 +5020,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "arp",
       "cdp",
       "class-map",
@@ -4988,6 +5079,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "banner",
       "cdp",
       "class-map",
@@ -5122,6 +5214,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -5722,6 +5821,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "arp",
       "cdp",
       "class-map",
@@ -5779,6 +5879,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "banner",
       "cdp",
       "class-map",
@@ -5943,6 +6044,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",
@@ -6022,6 +6130,7 @@
     ],
     "priv-exec show": [
       "access-lists",
+      "application-policy",
       "arp",
       "cdp",
       "class-map",
@@ -6079,6 +6188,7 @@
     ],
     "config": [
       "access-list",
+      "application-policy",
       "banner",
       "cdp",
       "class-map",
@@ -6243,6 +6353,13 @@
       "exit",
       "no",
       "service-policy"
+    ],
+    "config-app-policy": [
+      "do",
+      "end",
+      "exit",
+      "no",
+      "rule"
     ],
     "config-cmap-inspect": [
       "do",

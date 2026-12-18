@@ -10,13 +10,34 @@ export interface ZoneClass {
   matches: ({protocol: ZoneProtocol} | {acl: string})[];
 }
 export interface ZoneRule { name: string; action: ZoneAction; log: boolean }
-export interface ZonePair { name: string; source: string; destination: string; policy?: string }
+/** Mock application recognition from simulated cleartext HTTP bytes. */
+export const WEB_APPS = ['web-read', 'web-change', 'restconf'] as const;
+export type WebApp = typeof WEB_APPS[number];
+export interface WebRule {
+  seq: number;
+  action: 'permit' | 'deny';
+  application: WebApp | 'any';
+  host: string;
+  path: string;
+}
+export interface WebProfile { name: string; rules: WebRule[] }
+export interface WebDecision {
+  profile: string;
+  seq: number | 'implicit';
+  application: WebApp | 'unknown';
+  method: string;
+  host: string;
+  path: string;
+  action: 'permit' | 'deny';
+}
+export interface ZonePair { name: string; source: string; destination: string; policy?: string; profile?: string }
 export interface ZoneConfig {
   zones: string[];
   members: {port: PortId; zone: string}[];
   classes: ZoneClass[];
   policies: {name: string; rules: ZoneRule[]}[];
   pairs: ZonePair[];
+  profiles?: WebProfile[];
 }
 
 export interface ZoneSession {
@@ -39,6 +60,7 @@ export interface ZoneSession {
   expires: number;
   sent: number;
   returned: number;
+  application?: WebDecision;
 }
 export interface ZoneEvent {
   time: number;
@@ -52,6 +74,9 @@ export interface ZoneEvent {
   action: ZoneAction | 'return';
   reason: string;
   logged: boolean;
+  application?: WebDecision;
+  /** Correlate observations of one client segment even when later packets reuse its port. */
+  segment?: {opened: number; srcPort: number; dstPort: number; sequence: number};
 }
 /** Prepared before translation, applied after outbound NAT and access-list checks succeed. */
 export interface ZonePermit {

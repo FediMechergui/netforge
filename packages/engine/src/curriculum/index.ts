@@ -131,7 +131,7 @@ const NETWORK_DEFENSE: Course = {
   level: 'P4 · defense',
   title: 'Network defense',
   subtitle: 'Identity, segmentation and resilient controls',
-  description: 'Configure segmentation, IPv6 guards, reflexive access lists, stateful zone policies, management access and site VPNs. Place local and remote sensors, verify what reaches them, and contain endpoint incidents while keeping approved services running.',
+  description: 'Configure segmentation, IPv6 guards, reflexive access lists, zone policies, application and URL filters, management access and site VPNs. Place local and remote sensors, verify what reaches them, and contain endpoint incidents while keeping approved services running.',
   status: 'in-progress',
   modules: withContent(NETWORK_DEFENSE_MODULES, NETWORK_DEFENSE_THEORY, {}),
   profile: 'P3',

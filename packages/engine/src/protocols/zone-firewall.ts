@@ -4,6 +4,7 @@ import type { Action, PacketTuple, ProcessCtx } from '../contracts/process.js';
 import { SEC } from '../contracts/time.js';
 import type { ZoneClass, ZoneConfig, ZoneEvent, ZonePermit, ZoneProtocol, ZoneSession, ZoneState } from '../contracts/zones.js';
 import { evaluateAcl, readAcls, tupleOf, type AclList } from '../core/acl.js';
+import { inspectRequest } from './web-inspection.js';
 import { readZones } from '../core/zone-policy.js';
 
 export const ZONE_TIMER = 'zone:expire';
@@ -95,7 +96,7 @@ function lifetime(s: ZoneSession): number {
 export function zoneChanged(delta: ConfigDelta): boolean {
   const [key, second, third] = delta.context[0] ?? delta.line;
   if (key === 'interface') return delta.line[0] === 'zone-member' || (delta.op === 'unset' && !delta.context.length);
-  return key === 'zone' || key === 'zone-pair' || key === 'access-list' || key === 'ip' && second === 'access-list'
+  return key === 'zone' || key === 'application-policy' || key === 'zone-pair' || key === 'access-list' || key === 'ip' && second === 'access-list'
     || ((key === 'class-map' || key === 'policy-map') && second === 'type' && third === 'inspect');
 }
 
@@ -192,6 +193,7 @@ export class ZoneFirewall {
       event.logged = rule.log;
       if (rule.action === 'drop') return deny('Denied by policy ' + policy.name);
       if (rule.action === 'pass') {
+        if (pair.profile && t.proto === 6) return deny('Application filtering requires TCP inspection');
         event.action = 'pass';
         event.reason = 'Stateless permission';
         return {event};
@@ -208,9 +210,30 @@ export class ZoneFirewall {
     }
     const outcome = transition(session, flow!, t, !!back);
     if (outcome === 'deny') return deny('Packet does not match inspection state');
+    // Never treat replies or transport-only packets as web requests. The profile applies to
+    // client TCP data regardless of port, after a valid transport state transition.
+    if (!back && session.protocol === 'tcp' && (config.profiles || config.pairs.some(p => p.profile))) {
+      const name = config.pairs.find(p => p.name === session.pair)?.profile;
+      const decision = name && inspectRequest(pdu, name, config.profiles?.find(p => p.name === name));
+      if (decision) {
+        event.application = decision;
+        const sequence = pdu.get('tcp.seq');
+        if (typeof sequence === 'number') {
+          event.segment = {opened: session.opened, srcPort: t.srcPort!, dstPort: t.dstPort!, sequence};
+        }
+        if (decision.action === 'deny') {
+          event.logged = true;
+          return deny(decision.application === 'unknown'
+            ? 'Incomplete or unrecognized request on ' + decision.profile
+            : `Denied by ${decision.profile} rule ${decision.seq} (${decision.application} ${decision.host}${decision.path})`);
+        }
+        session.application = decision;
+      }
+    }
     const key = back ? flow!.reverse : flow!.forward;
     event.action = back ? 'return' : 'inspect';
     event.reason = outcome === 'close' ? 'Session closed' : back ? 'Matched return traffic' : existing ? 'Session continued' : 'Session opened';
+    if (event.application) event.reason = 'Permitted by ' + event.application.profile + ' rule ' + event.application.seq;
     if (outcome === 'close') return {event, key};
     if (back) session.returned++;
     else session.sent++;

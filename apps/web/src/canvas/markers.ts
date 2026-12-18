@@ -76,7 +76,7 @@ export const MAX_DROP_RULES = 256;
  * The short form of a policy rule, for a marker's detail line: `ACL NO-WEB-PC1 #10`, `ACL 10 implicit deny`,
  * `DHCP snooping on FastEthernet0/24`, `ARP inspection on FastEthernet0/5`.
  */
-export function dropRuleLabel(rule: Pick<DropRule, 'kind' | 'list' | 'seq' | 'iface'>): string {
+export function dropRuleLabel(rule: Pick<DropRule, 'kind' | 'list' | 'seq' | 'iface' | 'key'>): string {
   switch (rule.kind) {
     case 'acl': {
       const list = rule.list === undefined ? 'ACL' : `ACL ${rule.list}`;
@@ -84,6 +84,7 @@ export function dropRuleLabel(rule: Pick<DropRule, 'kind' | 'list' | 'seq' | 'if
       return rule.seq === undefined ? list : `${list} #${rule.seq}`;
     }
     case 'zone':
+      if (rule.key && rule.seq !== undefined) return rule.seq === 'implicit' ? rule.key + ' implicit denial' : rule.key + ' #' + rule.seq;
       return rule.list === undefined || rule.list === 'none' ? 'Zone firewall' : `Zone pair ${rule.list}`;
     case 'dhcp-snooping':
       return rule.iface === undefined ? 'DHCP snooping' : `DHCP snooping on ${rule.iface}`;

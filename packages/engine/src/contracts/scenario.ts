@@ -494,6 +494,21 @@ export type LabAssertion = (
       after?: readonly LabFault[];
       settleMs?: number;
     }
+  /** Send a real HTTP request in an isolated clone and verify its zone decision and origin-side effect. */
+  | {
+      kind: 'webRequest';
+      from: string;
+      server: string;
+      firewall: string;
+      method: 'GET' | 'POST';
+      path: string;
+      yang?: boolean;
+      application: 'web-read' | 'web-change' | 'restconf';
+      profile: string;
+      sequence: number | 'implicit';
+      expect: 'permit' | 'deny';
+      responseContains?: string;
+    }
   /** Capture a real simulated HTTP exchange and check the sequence-aware stream reconstruction. */
   | {
       kind: 'captureStream';

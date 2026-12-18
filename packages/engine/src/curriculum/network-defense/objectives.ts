@@ -11,6 +11,16 @@ export interface NetworkDefenseObjective {
 
 export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
   ...([
+    ['profile', 'Attach an application policy while preserving zone inspection.'],
+    ['read', 'Confirm the published catalog and a child page return the correct content.'],
+    ['drafts', 'Order the draft exception before the wider catalog permission.'],
+    ['application', 'Distinguish browsing, changes and management requests to the same resource.'],
+    ['scope', 'Reject requests on an unrelated host or outside the allowed path.'],
+  ] as const).map(([task, text]): NetworkDefenseObjective => ({
+    id: 'P4.ND.application.' + task, text, task, course: 'network-security', lab: 'def-application-policy',
+    lesson: 'network-defense-application-policy', prerequisites: task === 'profile' ? ['P4.ND.zones.inspect'] : ['P4.ND.application.profile'], fidelity: 'simulated',
+  })),
+  ...([
     ['boundary', 'Bind staff and server interfaces to a directed inspection policy.'],
     ['inspect', 'Inspect staff HTTP and echo requests and admit their matching replies.'],
     ['limit', 'Verify the default rule denies and logs an unapproved service.'],

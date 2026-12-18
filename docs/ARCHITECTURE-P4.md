@@ -1,6 +1,6 @@
 # P4: security simulation and courses
 
-Implementation brief, 2026-11-24; implementation evidence updated 2026-12-16. **In progress; no completed P4 course or release is claimed.**
+Implementation brief, 2026-11-24; implementation evidence updated 2026-12-18. **In progress; no completed P4 course or release is claimed.**
 
 The product owner authorized the full roadmap through P5. This brief implements `netforge-spec.md` sections 2.5-2.7 and 11, plus the P4 deferrals in `ARCHITECTURE-P3.md` section 12.1 and `ARCHITECTURE-P3C.md` section 12. It does not reduce those requirements. P3c supplies working protocol, ACL, storage, capture and grading foundations; P3b supplies classroom persistence, collaborative sessions and submissions.
 
@@ -221,7 +221,19 @@ The Control review pane uses the same sandboxed endpoint commands as the classro
 
 The catalog test parses the P4 and P5 inventory rows and compares them with published lesson links. Each graded task must resolve to a course objective. The school importer now accepts the IPv6 guard and dynamic ACL documents using the simulated process name in the expression view. The guard probe waits five simulated seconds for address configuration. The private VLAN checks now require the intended port associations and unresolved neighbor addresses on isolated client pairs, alongside successful service and same-community traffic.
 
-Current objective totals are 40 in Security Foundations, 57 in Security Operations, 44 in Network Defense and 60 in Ethical Assessment. Seven Network Defense exercise IDs and the remaining feature and release tests are pending.
+Current objective totals are 40 in Security Foundations, 57 in Security Operations, 49 in Network Defense and 60 in Ethical Assessment. Six Network Defense exercise IDs and the remaining feature and release tests are pending.
+
+## SEC-06 application identification and URL filtering — 2026-12-18
+
+The `def-application-policy` exercise extends the stateful boundary in `def-zones`. Two origins serve the same path and both use TCP port 80. A student must preserve published content, block a drafts subtree before a broader permission, distinguish a read from a change or management request, and keep the second host and a similarly named directory outside the permission. Five objectives cover those tasks.
+
+In NFOS, create `application-policy NAME` and add `rule NUMBER permit|deny application TYPE host HOST path PATH`. A profile holds 128 rules numbered from 1 to 65535. The first matching number wins. Reusing a number replaces that rule and `no rule NUMBER` removes it. The last implicit decision is denial. Under the existing directed zone pair, attach `service-policy type application NAME` alongside the inspection policy. A stateless TCP pass cannot bypass an attached profile. Existing configurations without the attachment retain their behavior.
+
+This classroom model evaluates bytes from the simulated client TCP segment. The HTTP codec reads the [request target and Host header](https://www.rfc-editor.org/rfc/rfc9112.html#section-3.2.1). An ordinary GET or HEAD is `web-read`. POST, PUT, PATCH and DELETE are `web-change`. A /restconf target or a YANG data media type takes precedence as `restconf`. This mapping is a fixture classifier. It cannot authenticate a server, infer application identity from encrypted payloads or inspect arbitrary streaming protocols.
+
+Rules compare the lowercased host and case-sensitive path segments. A query is ignored. The filter deliberately accepts only simple paths and complete single requests of at most 8192 bytes. It denies unsupported, ambiguous, partial and combined messages. The application history omits bodies, raw headers and query strings. `show application-policy decisions` and the Processes tab display request decisions. Logged denials carry the profile and rule number into the packet drop record.
+
+The `webRequest` grader sends a new simulated request in an isolated copy. It verifies source, destination, method, path, application and rule. A permission needs a complete HTTP 200 response, the expected text when supplied, and an increment of exactly one at the origin. A denial needs a logged drop at the specified firewall, an unchanged request count at a running server and no HTTP response. The live lab keeps its original traffic history.
 
 ## SEC-06 stateful transit inspection — 2026-12-16
 

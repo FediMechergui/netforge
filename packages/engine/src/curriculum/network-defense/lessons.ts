@@ -36,7 +36,7 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
   {
     id: 'network-defense-stateful-policy',
     title: 'Stateful access control',
-    summary: 'Use reflexive access lists and zone policies to admit replies and block unsolicited connections.',
+    summary: 'Separate replies from unsolicited connections and restrict which applications and pages staff can use.',
     lessons: [
       {
         id: 'network-defense-07-reflexive-acls',
@@ -52,6 +52,12 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
         title: 'Open the staff portal and protect the return path',
         outcome: 'Inspect HTTP and echo across two security zones, read the session table and verify logged denials.',
         theory: '', lab: 'def-zones', estimatedMinutes: 30, topic: 'Stateful access control',
+      },
+      {
+        id: 'network-defense-application-policy',
+        title: 'Publish a catalog without exposing drafts',
+        outcome: 'Combine application, host and path checks on a zone pair. Verify the matched rule and the response at each endpoint.',
+        theory: '', lab: 'def-application-policy', estimatedMinutes: 28, topic: 'Stateful access control',
       },
     ],
   },

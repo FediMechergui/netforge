@@ -22,6 +22,19 @@ describe('Zone firewall in Processes', () => {
     expect(html(empty)).toContain('No active sessions');
     expect(html(empty)).toContain('No matching decisions');
   });
+  it('shows the application rule and URL on the matching request, including the implicit denial label', () => {
+    expect(html(empty)).not.toContain('Applications');
+    const page = html({...empty, recent: [{
+      src: '10.0.1.10', dst: '10.0.2.20', source: 'STAFF', destination: 'SERVICES', pair: 'OUTBOUND',
+      rule: 'PORTAL', service: 'TCP 80', time: 2e9, action: 'drop', logged: true, reason: 'Denied',
+      application: {profile: 'STAFF-WEB', seq: 10, application: 'web-read', method: 'GET', host: '10.0.2.20', path: '/catalog/drafts', action: 'deny'},
+    }]});
+    for (const text of ['Applications', 'Blocked · web-read', 'GET 10.0.2.20/catalog/drafts', 'STAFF-WEB · Rule 10 · logged']) {
+      expect(page).toContain(text);
+    }
+    expect(dropRuleLabel({kind: 'zone', list: 'OUTBOUND', key: 'STAFF-WEB', seq: 10})).toBe('STAFF-WEB #10');
+    expect(dropRuleLabel({kind: 'zone', list: 'OUTBOUND', key: 'STAFF-WEB', seq: 'implicit'})).toBe('STAFF-WEB implicit denial');
+  });
   it('renders transport endpoints, lifetime, reason and a safe rule label', () => {
     const route = {source: 'STAFF', destination: 'SERVICES', src: '10.0.1.10', dst: '10.0.2.20', pair: 'OUTBOUND'};
     const page = html({...empty, sessions: [{

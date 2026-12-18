@@ -1,4 +1,5 @@
 import type { ConfigNode } from '../contracts/config.js';
+import { parseWebRule } from './web-policy.js';
 import { ZONE_PROTOCOLS, type ZoneClass, type ZoneConfig, type ZoneRule } from '../contracts/zones.js';
 
 /** Share the running tree between the CLI, forwarding, boot replay and the session viewer. */
@@ -11,9 +12,17 @@ export function readZones(root: ConfigNode): ZoneConfig {
       const zone = children.find(n => n.key === 'zone-member' && n.args[0] === 'security')?.args[1];
       if (zone) config.members.push({port: a, zone});
     }
+    if (key === 'application-policy' && a) {
+      const rules = children.flatMap(n => {
+        const rule = n.key === 'rule' ? parseWebRule(n.args) : undefined;
+        return rule ? [rule] : [];
+      }).sort((x, y) => x.seq - y.seq);
+      (config.profiles ??= []).push({name: a, rules});
+    }
     if (key === 'zone-pair' && a === 'security' && b && c === 'source' && d && args[4] === 'destination' && f) {
       const policy = children.find(n => n.key === 'service-policy' && n.args[0] === 'type' && n.args[1] === 'inspect')?.args[2];
-      config.pairs.push({ name: b, source: d, destination: f, ...(policy ? {policy} : {}) });
+      const profile = children.find(n => n.key === 'service-policy' && n.args[0] === 'type' && n.args[1] === 'application')?.args[2];
+      config.pairs.push({name: b, source: d, destination: f, ...(policy ? {policy} : {}), ...(profile ? {profile} : {})});
     }
     if (a !== 'type' || b !== 'inspect' || !c) continue;
     if (key === 'class-map' && d && (c === 'match-any' || c === 'match-all')) {

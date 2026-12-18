@@ -69,6 +69,7 @@ const KINDS: { readonly [K in LabAssertion['kind']]: true } = {
   // ARCHITECTURE-P3C §2.10 (W0): the [S8] and [S38] kinds, stubs until their W3b sim item
   convergence: true,
   packetSeen: true,
+  webRequest: true,
   captureStream: true,
   captureFlow: true,
   captureIpfix: true,

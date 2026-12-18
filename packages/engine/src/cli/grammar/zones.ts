@@ -1,10 +1,11 @@
 import type { CommandSpec } from '../../contracts/cli.js';
-import { ZONE_PROTOCOLS } from '../../contracts/zones.js';
-import { choiceArg, NFOS_ONLY, restArg, wordArg } from './core-exec.js';
+import { WEB_APPS, ZONE_PROTOCOLS } from '../../contracts/zones.js';
+import { choiceArg, intArg, NFOS_ONLY, restArg, wordArg } from './core-exec.js';
 
 export const ZONE_HANDLERS = {
   zoneDefine: 'zone.define', zoneDescribe: 'zone.describe', zoneMember: 'zone.member', zonePair: 'zone.pair',
   zoneClass: 'zone.class', zoneMatch: 'zone.match', zonePolicy: 'zone.policy', zoneRule: 'zone.rule',
+  appProfile: 'zone.app-profile', appRule: 'zone.app-rule', appApply: 'zone.app-apply', appShow: 'zone.app-show',
   zoneAction: 'zone.action', zoneApply: 'zone.apply', zoneShow: 'zone.show',
 } as const;
 const H = ZONE_HANDLERS;
@@ -14,6 +15,8 @@ const show = {...base, mode: '@exec', privilege: 1, handler: H.zoneShow, filtera
 const name = wordArg('Name using letters, digits, dots, underscores or hyphens', {maxLength: 64});
 const classes = ['class-map', 'type', 'inspect'];
 const policy = ['policy-map', 'type', 'inspect'];
+const app = {...config, objectives: ['P4.ND.application.profile']} as const;
+const appReport = {...show, handler: H.appShow, objectives: ['P4.ND.application.profile']} as const;
 const reports = ['show', ...policy, 'zone-pair'];
 export const ZONE_GRAMMAR = Object.freeze<CommandSpec[]>([
   {...config, path: ['zone', 'security', '<name>'], args: {name}, handler: H.zoneDefine,
@@ -51,6 +54,20 @@ export const ZONE_GRAMMAR = Object.freeze<CommandSpec[]>([
       : action === 'pass' ? 'Forward in this direction without creating state'
       : action === 'drop' ? 'Deny matching packets' : 'Deny matching packets and record a log message',
   })),
+  {...app, path: ['application-policy', '<name>'], args: {name}, handler: H.appProfile, entersMode: 'config-app-policy',
+    help: 'Define an ordered policy for simulated HTTP requests'},
+  {...app, mode: 'config-app-policy', path: ['rule', '<seq>', '<action>', 'application', '<app>', 'host', '<host>', 'path', '<path>'],
+    args: {seq: intArg('Rule number evaluated in ascending order', 1, 65535), action: choiceArg('Action on match', ['permit', 'deny']),
+      app: choiceArg('Recognized application or any supported request', [...WEB_APPS, 'any']),
+      host: wordArg('Exact host name, IP address or any', {maxLength: 253}), path: wordArg('Path subtree beginning with / or any', {maxLength: 256})},
+    handler: H.appRule, help: 'Match a request by application, host and path'},
+  {...app, mode: 'config-app-policy', path: ['rule', '<seq>'], args: {seq: intArg('Existing rule number', 1, 65535)},
+    handler: H.appRule, help: 'Display a rule or remove it with no rule'},
+  {...app, mode: 'config-sec-zone-pair', path: ['service-policy', 'type', 'application', '<name>'], args: {name},
+    handler: H.appApply, noArgsOptional: true, help: 'Filter client requests on inspected TCP sessions'},
+  {...appReport, path: ['show', 'application-policy'], help: 'Show application rules and zone pair attachments'},
+  {...appReport, path: ['show', 'application-policy', 'decisions'], fixedArgs: {view: 'decisions'},
+    help: 'Review recent application decisions without query strings or bodies'},
   {...show, path: ['show', 'zone', 'security'], fixedArgs: {view: 'zones'}, help: 'List zones and member interfaces'},
   {...show, path: ['show', 'zone-pair', 'security'], fixedArgs: {view: 'pairs'}, help: 'List directed pairs and inspection policies'},
   {...show, path: reports, fixedArgs: {view: 'rules'}, help: 'Show ordered rules, actions and firewall counters'},

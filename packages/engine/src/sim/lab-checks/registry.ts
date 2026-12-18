@@ -47,6 +47,7 @@ import { checkService } from './service.js';
 import { checkEtherchannel, checkPortSecurity, checkStp, checkSwitchport, checkVlan } from './switching.js';
 import { checkTraffic } from './traffic.js';
 import { checkConvergence } from './convergence.js';
+import { checkWebRequest } from './web-request.js';
 import { checkCaptureFlow, checkCaptureIpfix, checkCaptureIpfixTransport, checkCaptureStream, checkPacketSeen } from './capture.js';
 import { checkExpression } from './expression.js';
 import { ExpressionLimitError } from '../../core/expression.js';
@@ -119,6 +120,7 @@ export const CHECKERS = {
   traffic: (ctx, a) => (ctx.host === undefined ? fail(FOLLOW_UP_TRAFFIC) : checkTraffic(ctx.sim, ctx.host, a)),
   convergence: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot measure a new fault.') : checkConvergence(ctx.sim, ctx.host, a),
   packetSeen: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture new traffic.') : checkPacketSeen(ctx.sim, ctx.host, a),
+  webRequest: (ctx, a) => ctx.host === undefined ? fail('Request checks need an isolated network.') : checkWebRequest(ctx.sim, ctx.host, a),
   captureStream: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture and reconstruct a new stream.') : checkCaptureStream(ctx.sim, ctx.host, a),
   captureFlow: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture a new flow.') : checkCaptureFlow(ctx.sim, ctx.host, a),
   captureIpfix: (ctx, a) => ctx.host === undefined ? fail('A follow-up check reads state; it cannot capture and export a new IPFIX flow.') : checkCaptureIpfix(ctx.sim, ctx.host, a),

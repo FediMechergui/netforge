@@ -1,6 +1,33 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
+  'network-defense-application-policy': [
+    '## One port, several decisions',
+    '',
+    'Staff need the sales catalog. Editors also keep an unpublished April list on the same server. An HTTP connection to port 80 can carry a request for either page. A second server stores a retired copy of the catalog under the same path. To grant the right access, EDGE must consider what the client asks for and which host it names.',
+    '',
+    '## Read the request',
+    '',
+    'A browser asks for `GET /catalog/today` with a Host header of `10.0.2.20`. The simulator classifies ordinary GET and HEAD requests as `web-read`. It classifies POST, PUT, PATCH and DELETE as `web-change`. A request under /restconf or one asking for YANG data is classified as `restconf` first. These are classroom rules for identifying applications from message contents.',
+    '',
+    'The DESK browser sends an ordinary page request. The console REST client asks for YANG data by default. Run `rest GET http://10.0.2.20/catalog/today -H "Accept: text/plain"` for the browsing case. Omitting the header is a useful test of the management rule.',
+    '',
+    '## Determine the first match',
+    '',
+    'Create a profile with `application-policy STAFF-WEB`. Inside it, use `rule 20 permit application web-read host 10.0.2.20 path /catalog`. The application, host and path must all match. The path includes descendants such as /catalog/today. The separate directory /catalogue falls outside it.',
+    '',
+    'If the drafts exception has number 25, the broader permission at 20 already admits a read. Give the exception a lower number, such as 10. Sequence numbers govern evaluation even when you type rules out of order. Replace a rule by reusing its number or remove it with `no rule 25`. Unmatched requests are denied.',
+    '',
+    '## Attach and test',
+    '',
+    'Under `zone-pair security OUTBOUND`, keep the inspection policy and add `service-policy type application STAFF-WEB`. Use `show application-policy` to read the evaluated order and `show application-policy decisions` to check which rule the simulated request reached.',
+    '',
+    'A TCP handshake may succeed before EDGE receives the request. A blocked client may retry, so several denial records can correspond to a single attempt. Compare the decision with the origin request count. An HTTP 404 means the request reached a server that could not find the page.',
+    '',
+    '## Scope of the model',
+    '',
+    'This exercise uses complete, cleartext HTTP requests within one simulated TCP segment. A filtered session rejects unsupported or incomplete messages. It cannot decrypt TLS. It compares a simple path without a query string and records only the class, method, host, path and rule in the application evidence. A host header alone does not authenticate a server.',
+  ].join('\n'),
   'network-defense-zones': [
     '## Which side started the conversation?',
     '',

@@ -785,6 +785,19 @@ function buildLabSchemas() {
     settleMs: atLeastZero().max(300_000).optional(),
     ...notes,
   });
+  const webRequest = obj({
+    kind: z.literal('webRequest'),
+    from: device, server: device, firewall: device,
+    method: z.enum(['GET', 'POST']),
+    path: line.min(1).max(256).regex(/^\/[A-Za-z0-9._~/-]*$/),
+    yang: z.boolean().optional(),
+    application: z.enum(['web-read', 'web-change', 'restconf']),
+    profile: line.min(1).max(64).regex(/^[A-Za-z0-9_.-]+$/),
+    sequence: z.union([integer(1, 65535), z.literal('implicit')]),
+    expect: z.enum(['permit', 'deny']),
+    responseContains: line.min(1).max(512).optional(),
+    ...notes,
+  });
   const captureStream = obj({
     kind: z.literal('captureStream'),
     at: obj({ device, port: port.optional() }),
@@ -837,7 +850,7 @@ function buildLabSchemas() {
     minRecords: integer(2, 1024).optional(),
     ...notes,
   });
-  const kinds = { ...statics, connectivity, convergence, packetSeen, captureStream, captureFlow, captureIpfix, captureIpfixTransport };
+  const kinds = { ...statics, connectivity, convergence, packetSeen, webRequest, captureStream, captureFlow, captureIpfix, captureIpfixTransport };
   const KINDS = Object.keys(kinds).join(', ');
   const assertion = z.discriminatedUnion(
     'kind',
@@ -867,6 +880,7 @@ function buildLabSchemas() {
       kinds.traffic,
       kinds.convergence,
       kinds.packetSeen,
+      kinds.webRequest,
       kinds.captureStream,
       kinds.captureFlow,
       kinds.captureIpfix,
@@ -1115,6 +1129,12 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         }
         break;
       }
+      case 'webRequest':
+        named(a.from, [...path, 'from']);
+        named(a.server, [...path, 'server']);
+        named(a.firewall, [...path, 'firewall']);
+        if (a.expect === 'deny' && a.responseContains !== undefined) add([...path, 'responseContains'], 'blocked requests have no HTTP response');
+        break;
       case 'captureStream':
         named(a.at.device, [...path, 'at', 'device']);
         named(a.from, [...path, 'from']);

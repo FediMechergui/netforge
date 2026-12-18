@@ -1,6 +1,7 @@
 import type { CliMode, CommandCtx, CommandHandler } from '../../contracts/cli.js';
 import { SEC } from '../../contracts/time.js';
 import type { ZoneState } from '../../contracts/zones.js';
+import { parseWebRule, PROFILE_MAX_RULES, ruleTokens } from '../../core/web-policy.js';
 import { readZones } from '../../core/zone-policy.js';
 import { ZONE_HANDLERS as H } from '../grammar/zones.js';
 import { enterMode, outcomeOf, selectedInterface } from './common.js';
@@ -91,6 +92,56 @@ const apply: CommandHandler = (ctx, args, no) => {
   return outcomeOf(ctx.config(['service-policy', 'type', 'inspect', ...(no ? [] : [args.name!])], no));
 };
 
+const profile: CommandHandler = (ctx, args, no) => {
+  const name = args.name!;
+  if (!valid(name)) return fail('Invalid application policy name.');
+  if (no && readZones(ctx.running.root).pairs.some(p => p.profile === name)) return fail('Detach this policy from its zone pairs first.');
+  return section(ctx, no, ['application-policy', name], 'config-app-policy');
+};
+
+const appRule: CommandHandler = (ctx, args, no) => {
+  const cfg = readZones(ctx.running.root);
+  const policy = cfg.profiles?.find(p => p.name === ctx.context[0]?.[1]);
+  if (!policy) return fail('Select an application policy.');
+  const prior = policy.rules.find(r => r.seq === Number(args.seq));
+  if (no) return prior ? outcomeOf(ctx.config(['rule', args.seq!], true)) : {};
+  if (!args.action) return prior ? {output: ruleTokens(prior).join(' ')} : fail('Provide an action, application, host and path for this rule.');
+  if (!prior && policy.rules.length >= PROFILE_MAX_RULES) return fail('Application rule limit reached.');
+  const rule = parseWebRule([args.seq!, args.action, 'application', args.app!, 'host', args.host!, 'path', args.path!]);
+  if (!rule) return fail('Specify a host name or IPv4 address and a simple path starting with /. Either field also accepts any.');
+  return outcomeOf(ctx.config(ruleTokens(rule), false));
+};
+
+const appApply: CommandHandler = (ctx, args, no) => {
+  const cfg = readZones(ctx.running.root);
+  if (no && args.name && cfg.pairs.find(p => p.name === ctx.context[0]?.[2])?.profile !== args.name) return {};
+  if (!no && !cfg.profiles?.some(p => p.name === args.name)) return fail('Define this application policy first.');
+  return outcomeOf(ctx.config(['service-policy', 'type', 'application', ...(no ? [] : [args.name!])], no));
+};
+
+const appShow: CommandHandler = (ctx, args) => {
+  const cfg = readZones(ctx.running.root);
+  const lines: string[] = [];
+  if (args.view === 'decisions') {
+    const state = ctx.processState('ipv4')?.state.zones as ZoneState | undefined;
+    for (const event of state?.recent ?? []) {
+      const app = event.application;
+      if (!app) continue;
+      lines.push(`${(event.time / SEC).toFixed(3)}s  ${event.pair}  ${app.profile} #${app.seq}  ${app.action} ${app.application}  ${app.method} ${app.host}${app.path}`.trim());
+    }
+    if (!lines.length) lines.push('No retained application decisions.');
+  } else {
+    for (const item of cfg.profiles ?? []) {
+      const bindings = cfg.pairs.filter(p => p.profile === item.name).map(p => p.name);
+      lines.push(`Policy ${item.name}  zone pairs ${bindings.join(', ') || '(none)'}`);
+      for (const r of item.rules) lines.push('  ' + ruleTokens(r).join(' '));
+      lines.push('  implicit deny');
+    }
+    if (!lines.length) lines.push('No application policies.');
+  }
+  return {output: lines.join('\n')};
+};
+
 const show: CommandHandler = (ctx, args) => {
   const cfg = readZones(ctx.running.root);
   const state = ctx.processState('ipv4')?.state.zones as ZoneState | undefined;
@@ -109,6 +160,7 @@ const show: CommandHandler = (ctx, args) => {
   } else {
     for (const p of cfg.pairs) {
       lines.push(`${p.name}  ${p.source} -> ${p.destination}  policy ${p.policy ?? '(none)'}`);
+      if (p.profile) lines.push('  application policy ' + p.profile);
       if (args.view !== 'rules') continue;
       for (const r of cfg.policies.find(row => row.name === p.policy)?.rules ?? []) {
         lines.push(`  ${r.name}  ${r.action}${r.log ? ' log' : ''}`);
@@ -127,6 +179,7 @@ const show: CommandHandler = (ctx, args) => {
 };
 
 export const zoneHandlers: Record<string, CommandHandler> = {
+  [H.appProfile]: profile, [H.appRule]: appRule, [H.appApply]: appApply, [H.appShow]: appShow,
   [H.zoneDefine]: define, [H.zoneDescribe]: (ctx, args, no) => outcomeOf(ctx.config(['description', ...(no ? [] : [args.text!])], no)),
   [H.zoneMember]: member, [H.zonePair]: pair, [H.zoneClass]: classify, [H.zoneMatch]: match,
   [H.zonePolicy]: policy, [H.zoneRule]: rule, [H.zoneAction]: action, [H.zoneApply]: apply, [H.zoneShow]: show,

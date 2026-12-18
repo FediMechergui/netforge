@@ -99,6 +99,7 @@ export type CliMode =
   | 'config-ip-sla'
   | 'config-sec-zone'
   | 'config-sec-zone-pair'
+  | 'config-app-policy'
   | 'config-cmap-inspect'
   | 'config-pmap-inspect'
   | 'config-pmap-inspect-c'
@@ -636,6 +637,7 @@ export const MODE_PROMPT: Readonly<Record<string, string>> = {
   'config-ip-sla': '(config-ip-sla)#',
   'config-sec-zone': '(config-sec-zone)#',
   'config-sec-zone-pair': '(config-sec-zone-pair)#',
+  'config-app-policy': '(config-app-policy)#',
   'config-cmap-inspect': '(config-cmap-inspect)#',
   'config-pmap-inspect': '(config-pmap-inspect)#',
   'config-pmap-inspect-c': '(config-pmap-inspect-c)#',
@@ -717,6 +719,7 @@ export const MODES: Readonly<Record<string, ModeDef>> = Object.freeze({
   'config-ip-sla': { name: 'config-ip-sla', class: 'config', parent: 'config', prompt: '(config-ip-sla)#', contextKey: 'ip sla', grammars: ['nfos'] },
   'config-sec-zone': { name: 'config-sec-zone', class: 'config', parent: 'config', prompt: '(config-sec-zone)#', contextKey: 'zone security', grammars: ['nfos'] },
   'config-sec-zone-pair': { name: 'config-sec-zone-pair', class: 'config', parent: 'config', prompt: '(config-sec-zone-pair)#', contextKey: 'zone-pair security', grammars: ['nfos'] },
+  'config-app-policy': { name: 'config-app-policy', class: 'config', parent: 'config', prompt: '(config-app-policy)#', contextKey: 'application-policy', grammars: ['nfos'] },
   'config-cmap-inspect': { name: 'config-cmap-inspect', class: 'config', parent: 'config', prompt: '(config-cmap-inspect)#', contextKey: 'class-map type inspect', grammars: ['nfos'] },
   'config-pmap-inspect': { name: 'config-pmap-inspect', class: 'config', parent: 'config', prompt: '(config-pmap-inspect)#', contextKey: 'policy-map type inspect', grammars: ['nfos'] },
   'config-pmap-inspect-c': { name: 'config-pmap-inspect-c', class: 'config', parent: 'config-pmap-inspect', prompt: '(config-pmap-inspect-c)#', contextKey: 'class type inspect', grammars: ['nfos'] },

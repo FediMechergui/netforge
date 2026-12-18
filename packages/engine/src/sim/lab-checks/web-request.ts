@@ -1,0 +1,57 @@
+import type { LabAssertion } from '../../contracts/scenario.js';
+import type { Simulation } from '../../contracts/simulation.js';
+import type { ZoneState } from '../../contracts/zones.js';
+import { SEC } from '../../contracts/time.js';
+import { canonicalJson, deviceNamed, fail, noDevice, pingAddressOf, type Check, type CloneHost } from './core.js';
+
+type Assertion = Extract<LabAssertion, {kind: 'webRequest'}>;
+type Response = {phase: string; status?: number; body?: string};
+
+/** Compare a fresh client transaction with both the firewall evidence and the origin's counter. */
+export function checkWebRequest(sim: Simulation, host: CloneHost, a: Assertion): Check {
+  for (const name of [a.from, a.firewall, a.server]) if (!deviceNamed(sim, name)) return noDevice(name);
+  if (!/^\/[A-Za-z0-9._~/-]{0,255}$/.test(a.path)) return fail('Use a simple HTTP request path.');
+  return host.run([], 0, canonicalJson(a), entry => {
+    if (!entry.clone) return fail(entry.error ?? 'Unable to copy this topology for an HTTP request.');
+    const clone = entry.clone;
+    const source = deviceNamed(clone, a.from)!, origin = deviceNamed(clone, a.server)!, firewall = deviceNamed(clone, a.firewall)!;
+    const src = pingAddressOf(source, 4), dst = pingAddressOf(origin, 4);
+    if (!src || !dst) return fail('Both endpoints need an IPv4 address.');
+    const server = () => origin.stateSnapshots().find(p => p.process === 'http-server')?.state;
+    const before = server();
+    if (before?.enabled !== true || typeof before.requests !== 'number') return fail('Enable the simulated HTTP service on ' + a.server + '.');
+    if (!source.stateSnapshots().some(p => p.process === 'http-client')) return fail('The chosen workstation has no HTTP client.');
+    const start = clone.now;
+    const ticket = clone.hostRequest(source.id, {
+      app: 'http.request', method: a.method, url: 'http://' + dst + a.path,
+      ...(a.yang ? {headers: [['Accept', 'application/yang-data+json']] as const} : {}),
+    });
+    const run = clone.runFor(6 * SEC, {maxEvents: 100_000});
+    if (run.stopped === 'maxEvents') return fail('HTTP check exceeded its event limit.');
+    const state = firewall.stateSnapshots().find(p => p.process === 'ipv4')?.state.zones as ZoneState | undefined;
+    // A learner can be waiting on a refused page during grading. Retransmissions on
+    // that older session are evidence for their attempt, never for this new probe.
+    const event = state?.recent.find(e => e.segment !== undefined && e.segment.opened > start && e.src === src && e.dst === dst
+      && e.application?.path === a.path && e.application.host === dst && e.application.method === a.method);
+    const decision = event?.application;
+    const label = a.method + ' ' + dst + a.path;
+    if (!event || !decision) return fail('No new application decision for ' + label + ' at ' + a.firewall + '. Check the zone pair and web service.');
+    if (decision.profile !== a.profile || decision.seq !== a.sequence || decision.application !== a.application
+      || decision.action !== a.expect || event.action !== (a.expect === 'deny' ? 'drop' : 'inspect')) {
+      return fail(label + ' matched ' + decision.profile + ' #' + decision.seq + ' (' + decision.application + ', ' + decision.action + ').');
+    }
+    const calls = source.stateSnapshots().find(p => p.process === 'http-client')?.state.requests as Record<string, Response> | undefined;
+    const response = calls?.[ticket.requestId];
+    const requests = server()?.requests;
+    if (!response || typeof requests !== 'number') return fail('No client or server evidence for ' + label + '.');
+    if (a.expect === 'permit') {
+      if (requests !== before.requests + 1 || response.phase !== 'done' || response.status !== 200
+        || (a.responseContains !== undefined && !response.body?.includes(a.responseContains))) {
+        return fail(label + ' needs a complete HTTP 200 response with the approved page.');
+      }
+    } else if (requests !== before.requests || response.status !== undefined || !event.logged) {
+      return fail(label + ' must be logged and blocked at ' + a.firewall + ' before it reaches ' + a.server + '.');
+    }
+    return {pass: true, detail: label + ' matched ' + decision.profile + ' #' + decision.seq + ' (' + decision.application + ', ' + decision.action + ').'};
+  }, {isolated: true});
+}

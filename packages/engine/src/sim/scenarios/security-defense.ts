@@ -11,6 +11,7 @@ import { ccna3SecureDeviceAccess } from './ccna3/hardening.js';
 import { ccna3WatchTheNetwork } from './ccna3/mgmt.js';
 import { ccna3IpsecSiteToSite } from './ccna3/vpn.js';
 import { securityFoundationsHostBaseline } from './security-foundations.js';
+import { defApplicationPolicy } from './def-application-policy.js';
 import { defZones } from './def-zones.js';
 import { defRspan } from './def-rspan.js';
 
@@ -567,6 +568,7 @@ export const NETWORK_DEFENSE_LABS: readonly ScenarioInfo[] = [
   defIpv6Guard,
   defDynamicAcl,
   defZones,
+  defApplicationPolicy,
   defAccessLayer,
   defManagement,
   defSiteVpn,

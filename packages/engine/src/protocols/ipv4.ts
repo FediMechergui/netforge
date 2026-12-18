@@ -1624,7 +1624,10 @@ export function createIpv4(): Process {
       debug(ctx, CAT_PACKET, `${z.action} ${describe(ip)}: ${detail}`, {pdu: pdu.id, port, list: z.pair});
       if (z.action === 'drop') {
         const denied = drop(ctx, pdu, 'zone-deny', detail, port);
-        if (denied.type === 'drop') denied.rule = { kind: 'zone', text: detail, iface: port, list: z.pair, key: z.rule };
+        if (denied.type === 'drop') {
+          denied.rule = { kind: 'zone', text: detail, iface: port, list: z.pair, key: z.rule,
+            ...(z.application ? {key: z.application.profile, seq: z.application.seq} : {}) };
+        }
         if (!z.logged) return [denied];
         return [denied, {type: 'log', severity: 6, facility: 'ZBF', message: detail + ' ' + describe(ip)}];
       }
