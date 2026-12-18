@@ -51,6 +51,8 @@ The example seed is repeatable and refuses production mode. It does not reset ex
 
 ## Verify course grading
 
+For the MPLS model, run `node apps/platform/scripts/verify-course-grades.mjs encor-provider-labels` after the build steps below. The initial score is 0, the completed report scores 100 and removing the VPN label too early scores 80. Include `encor-availability-model` as a second argument to check both planning workstation labs.
+
 Run `node apps/platform/scripts/verify-course-grades.mjs encor-security` after the build steps below to check directory access, quiet-mode recovery and control-plane policing. Expect 0 at entry, 100 with the solution and 55 when the local policy is also placed on the guest interface. The misplaced policy drops seven out of ten forwarded datagrams and prevents the local policer from observing the complete burst.
 
 For a release check, build the platform and its matching grading image from the same checkout. With Node 24, Docker and the workspace dependencies installed, run these commands at the repository root.
@@ -62,6 +64,8 @@ node apps/platform/scripts/verify-course-grades.mjs
 ```
 
 The walkthrough checks every published cybersecurity and CCNP lesson lab. It grades the initial state and the reference solution in separate disposable containers with networking disabled. Each job receives the published tasks, submitted topology and action journal. The script checks the replay result against the simulator for each task and the total. It fails when a new lab lacks a walkthrough, the starting state earns full credit or the reference solution loses points. It uses no student data and writes no grades to the school database.
+
+Each CCNP lab also has a wrong-answer submission. The verifier checks exactly which tasks lost credit and requires a partial grade. For example, `encor-first-hop` sends one workstation through a physical gateway. `encor-hsrp-interface-tracking` lowers the priority by too little to change the active router. That exercise has a 140-point scale, so a score of 100 still misses the tracking task. The EIGRP cases cover missing summary advertisements, an incorrect variance threshold and a metric offset that applies too broadly.
 
 The OSPF walkthroughs each grade a third submission with a deliberate mistake. `encor-ospf-areas` retains extra routes into the branch. `enarsi-ospf-summary` pins the summary metric so that it cannot follow the surviving link. In `enarsi-ospf-auth`, delaying acceptance of key 20 until the changeover loses the staging and clock skew tasks for a score of 55. In `enarsi-ospf-nssa`, restoring forwarding address suppression after solving the lab loses only the translation task for a score of 75. Each check requires the expected tasks to lose credit while the others still pass.
 

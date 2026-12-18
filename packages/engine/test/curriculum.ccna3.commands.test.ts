@@ -139,6 +139,7 @@ const CONCEPT_TOOLS: Readonly<Record<ConceptToolId, true>> = {
   yang: true,
   sdn: true,
   availability: true,
+  provider: true,
 };
 const LINK = /\[[^\]\n]*\]\(([^()\s]*)\)/g;
 const HTTPS_TARGET = /^https:\/\/[^\s<>"'`\\]+$/;

@@ -91,6 +91,15 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
     }],
   },
   {
+    id: 'encor-provider', title: 'Provider networks',
+    summary: 'Walk through an MPLS backbone with preinstalled label bindings and separate customer routing tables.',
+    lessons: [{
+      id: 'encor-provider-labels', title: 'Two customers, one provider path',
+      outcome: 'Trace label pushes, swaps and pops. Explain which lookup delivers a packet or stops it at a broken binding.',
+      theory: '', lab: 'encor-provider-labels', estimatedMinutes: 36, topic: 'MPLS forwarding',
+    }],
+  },
+  {
     id: 'encor-assurance-module', title: 'Network assurance',
     summary: 'Establish who supplied the clock before comparing flow and log observations.',
     lessons: [{

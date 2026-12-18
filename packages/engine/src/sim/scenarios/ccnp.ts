@@ -6,6 +6,7 @@ import { ccna2StpRootPlacement } from './ccna2/stp.js';
 import { encorConfigArchive } from './encor-config-archive.js';
 import { encorAssurance } from './encor-assurance.js';
 import { encorSecurity } from './encor-security.js';
+import { encorProvider } from './encor-provider.js';
 import { encorAvailability } from './encor-availability.js';
 import { encorPbr } from './path-control.js';
 import { encorOspfAreas } from './encor-ospf.js';
@@ -107,5 +108,5 @@ export const encorCampusStp: ScenarioInfo = {
 };
 
 export const ENCOR_LABS: readonly ScenarioInfo[] = [
-  encorFirstHop, encorHsrpInterfaceTracking, encorAvailability, encorCampusEtherchannel, encorCampusStp, encorCampusSwitching, encorCampusDesign, encorOspfAreas, encorPbr, encorAssurance, encorSecurity, encorConfigArchive,
+  encorFirstHop, encorHsrpInterfaceTracking, encorAvailability, encorCampusEtherchannel, encorCampusStp, encorCampusSwitching, encorCampusDesign, encorOspfAreas, encorPbr, encorProvider, encorAssurance, encorSecurity, encorConfigArchive,
 ];

@@ -6,6 +6,7 @@ import { custodyHolder, evidenceDigest, evidencePacket, retainedCustody, verifyE
 import { formatHits, logReceipt, readSavedSearch, searchObservations } from './log-search.js';
 import { controlReview, observationPath, reportPath } from './control-review.js';
 import { availabilityPath, availabilityReport } from './availability-report.js';
+import { providerPath, providerReport } from './provider-report.js';
 import { incidentDesk } from './incident-desk.js';
 import type { EndpointIncident } from '../contracts/security.js';
 
@@ -148,16 +149,23 @@ export class SecurityEndpoint {
     return done(destination.value, 'Exported ' + destination.value + ' with ' + custody.length + ' custody entries.');
   }
   availability(actor: string, args: readonly string[]): EndpointResult<string> {
-    const denied = (why: string) => this.deny<string>(actor, 'availability', availabilityPath, why);
-    const file = this.read(actor, availabilityPath);
+    return this.comparison(actor, args, 'availability', availabilityPath, availabilityReport);
+  }
+  provider(actor: string, args: readonly string[]): EndpointResult<string> {
+    return this.comparison(actor, args, 'provider', providerPath, providerReport);
+  }
+  private comparison(actor: string, args: readonly string[], tool: string, path: string,
+                     compare: typeof availabilityReport | typeof providerReport): EndpointResult<string> {
+    const denied = (why: string) => this.deny<string>(actor, tool, path, why);
+    const file = this.read(actor, path);
     if (!file.ok) return denied(file.reason);
     try {
-      const result = availabilityReport(file.value, actor, this.at, this.events, args);
+      const result = compare(file.value, actor, this.at, this.events, args);
       if (result.write) {
-        const changed = this.write(actor, availabilityPath, result.write);
+        const changed = this.write(actor, path, result.write);
         if (!changed.ok) return denied(changed.reason);
       }
-      this.event(actor, result.action, availabilityPath, 'allowed', result.receipt);
+      this.event(actor, result.action, path, 'allowed', result.receipt);
       return success(JSON.stringify(result.view));
     } catch (error) {
       return denied(error instanceof Error ? error.message : 'The comparison could not be recorded.');

@@ -22,6 +22,7 @@ const module = await build({
       "export { EVIDENCE_ACTIVITY } from './src/sim/scenarios/enarsi-evidence.ts';",
       "export { ASSURANCE_ACTIVITY } from './src/sim/scenarios/encor-assurance.ts';",
       "export { SECURITY_ACTIVITY } from './src/sim/scenarios/encor-security.ts';",
+      "export { recordProvider } from './test/fixtures/provider.ts';",
       "export { recordAvailability } from './test/fixtures/availability.ts';",
       "export { AAA_LOGINS } from './test/fixtures/aaa.ts';",
       "export { SECURE_ACCESS_LOGINS } from './src/sim/scenarios/ccna3/hardening.ts';",
@@ -155,12 +156,71 @@ function solve(sim, name, solution, steps) {
   throw new Error('Add a walkthrough for ' + name);
 }
 
-// These edits leave the normal traffic path working. Each should lose only the
-// points tied to the missing behavior, even when the school replays the journal.
+// Apply one plausible regression to each solution. Require exactly the intended
+// missed tasks and compare every task's points after the school replays the journal.
 const afterSolution = {
+  'encor-first-hop': {
+    commands: { PC2: ['ip address 192.168.10.11 255.255.255.0 192.168.10.2'] },
+    missed: ['virtual-gateway', 'survive-failure'],
+  },
+  'encor-hsrp-interface-tracking': {
+    commands: { R1: ['interface GigabitEthernet0/0', 'standby 10 track 1 decrement 5', 'exit'] },
+    missed: ['track-uplink'],
+  },
+  'encor-campus-etherchannel': {
+    commands: { SW2: ['port-channel load-balance src-mac'] },
+    missed: ['load-balance'],
+  },
+  'encor-campus-stp': {
+    commands: { DS2: ['spanning-tree vlan 10 priority 49152'] },
+    missed: ['backup-roots'],
+  },
+  'encor-campus-switching': {
+    commands: { AS1: ['interface FastEthernet0/24', 'switchport trunk allowed vlan 10', 'exit'] },
+    missed: ['transport', 'trees', 'outages'],
+  },
+  'encor-campus-design': {
+    commands: { R1: ['interface GigabitEthernet0/0', 'no standby 10 track 1', 'exit'] },
+    missed: ['path'],
+  },
+  'enarsi-eigrp-dual': {
+    commands: { R3: ['interface GigabitEthernet0/1', 'delay 19', 'exit'] },
+    missed: ['promote-alternate', 'recover-by-query'],
+  },
+  'enarsi-eigrp-variance': {
+    commands: { R1: ['router eigrp 100', 'variance 8', 'exit'] },
+    missed: ['variance-threshold', 'bounded-forwarding'],
+  },
+  'enarsi-eigrp-stub': {
+    commands: { R3: ['router eigrp 100', 'eigrp stub connected', 'exit'] },
+    missed: ['stub-advertisements'],
+  },
+  'enarsi-eigrp-summary': {
+    commands: { R1: ['interface GigabitEthernet0/0', 'delay 10000', 'exit'] },
+    missed: ['summary-advertisement'],
+  },
+  'enarsi-eigrp-policy': {
+    commands: { R1: ['router eigrp 100', 'variance 1', 'exit'] },
+    missed: ['unequal-summary'],
+  },
+  'enarsi-rib': {
+    commands: { R1: [
+      'no ip route 198.51.100.0 255.255.255.0 203.0.113.9',
+      'ip route 198.51.100.0 255.255.255.0 10.0.0.2',
+    ] },
+    missed: ['service', 'withdraw'],
+  },
+  'enarsi-suboptimal': {
+    commands: { R2: [
+      'router eigrp 100', 'no offset-list 31 out 200 GigabitEthernet0/0',
+      'offset-list 0 out 200 GigabitEthernet0/0', 'exit',
+    ] },
+    missed: ['application', 'replication'],
+  },
   'encor-security': { commands: {EDGE: ['interface GigabitEthernet0/1', 'service-policy input GUARD', 'exit']},
     missed: ['limit', 'boundary'] },
   'def-aaa': { commands: {EDGE: ['no aaa accounting exec default start-stop group radius']}, missed: ['audit'] },
+  'encor-provider-labels': { missed: ['pop'] },
   'encor-availability-model': { missed: ['expiry'] },
   'def-ips': {
     commands: { EDGE: ['zone-pair security PUBLISH', 'sensor signature 10 block method GET path /imports tag any', 'exit'] },
@@ -212,6 +272,7 @@ async function verify(lab) {
   sim.runToIdle();
   const scores = [];
   const partial = afterSolution[lab.name];
+  if (lab.category === 'ccnp-lab') assert.ok(partial, 'Missing wrong-answer walkthrough for ' + lab.name);
   const recovery = lab.name === 'encor-config-archive';
   const diagnostic = lab.name === 'enarsi-evidence';
   const states = diagnostic ? ['initial', 'captured', 'solved', 'partial'] : recovery ? ['initial', 'unsaved', 'solved', 'partial'] : partial ? ['initial', 'solved', 'partial'] : ['initial', 'solved'];
@@ -221,7 +282,9 @@ async function verify(lab) {
       solve(sim, lab.name, { EDGE: solution.EDGE.slice(0, -1) });
     }
     if (state === 'captured') solve(sim, lab.name, solution, engine.EVIDENCE_ACTIVITY.slice(0, 1));
-    if (lab.name === 'encor-availability-model' && (state === 'solved' || state === 'partial')) {
+    if (lab.name === 'encor-provider-labels' && (state === 'solved' || state === 'partial')) {
+      engine.recordProvider(action => sim.securityCommand(action), state === 'partial');
+    } else if (lab.name === 'encor-availability-model' && (state === 'solved' || state === 'partial')) {
       engine.recordAvailability(action => sim.securityCommand(action), state === 'partial');
     } else if (state === 'solved') {
       if (diagnostic) solve(sim, lab.name, {}, engine.EVIDENCE_ACTIVITY.slice(1));

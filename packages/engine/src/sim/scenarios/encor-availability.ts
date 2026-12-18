@@ -1,26 +1,10 @@
 import type { LabAssertion, ScenarioInfo } from '../../contracts/scenario.js';
-import type { EndpointFile, EndpointFixture } from '../../contracts/security.js';
+import { planningDesk } from './planning.js';
 import { AVAILABILITY_CASES } from '../../core/availability.js';
 import { availabilityPath } from '../../security/availability-report.js';
 import { device, PC, topology } from './kit.js';
 
 const seed = 55112;
-function workstation(): EndpointFixture {
-  const file = (path: string, directory: boolean): EndpointFile => ({
-    path, kind: directory ? 'directory' : 'file', owner: directory ? 'admin' : 'designer',
-    group: 'campus', mode: directory ? 0o755 : 0o600, classification: 0, content: '', acl: [], quarantined: false,
-  });
-  return {
-    format: 'netforge.endpoint/1', os: 'linux', hostname: 'planning', groups: ['campus'],
-    users: ['designer', 'admin'].map(id => ({
-      id, name: id, groups: ['campus'], roles: [id], clearance: 0, administrator: id === 'admin', disabled: false, attributes: {},
-    })),
-    files: [file('/', true), file('/reports', true), file(availabilityPath, false)],
-    policy: { accessModels: ['dac'], roleRules: [], attributeRules: [], applicationAllowlist: {enabled: false, paths: []},
-      firewall: {enabled: true, defaultIn: 'deny', defaultOut: 'deny', rules: []}, protection: {enabled: true, quarantineOnExecute: true} },
-    services: [], jobs: [],
-  };
-}
 
 const expr = (source: string): LabAssertion => ({kind: 'expression', source});
 const changes = "endpoint('PLANNING').events.filter(e => e.target === '" + availabilityPath
@@ -57,7 +41,7 @@ export const encorAvailability: ScenarioInfo = {
   ].join('\n'),
   build() {
     const desk = device('planning', PC, 'PLANNING', 420, 280);
-    desk.endpoint = workstation();
+    desk.endpoint = planningDesk(availabilityPath);
     const world = topology(seed, [desk], [], ['Compare five availability failures'],
       'Open the Availability concept tool. PLANNING stores the verified decisions.', {profile: 'P3'});
     world.schema = 'netforge.topology/1.5';

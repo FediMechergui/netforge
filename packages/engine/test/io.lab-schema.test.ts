@@ -559,7 +559,7 @@ describe('wrong documents are refused with readable messages', () => {
     expect(errorsAfter((d) => (d.meta.version = 1.5))).toEqual(['meta.version: must be an integer (got float)']);
     expect(errorsAfter((d) => (d.meta.seed = '7'))).toEqual(['meta.seed: must be a number (got string)']);
     expect(errorsAfter((d) => (d.meta.title = ''))).toEqual(['meta.title: must not be empty']);
-    expect(errorsAfter((d) => (d.meta.concept = 'trigonometry'))).toEqual(['meta.concept: must be one of subnetting, ipv6, queueing, data-formats, wildcard, wan, yang, sdn, availability']);
+    expect(errorsAfter((d) => (d.meta.concept = 'trigonometry'))).toEqual(['meta.concept: must be one of subnetting, ipv6, queueing, data-formats, wildcard, wan, yang, sdn, availability, provider']);
     expect(errorsAfter((d) => (d.meta.author = 'me'))).toEqual(['meta: unknown keys: author']);
   });
 

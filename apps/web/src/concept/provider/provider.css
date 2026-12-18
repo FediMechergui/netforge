@@ -1,0 +1,123 @@
+.mpls {
+  --vpn: color-mix(in srgb, #e7a947 80%, var(--text));
+  --read: color-mix(in srgb, var(--text-dim) 65%, var(--text));
+  --loss: color-mix(in srgb, var(--err) 74%, var(--text));
+  --tint: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  container-type: inline-size;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  accent-color: var(--accent);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.mpls-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 970px;
+  margin: auto;
+  padding: 14px clamp(12px, 3cqi, 28px) 28px;
+  gap: 12px;
+}
+.mpls :is(figure,p,h2,fieldset) {margin: 0}
+.mpls :is(small,header,footer,.mpls-key) {color:var(--read); font-size:12px}
+.mpls :is(header,footer,.mpls-cases,.mpls-controls,.mpls-steps,.mpls-transition,.mpls-key,figcaption) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+.mpls header strong {color:var(--accent); font:600 11px var(--mono); text-transform:uppercase; letter-spacing:.08em; margin-right:auto}
+.mpls h2 {font-size:19px; letter-spacing:-.015em; margin-bottom:3px}
+.mpls h2 + p {color:var(--read)}
+.mpls-cases {border-block:1px solid var(--border); gap:0}
+.mpls-cases button,.mpls-steps button {
+  background:none;
+  border:0;
+  font:inherit;
+  color:var(--read);
+  cursor:pointer;
+  padding:7px 8px;
+  border-bottom:2px solid transparent;
+}
+.mpls-cases button {flex:auto; white-space:nowrap}
+.mpls-cases button span {margin-right:6px; color:var(--accent); font:600 12px var(--mono)}
+.mpls-cases button:is([aria-pressed=true],:hover),.mpls-steps button:is([aria-pressed=true],:hover) {
+  color:var(--text);
+  background:var(--tint);
+  border-color:var(--accent);
+}
+.mpls .mpls-primary {border-color:transparent; background:var(--accent); color:var(--accent-ink); font-weight:600}
+.mpls .mpls-primary:hover:enabled {filter:brightness(1.08)}
+.mpls :focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.mpls .mpls-primary:focus-visible {outline-color:var(--accent-ink)}
+.mpls-controls .btn:nth-child(2) {min-width:60px}
+.mpls-steps {gap:2px; margin-left:auto}
+.mpls-steps button {padding:5px 8px; font:600 12px var(--mono)}
+.mpls-compare {display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr))}
+.mpls-path {background:var(--panel);border:1px solid var(--border);border-radius:var(--radius); overflow:hidden;display:flex;flex-direction:column}
+.mpls-path figcaption {justify-content:space-between; padding:9px 12px; font-size:14px}
+.mpls-path figcaption span {color:var(--accent);font:600 12px var(--mono)}
+.mpls [data-action=drop] figcaption span,.mpls .mpls-bad,.mpls [role=alert] {color:var(--loss)}
+.mpls-path svg {width:100%;max-height:102px;background: radial-gradient(var(--border) .65px,transparent .8px) center/13px 13px var(--bg-2)}
+.mpls-router {color:var(--text-dim);font:600 12px var(--mono)}
+.mpls-router text {fill:var(--read)}
+.mpls-disc {fill:var(--panel);stroke:var(--text-dim);stroke-width:1.2}
+.mpls-router[data-visited=true] {color:var(--accent)}
+.mpls-router[data-active=true] {color:var(--accent-ink)}
+.mpls-router[data-active=true] text {fill:var(--accent)}
+.mpls-router[data-active=true] .mpls-disc,.mpls-halo {fill:var(--accent);stroke:var(--accent)}
+.mpls-halo {opacity:.18}
+.mpls-path[data-action=drop] .mpls-router[data-active=true] {--accent:var(--loss)}
+.mpls-past,.mpls-flow,.mpls-future {stroke:var(--accent);stroke-width:2;fill:none}
+.mpls-future {stroke:var(--border)}
+.mpls-flow {stroke-dasharray:6 5}
+@media (prefers-reduced-motion:no-preference) {
+  .mpls-flow[data-running=true] {animation: mpls-travel .9s linear infinite}
+  @keyframes mpls-travel {to {stroke-dashoffset:-33}}
+}
+.mpls-transition {padding:10px 12px; border-bottom:1px solid var(--border); color:var(--read)}
+.mpls-stack {display:inline-flex;gap:3px;align-items:center}
+.mpls-stack b,.mpls-key span {font:600 12px var(--mono); background:var(--panel-2); border-radius:var(--radius-sm);padding:4px 7px}
+.mpls-size {margin-left:auto; font:12px var(--mono)}
+.mpls-stack [data-bottom=false],.mpls-key span:first-child {background:var(--tint);color:var(--accent)}
+.mpls-stack [data-bottom=true],.mpls-key span:nth-child(2) {background:color-mix(in srgb,var(--vpn) 12%,var(--panel));color:var(--vpn)}
+.mpls-key span {font-size:11px;padding:2px 6px}
+.mpls-notes {display:flex;flex:1;flex-direction:column;gap:6px;padding:11px 12px}
+.mpls-notes strong {font:600 13px var(--mono)}
+.mpls-notes small {margin-top:auto}
+.mpls-question {display:grid;grid-template-columns:minmax(145px, 31%) 1fr;gap:18px;padding-top:13px;border-top:1px solid var(--border)}
+.mpls-question > div {display:grid;gap:7px;align-content:start}
+.mpls-question > div label,.mpls legend {font-weight:600;padding:0}
+.mpls-question input[type=text] {width:100%;min-width:0;box-sizing:border-box; color:var(--text);background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:7px 9px;font:14px var(--mono)}
+.mpls fieldset {min-width:0;padding:0;border:0}
+.mpls fieldset label {cursor:pointer;display:flex;gap:7px;align-items:flex-start;padding:5px 4px;border-radius:var(--radius-sm)}
+.mpls fieldset input {margin:3px 0 0}
+.mpls fieldset label:has(:checked) {background:var(--tint)}
+.mpls fieldset label:hover {background:var(--panel-2)}
+.mpls-journey, .mpls-decision {
+  display:grid;
+  align-content:start;
+  grid-template-columns:minmax(0, 1fr);
+  gap:12px;
+}
+@container (min-width:1100px) {
+  .mpls-content {
+    max-width:1460px;
+    grid-template-columns:minmax(0, 1.9fr) minmax(350px, 1fr);
+    gap:16px 2.5cqi;
+    padding-inline:2.5cqi;
+  }
+  .mpls-content > :is(header,p,.mpls-cases) {grid-column:1/-1}
+  .mpls-decision {border-left:1px solid var(--border);padding-left:2cqi}
+  .mpls-question {grid-template-columns:minmax(0,1fr);border:0;padding:0;gap:14px}
+  .mpls-question input[type=text] {max-width:220px}
+  .mpls-question fieldset label {padding-block:7px}
+  .mpls-path svg {max-height:114px}
+}
+@container (max-width:620px) {
+  .mpls-compare,.mpls-question {grid-template-columns:minmax(0,1fr)}
+  .mpls .mpls-steps {margin:0;gap:0}
+  .mpls .mpls-steps button {padding-inline:5px}
+  .mpls .mpls-cases button {min-width:30%}
+}

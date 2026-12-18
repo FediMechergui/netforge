@@ -232,7 +232,7 @@ export function LabPanel() {
     if (result.ok) {
       update({ active: meta, browserOpen: false });
       // ScenarioMeta.concept names the tool the lab works with: open it without leaving the workspace.
-      if (meta.concept !== undefined) setView?.(meta.concept === 'availability' ? 'concept' : workspace ?? 'topology', meta.concept);
+      if (meta.concept !== undefined) setView?.(meta.concept === 'availability' || meta.concept === 'provider' ? 'concept' : workspace ?? 'topology', meta.concept);
     }
     setMessage(result.message);
     setWork('idle');
@@ -286,6 +286,9 @@ export function LabPanel() {
           <p className="dim">{active.description}</p>
           {active.concept === 'availability' && workspace !== 'concept' && (
             <button className="btn" type="button" onClick={() => setView?.('concept', 'availability')}>Open availability model</button>
+          )}
+          {active.concept === 'provider' && workspace !== 'concept' && (
+            <button className="btn" type="button" onClick={() => setView?.('concept', 'provider')}>Open MPLS explorer</button>
           )}
           {active.objectives !== undefined && active.objectives.length > 0 && (
             <section aria-label="What you practise here">

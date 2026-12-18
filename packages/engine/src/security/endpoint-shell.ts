@@ -41,9 +41,9 @@ export class EndpointShell {
       const count=(min:number,max=min)=>{if(args.length<min||args.length>max)throw new Error('Incorrect arguments; use help for this command.');};
       let output:string;
       if(cmd==='help'){count(0);output=(this.os==='linux'?'whoami, id, hostname, pwd, cd PATH, ls [PATH], cat FILE, echo TEXT > FILE, mkdir PATH, chmod MODE FILE, chown USER[:GROUP] FILE, rm FILE, ps, kill PID, run FILE [ARGS], spawn PARENT_PID FILE [ARGS], systemctl start|stop|restart SERVICE, netstat, journalctl':'whoami, hostname, Get-Location, Set-Location PATH, dir [PATH], type FILE, echo TEXT > FILE, mkdir PATH, icacls FILE /grant|/deny USER:R|W|X|RX|RW|F, del FILE, tasklist, taskkill /PID PID, Start-Process FILE [ARGS], spawn PARENT_PID FILE [ARGS], sc start|stop|restart SERVICE, netstat, Get-WinEvent')+'\nFile integrity: sha256sum FILE, Get-FileHash FILE. Custody: evidence collect FILE, evidence note FILE "TEXT", evidence handoff FILE ACCOUNT, evidence export FILE NEW-PACKAGE, evidence verify PACKAGE.\nSimulator controls: schedule list|remove ID, quarantine FILE, release FILE, scan, shutdown, reboot, user enable|disable ACCOUNT\nPolicy: policy show, policy load FILE, policy access MODEL [MODEL...], policy protection on|off, policy quarantine-on-execute on|off, policy allowlist on|off|add PATH|remove PATH, policy firewall on|off, policy firewall default-in|default-out allow|deny, policy firewall add ID in|out tcp|udp|icmp|any allow|deny ADDRESS [local-port N] [remote-port N], policy firewall remove ID\nLog search: '+logSearchHelp+(view.fixture.files.some(f=>f.path==='/records/observations.json')?'\nControl review: assess open, assess test CONTROLS, assess save CONTROLS FINDINGS "REASON" PRIOR-DIGEST|-':'');}
-      else if (cmd === 'availability') {
+      else if (cmd === 'availability' || cmd === 'provider') {
         count(1, 6);
-        output = this.result(this.endpoint.availability(this.userId, args), value => value);
+        output = this.result(this.endpoint[cmd](this.userId, args), value => value);
       }
       else if (cmd === 'assess') {
         count(1, 5);

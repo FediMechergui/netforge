@@ -1,10 +1,3 @@
-.app-concept:has(.ha) .dock-toolbar [aria-label="Concept tool"] {
-  min-width: 0;
-  display: flex;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.app-concept:has(.ha) .dock-toolbar [aria-label="Concept tool"] .tab { flex: none; }
 .ha {
   --ha-good: color-mix(in srgb, var(--ok) 75%, var(--text));
   --ha-alert: color-mix(in srgb, var(--err) 66%, var(--text));
@@ -122,14 +115,6 @@
   .ha-controls input { flex-basis: 72%; order: 1; }
   .ha-controls output { order: 2; }
 }
-/* The comparison has its own clock. Preserve the underlying equipment and review state. */
-.app.with-timeline:has(.ha) .app-concept { grid-column: 1 / -1; }
-.app.with-timeline:has(.ha) :is(.app-palette, .app-inspector),
-.app.with-timeline:not([data-review=true]):has(.ha) .app-timeline { display: none; }
-.app.with-timeline:not([data-review=true]):has(.ha) { --timeline-min-h: 0px; }
-.app-concept:has(.ha) .dock-toolbar { padding: 5px 14px; flex-wrap: nowrap; }
-.app-concept:has(.ha) .dock-toolbar .panel-title { display: none; }
-.app-concept:has(.ha) .dock-toolbar > .btn { margin-left: auto; flex: none; }
 .ha-work, .ha-experiment, .ha-decision {
   display: grid;
   align-content: start;

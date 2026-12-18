@@ -108,6 +108,24 @@ Every protocol lab must reject at least one plausible wrong answer that preserve
 
 ## Current implementation evidence
 
+### P5-E classroom grading checks — 2026-12-18
+
+The school verification script requires an explicit wrong-answer case for each CCNP lab. The script starts with an untouched lab, enters the solution, then changes a decision or part of the configuration. It checks the exact list of tasks that should lose credit and requires partial credit. Each submission runs through a disposable grader that replays the journal and returns a score for every task.
+
+Thirteen additional wrong-answer walkthroughs passed. The six Enterprise Core cases exercise the physical gateway, a tracking decrement that leaves the wrong router active, source-only link hashing, backup root priority, a pruned VLAN and missing uplink tracking. The seven Advanced Routing and Services cases change a DUAL metric, reduce variance below the required threshold, omit stub summary advertisements, move the preferred aggregate path, disable unequal-cost forwarding, bypass recursive resolution and apply an offset to unrelated routes.
+
+These are checks of the published exercises. The outstanding inventory, blueprint mapping and broader feature and release gates still apply.
+
+### ENT-08 provider forwarding model — 2026-12-18
+
+`encor-provider-labels` is a conceptual data-plane lab. A simulated workstation called PLANNING records the decisions. Each experiment starts with two 500-byte IP datagrams for 10.70.0.7. Amber and Teal have separate routing tables for the same prefix. PE-W selects a VPN label from the ingress customer's route and pushes a transport label on top. P1 swaps the outer label. P2 either removes that label at the request of PE-E or swaps it for an ordinary transport label that PE-E must process. PE-E uses the VPN label to select the customer VRF, then delivers plain IP. See [RFC 4364 §5](https://www.rfc-editor.org/rfc/rfc4364.html#section-5) and [RFC 3031 §3.16](https://www.rfc-editor.org/rfc/rfc3031.html#section-3.16).
+
+The explorer lists the top label first. Each operation reads the previous output. A stack of two labels adds eight bytes, a single label adds four and a discard has no output. These lengths exclude link framing. [RFC 3032 §2.1](https://www.rfc-editor.org/rfc/rfc3032.html#section-2.1) describes the label stack encoding. The lesson supplies the bindings, including a changed downstream value, a missing P1 entry and a stale VPN label. It does not run label distribution, MP-BGP, a general VRF forwarding engine, or encryption.
+
+The six tasks assess ingress, transit, tunnel exit, delivery, and two distinct failed lookups. The two paths can have different lengths. When only one path continues, the explorer holds the other at its final operation and disables grading that step. A student selects a common operation, enters the outgoing labels for A or the IP or DROP result, and selects a reason. All three must agree with the observed pair. Selecting a correct result at the wrong router earns no credit for that case.
+
+The report stores both observed operations and a revision digest. A save requires a previous run of that case, the current revision and the assigned user. The simulator reconstructs the observations from the case and selected step. Replacing the file from the workstation invalidates its grading evidence. Export includes both complete paths and the student's explanation. The reference walkthrough is stored in the test fixtures. The isolated school grader checks the solution and a second submission where the student incorrectly removes the VPN label at P2.
+
 ### Management security and local delivery — 2026-12-18
 
 In `encor-security`, EDGE uses the simulated RADIUS server on AUTH for SSH login, privilege assignment and session accounting. The two permitted VTY sources have different recovery duties. DESK resumes service after the quiet interval. RESERVE can still authenticate during that interval. GUEST and PORTAL must be refused even with the correct account. An inbound extended access list protects AUTH while preserving the service at PORTAL.

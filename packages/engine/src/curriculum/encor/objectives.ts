@@ -32,6 +32,17 @@ function recovery(task: string, text: string, ...requires: string[]): EncorObjec
 
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   ...([
+    ['push', 'Derive the ingress stack from a customer route and a shared transport path.', 'campus.transport'],
+    ['swap', 'Follow a changed next-hop label while preserving the VPN label.', 'provider.push'],
+    ['pop', 'Compare penultimate hop popping with egress removal of the tunnel label.', 'provider.swap'],
+    ['service', 'Identify the egress routing table for overlapping customer routes.', 'provider.pop'],
+    ['transit', 'Locate the first missing outer binding on the transit path.', 'provider.swap'],
+    ['binding', 'Distinguish a stale VPN label from a transport failure.', 'provider.service'],
+  ] as const).map(([task, text, predecessor]): EncorObjective => ({
+    id: 'P5.ENCOR.provider.' + task, text, course: 'encor', lesson: 'encor-provider-labels',
+    lab: 'encor-provider-labels', task, prerequisites: ['P5.ENCOR.' + predecessor], fidelity: 'conceptual',
+  })),
+  ...([
     ['stack', 'Relate a change of active stack member to the physical access links that remain.'],
     ['split', 'Identify a dual-active interval and explain how independent detection restores one owner.'],
     ['forward', 'Explain the different roles of a retained forwarding entry and a helping neighbor.'],

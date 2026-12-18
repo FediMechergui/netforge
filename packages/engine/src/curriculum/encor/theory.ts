@@ -1,6 +1,21 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-provider-labels': [
+    '## A shared backbone', '',
+    'Amber and Teal each have a branch server at 10.70.0.7. Their west offices connect to different customer interfaces on PE-W. At the east edge, PE-E has a separate route to each branch. The two provider edge routers share a path through transit routers P1 and P2.', '',
+    'A virtual routing and forwarding instance (VRF) gives each customer a routing table. The incoming attachment at PE-W selects the table for the first lookup. The route identifies the remote provider edge and the VPN label to use there. Two routes to the same prefix can therefore send packets along the same transport path and still select different customer tables at the far edge.', '',
+    '## Read a label stack', '',
+    'Multiprotocol Label Switching (MPLS) adds a stack of four-byte entries ahead of the packet. We write the top first. In `53/81`, 53 is the top transport label and 81 is the bottom VPN label. The bottom entry has its S bit set. An unlabeled 500-byte IP packet becomes 508 bytes with both entries, before link framing.', '',
+    'Work through a separate example. PE-W first pushes service label 81, then pushes 53 for P1. P1 looks up 53 and sends `72/81` to P2. That swap changes the transport label to the value expected at the next hop. The packet is still 508 bytes. The provider core can make this decision without looking up either customer prefix.', '',
+    '## Where the labels come off', '',
+    'When PE-E requests penultimate hop popping, P2 removes 72 and sends `81` to PE-E. The 504-byte packet still carries the customer selection. If PE-E advertises an ordinary transport label instead, P2 swaps 72 for that label and PE-E performs an additional lookup to remove it. Either way, PE-E finally uses 81 to select a VRF in this model, removes it and sends plain IP to the branch.', '',
+    '## Find the first broken lookup', '',
+    'If P1 has lost its entry for 53, forwarding stops there. Inspecting the customer route at PE-E cannot repair that transit failure. If P1 and P2 forward successfully but PE-E no longer recognizes 81, compare the VPN binding used by PE-W with the current egress binding. In each case find the first router where the faulty packet stops and compare the working packet at the same step.', '',
+    '## Guided practice', '',
+    'Run the two traces in each case. Pause at the operation that answers the question. Record the output of trace A and choose the explanation supported by both paths. On the tunnel exit case, predict the byte count at P2 before revealing the result. Then check which router still needs to process the VPN label.', '',
+    'The lab models forwarding with supplied tables and two customer VRFs. It does not establish BGP or LDP sessions, distribute labels or encrypt data. The report includes the complete trace for each decision.',
+  ].join('\n'),
   'encor-security': [
     '## The destination changes the remedy', '',
     'At shift change the campus router receives status messages on UDP port 17052. The public portal receives messages on the same port. Operators need to limit the work that the router does for itself while preserving the records it forwards to the portal.', '',
