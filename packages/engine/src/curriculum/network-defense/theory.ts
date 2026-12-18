@@ -1,6 +1,22 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
+  'network-defense-aaa': [
+    '## One name, two sets of permissions', '',
+    'A technician had temporary administrator access on a branch router. The central directory now lists the technician as an observer. A successful SSH login alone cannot tell the supervisor which access policy won.', '',
+    'Authentication checks the identity. Authorization decides what that identity may do. Accounting records the start and end of the session. In the lab, EDGE accepts SSH from DESK and acts as a RADIUS client toward AUTH. The user on DESK never sends a RADIUS request directly.', '',
+    '## Follow the two conversations', '',
+    'First follow DESK to EDGE. Check the SSH key, transport and access list if a session cannot reach the password prompt. Then follow EDGE to AUTH. The directory needs to recognize the source address that EDGE actually uses toward it. The peers also need matching training keys.', '',
+    'An Access-Request travels to UDP 1812. An Access-Accept returns the role. This lab maps Administrative service to privilege 15 and NAS Prompt service to operator access. An operator gets the user prompt and cannot elevate the session with enable. The local account of the same name has no say in that successful central login.', '',
+    '## A rejection ends the attempt', '',
+    'An Access-Reject is an answer. Trying the local database after a rejection could restore an access right the directory just withdrew. If the server is silent, EDGE waits for its deadline. It then asks the next configured server. Local recovery is available only if the list ends with local and the configured servers have all timed out.', '',
+    'A rejected packet authenticator also leaves the client without a usable answer. Investigate the client address and shared key if an unexpected local login follows a timeout. A fallback login proves neither that the directory stopped running nor that its decision was positive.', '',
+    '## Worked example', '',
+    'Two servers each have a two-second deadline. A request starts at 5 s. If the first stays silent, the second is tried at 7 s. A rejection at 7.2 s ends the attempt. If both are silent, the earliest local check is 9 s. A shorter SSH login guard could close the connection first.', '',
+    '## Verify delivery and recovery', '',
+    'Accounting uses UDP 1813. Look for Start and Stop with the same session ID on the receiving server. Two logins by the same user can overlap, so matching by user alone is ambiguous. A successful SSH login with no remote accounting entry calls for a separate check of the accounting method, destination and delivery path.', '',
+    'In the exercise, keep a console session available and compare server history before, during and after the outage. Watch the operator prompt, try to elevate, exit and match the records. The short idle timer closes a forgotten session automatically. These are simulated accounts and protocol messages. Use only the provided training values. Project files and recorded inputs may retain the values.',
+  ].join('\n'),
   'network-defense-ips': [
     '## A warning and a reply',
     '',

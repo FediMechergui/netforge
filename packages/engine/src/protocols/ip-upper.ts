@@ -183,6 +183,7 @@ export const DORMANT_TRANSPORT_OWNERS: readonly DormantTransportOwner[] = Object
     except: Object.freeze(['none']),
   }),
   Object.freeze({ service: 'vty', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['crypto', 'key', 'generate', 'rsa'])]) }),
+  Object.freeze({ service: 'vty', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['radius-server', 'client']), Object.freeze(['radius-server', 'host'])]) }),
   // ── end [S13] ──
   // ── [S25] remote logging: `logging host <addr>` and its alias `logging <addr>` (§5.7) ──
   Object.freeze({ service: 'logger', context: Object.freeze([]), lines: Object.freeze([Object.freeze(['logging', 'host'])]) }),

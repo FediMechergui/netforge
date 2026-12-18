@@ -421,6 +421,8 @@ export type LabAssertion = (
       from: string;
       to: string;
       service: 'telnet' | 'ssh';
+      /** Verify the decision provider and optional RADIUS lifecycle on this probe's session. */
+      aaa?: { source: 'radius' | 'local' | 'fallback'; role?: 'admin' | 'operator'; accountingAt?: string };
       user?: string;
       password?: string;
       expect: 'success' | 'fail' | 'refused';

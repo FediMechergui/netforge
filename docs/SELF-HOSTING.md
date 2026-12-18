@@ -63,6 +63,8 @@ The walkthrough checks every published cybersecurity and CCNP lesson lab. It gra
 
 The OSPF walkthroughs each grade a third submission with a deliberate mistake. `encor-ospf-areas` retains extra routes into the branch. `enarsi-ospf-summary` pins the summary metric so that it cannot follow the surviving link. In `enarsi-ospf-auth`, delaying acceptance of key 20 until the changeover loses the staging and clock skew tasks for a score of 55. In `enarsi-ospf-nssa`, restoring forwarding address suppression after solving the lab loses only the translation task for a score of 75. Each check requires the expected tasks to lose credit while the others still pass.
 
+Run `node apps/platform/scripts/verify-course-grades.mjs def-aaa` to exercise SSH with a simulated RADIUS directory. Expect 0 at entry, 100 with the complete policy and 80 after disabling session accounting. Use only disposable lab values. The journal contains typed inputs and the saved training keys are reversible.
+
 Run `node apps/platform/scripts/verify-course-grades.mjs encor-availability-model` to replay the five availability decisions in the isolated grader. The initial report earns 0 points. The complete report earns 100. Moving the grace-period observation to before the incident reduces the score to 80. Keep the simulation journal for grading. The downloadable comparison report is intended for discussion.
 
 Run `node apps/platform/scripts/verify-course-grades.mjs def-ips` to check the sensor lab. The starting monitor earns 0 points. The tuned inline policy earns 100. A rule that blocks every visitor to the queue earns 65 because it interrupts reviews and routine work. The grader generates inert HTTP training labels only inside the simulated network.

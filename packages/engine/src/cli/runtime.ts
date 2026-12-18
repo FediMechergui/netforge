@@ -526,6 +526,7 @@ interface SessionState {
   via: 'console' | 'vty';
   mode: CliMode;
   privilege: PrivilegeLevel;
+  aaaRole?: 'admin' | 'operator';
   busy: boolean;
   /** Mode path, outermost first; empty in exec-class modes. */
   context: string[][];
@@ -1185,6 +1186,11 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
     }
     if (!m.ok) return failure(renderCliError(m.error, prompt.length), m.error);
 
+    if (s.aaaRole === 'operator' && m.spec.handler === HANDLERS.execEnable) {
+      const message = '% AAA authorization denied. This session has operator access.';
+      return failure(message, {message});
+    }
+
     let runMode = mode;
     if (found.fallback !== undefined) {
       s.mode = found.fallback.mode;
@@ -1811,11 +1817,12 @@ export function createCliRuntime(deps: CliRuntimeDepsP3, handlers?: Record<strin
       if (existing !== undefined) return existing.id;
       nextRemote++;
       // vty authenticated the user already; a privilege-15 user starts in privileged EXEC
-      const admin = act.user !== undefined && userPrivilegeOf(dev.running, act.user) === 15;
+      const admin = act.aaaRole ? act.aaaRole === 'admin' : act.user !== undefined && userPrivilegeOf(dev.running, act.user) === 15;
       const s: SessionState = {
         id: `${REMOTE_SESSION_PREFIX}${nextRemote}`,
         device,
         via: 'vty',
+        ...(act.aaaRole && {aaaRole: act.aaaRole}),
         mode: admin ? 'priv-exec' : 'user-exec',
         privilege: admin ? 15 : cliSpecOf(dev.model).initialPrivilege,
         busy: false,

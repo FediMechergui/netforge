@@ -59,6 +59,7 @@ import { assert, expect } from 'vitest';
 import { EVIDENCE_ACTIVITY } from '../src/sim/scenarios/enarsi-evidence.js';
 import { ASSURANCE_ACTIVITY } from '../src/sim/scenarios/encor-assurance.js';
 import { recordAvailability } from './fixtures/availability.js';
+import { AAA_LOGINS } from './fixtures/aaa.js';
 import type { DeviceId, LinkId, SessionId } from '../src/contracts/ids.js';
 import type { JournalOp, SimJournal } from '../src/contracts/journal.js';
 import type { ScenarioInfo } from '../src/contracts/scenario.js';
@@ -519,6 +520,19 @@ export function replayAdvancedCase(sc: ScenarioInfo): void {
     expect(result.lines.filter(line => !line.ok), name).toEqual([]);
   }
   if (sc.name === 'encor-availability-model') recordAvailability(a => record(() => sim.securityCommand(a)));
+  if (sc.name === 'def-aaa') {
+    sim.runToIdle();
+    for (const {from, lines} of AAA_LOGINS) {
+      const session = record(() => sim.cli.open(idOf(sim, from), 'console'));
+      for (const line of lines) {
+        record(() => sim.cli.exec(session, line));
+        sim.runFor(5 * SEC);
+      }
+      record(() => sim.cli.close(session));
+    }
+    const history = sim.device('auth')!.processes.get('vty')!.stateSnapshot().state.aaa as import('../src/protocols/aaa.js').AaaView;
+    expect(history.history.map(row => row.result)).toEqual(['operator', 'recorded', 'recorded', 'reject']);
+  }
   if (sc.name === 'encor-assurance' || sc.name === 'enarsi-evidence') {
     sim.runToIdle();
     for (const { from, lines } of sc.name === 'encor-assurance' ? ASSURANCE_ACTIVITY : EVIDENCE_ACTIVITY) {

@@ -651,6 +651,8 @@ function buildLabSchemas() {
       from: device,
       to: device,
       service: oneOf<Member<'service', 'service'>>({ telnet: true, ssh: true }),
+      aaa: obj({source: z.enum(['radius', 'local', 'fallback']), role: z.enum(['admin', 'operator']).optional(),
+        accountingAt: device.optional()}).optional(),
       user: line.optional(),
       password: line.optional(),
       expect: oneOf<Member<'service', 'expect'>>({ success: true, fail: true, refused: true }),
@@ -1087,6 +1089,7 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
       case 'service':
         named(a.from, [...path, 'from']);
         named(a.to, [...path, 'to']);
+        if (a.aaa?.accountingAt) named(a.aaa.accountingAt, [...path, 'aaa', 'accountingAt']);
         faults(a.after, path);
         break;
       case 'path':

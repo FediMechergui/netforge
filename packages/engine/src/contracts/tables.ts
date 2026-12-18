@@ -786,6 +786,9 @@ export interface FlowRow extends TableRow {
  * that reached vty; a transport refusal is a TCP RST and writes none.
  */
 export interface VtyLoginRow extends TableRow {
+  source?: 'radius' | 'local' | 'fallback';
+  role?: 'admin' | 'operator';
+  sessionId?: string;
   seq: number;
   proto: 'telnet' | 'ssh';
   peer: IpAddress;

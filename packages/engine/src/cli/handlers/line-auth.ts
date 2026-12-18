@@ -15,8 +15,8 @@ import { configTextLinesOf } from '../config-text.js';
  * `line con 0` / `line vty 0 4` write the section and enter mode `config-line`; `login` plus a `password` there is
  * what puts a new session into the login stage.
  *
- * ponytail: `exec-timeout` is stored and rendered but no timer closes an idle session yet; `username X password Y`
- * is not offered, only the hashed `secret` form.
+ * The remote terminal server uses `exec-timeout` to close idle AAA sessions.
+ * The username command accepts the hashed `secret` form.
  */
 import type { CommandCtx, CommandHandler } from '../../contracts/cli.js';
 import type { ConfigNode } from '../../contracts/config.js';

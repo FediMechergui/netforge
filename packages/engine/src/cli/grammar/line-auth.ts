@@ -10,8 +10,8 @@
  * session history, and the handlers store them hashed (`nf1`) or reversibly encoded (`nf7`), never in the clear.
  * Help strings are original wording (spec §1.6).
  *
- * ponytail: one `line <type> <first> [<last>]` spec for both console and vty lines; `exec-timeout` is stored and
- * shown but no timer disconnects an idle session yet.
+ * Console and VTY lines share the `line <type> <first> [<last>]` spec. The remote terminal server
+ * enforces explicit `exec-timeout` limits on sessions authenticated through AAA.
  */
 import type { CommandSpec } from '../../contracts/cli.js';
 import { BANNER_TYPE_ARG, CONFIG_GLOBAL_HANDLERS } from './config-global.js';

@@ -704,6 +704,8 @@ export interface ClockAction {
  */
 export interface RemoteCliAction {
   type: 'remoteCli';
+  /** Role resolved by the daemon. A remote account may differ from a local account with the same name. */
+  aaaRole?: 'admin' | 'operator';
   op: 'open' | 'line' | 'close';
   conn: string;
   peer?: IpAddress;

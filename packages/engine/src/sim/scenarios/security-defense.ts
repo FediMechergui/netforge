@@ -12,6 +12,7 @@ import { ccna3WatchTheNetwork } from './ccna3/mgmt.js';
 import { ccna3IpsecSiteToSite } from './ccna3/vpn.js';
 import { securityFoundationsHostBaseline } from './security-foundations.js';
 import { defIps } from './def-ips.js';
+import { defAaa } from './def-aaa.js';
 import { defApplicationPolicy } from './def-application-policy.js';
 import { defZones } from './def-zones.js';
 import { defRspan } from './def-rspan.js';
@@ -573,6 +574,7 @@ export const NETWORK_DEFENSE_LABS: readonly ScenarioInfo[] = [
   defIps,
   defAccessLayer,
   defManagement,
+  defAaa,
   defSiteVpn,
   defSensors,
   defRspan,

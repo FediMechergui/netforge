@@ -221,7 +221,21 @@ The Control review pane uses the same sandboxed endpoint commands as the classro
 
 The catalog test parses the P4 and P5 inventory rows and compares them with published lesson links. Each graded task must resolve to a course objective. The school importer now accepts the IPv6 guard and dynamic ACL documents using the simulated process name in the expression view. The guard probe waits five simulated seconds for address configuration. The private VLAN checks now require the intended port associations and unresolved neighbor addresses on isolated client pairs, alongside successful service and same-community traffic.
 
-Current objective totals are 40 in Security Foundations, 57 in Security Operations, 54 in Network Defense and 60 in Ethical Assessment. Five Network Defense exercise IDs and the remaining feature and release tests are pending.
+After the RADIUS exercise, objective totals are 40 in Security Foundations, 57 in Security Operations, 59 in Network Defense and 60 in Ethical Assessment. Four Network Defense exercise IDs and the remaining feature and release tests are pending.
+
+## SEC-04 remote AAA and RADIUS — 2026-12-18
+
+In `def-aaa`, DESK initiates SSH to EDGE. EDGE is the network access device. AUTH is an NFOS router configured as the simulated RADIUS server. Both sides use the ordinary simulator UDP stack, routing and filtering. The service reads the source of each datagram and accepts a request only from a configured client with a matching authenticator. The console remains available locally during recovery.
+
+- On AUTH, configure `radius-server client ADDRESS key LABKEY` using the address of EDGE toward AUTH. AUTH uses its configured user accounts.
+- On EDGE, configure `radius-server host ADDRESS key LABKEY`, `radius-server timeout SECONDS` and `aaa new-model`. Choose `aaa authentication login default local`, `group radius` or `group radius local` for the final method list. Configure `aaa accounting exec default start-stop group radius` to send session records.
+- Inspect `show aaa servers`, `show aaa history`, `show aaa sessions` and `show aaa accounting`. Processes shows the newest 128 records with account and operation filters. Export includes the filtered events. A missing partner in that window does not prove the other event never occurred.
+
+The wire codec supports Access-Request, Access-Accept and Access-Reject with a User-Name, hidden User-Password, NAS-Identifier and Service-Type subset of [RFC 2865](https://www.rfc-editor.org/rfc/rfc2865.html). This model requires a [Message-Authenticator](https://www.rfc-editor.org/rfc/rfc2869.html#section-5.14) on access exchanges. The [accounting exchange](https://www.rfc-editor.org/rfc/rfc2866.html) carries Start or Stop, a common Acct-Session-Id and elapsed whole seconds on Stop. The lab uses IPv4, UDP ports 1812 and 1813, deterministic request identifiers and authenticators, and disposable training values. Saved configurations use a reversible key encoding and the journal can contain typed values. Never enter school passwords or production keys.
+
+A verified rejection is final. On timeout the client tries configured hosts in order once per host, then uses local recovery only when requested. The model allows 16 peers per role and up to 128 pending transactions. It checks reply origin, port, identifier, authenticator and response type. An accepted directory role overrides a matching local account. Administrative service opens privileged EXEC. NAS Prompt service opens user EXEC and cannot elevate with `enable`. An explicit remote line idle limit applies to AAA sessions. Logout, disconnect or idle expiry ends the session and emits one stop when accounting is active.
+
+The grader tests fresh SSH sessions, checks the privilege on the actual terminal, powers off AUTH in a grading copy and requires a new pair of records on AUTH. Automated tests also exercise invalid authenticators, completion through the second host, SSH idle expiry, CLI abbreviation, configuration export and the six wire datagrams. TACACS+, named views, broader identity and admission features and the other SEC-04 requirements remain open.
 
 ## SEC-06 request monitoring and inline prevention — 2026-12-18
 

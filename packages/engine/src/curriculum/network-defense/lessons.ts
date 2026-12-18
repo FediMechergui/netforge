@@ -86,7 +86,7 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
   {
     id: 'network-defense-management-plane',
     title: 'Management-plane defense',
-    summary: 'Protect device access with SSH, individual local identities and source restrictions.',
+    summary: 'Protect device access with SSH, local and central identities, source restrictions and session accounting.',
     lessons: [
       {
         id: 'network-defense-09-management-access',
@@ -96,6 +96,12 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
         lab: 'def-management',
         estimatedMinutes: 20,
         topic: 'Management-plane defense',
+      },
+      {
+        id: 'network-defense-aaa',
+        title: 'Keep recovery access without overriding a rejection',
+        outcome: 'Use RADIUS for SSH, preserve operator privileges, test an outage and match accounting records.',
+        theory: '', lab: 'def-aaa', estimatedMinutes: 34, topic: 'Device identity',
       },
     ],
   },

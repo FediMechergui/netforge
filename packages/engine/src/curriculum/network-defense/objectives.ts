@@ -11,6 +11,17 @@ export interface NetworkDefenseObjective {
 
 export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
   ...([
+    ['access', 'Authenticate an administrator by SSH through a trusted RADIUS peer.'],
+    ['role', 'Apply the role in the accepted reply even if a local account has a different role.'],
+    ['reject', 'Distinguish an explicit rejection from a server timeout.'],
+    ['outage', 'Verify local recovery with the directory offline and deny an incorrect recovery password.'],
+    ['audit', 'Match the accounting start and stop at the receiving server.'],
+  ] as const).map(([task, text]): NetworkDefenseObjective => ({
+    id: 'P4.ND.aaa.' + task, text, task, course: 'network-security', lab: 'def-aaa',
+    lesson: 'network-defense-aaa', prerequisites: [task === 'access' ? 'P4.ND.management.local' : 'P4.ND.aaa.access'],
+    fidelity: 'simulated',
+  })),
+  ...([
     ['mode', 'Activate inline prevention on an inspected direction while retaining its application policy.'],
     ['prevention', 'Prove a marked request was stopped by the intended signature before reaching the service.'],
     ['review', 'Retain an alert while delivering an approved review request.'],

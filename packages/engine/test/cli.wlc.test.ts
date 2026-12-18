@@ -306,7 +306,7 @@ describe('grammar and scope', () => {
     expect(Object.keys(GRAMMAR_FRAGMENTS).slice(Object.keys(P2_GRAMMAR_FRAGMENTS).length + 16)).toEqual([
       'wlc', 'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh', 'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'rspan', 'path-control',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'rspan', 'path-control',
     ]);
     expect(GRAMMAR_FRAGMENTS['wlc']).toBe(WLC_GRAMMAR);
     const wlcEnd = GRAMMAR.length - P3_GRAMMAR.length - P4_GRAMMAR.length - GRAMMAR_FRAGMENTS['path-control']!.length;

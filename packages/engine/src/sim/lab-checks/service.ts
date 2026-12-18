@@ -57,6 +57,11 @@ import {
 /** @since P3 [S13] The assertion this file grades. */
 export type ServiceAssertion = Extract<LabAssertion, { kind: 'service' }>;
 
+function accountingHistory(device: DeviceRuntime | undefined) {
+  const aaa = device?.processes.get('vty')?.stateSnapshot().state['aaa'] as import('../../protocols/aaa.js').AaaView | undefined;
+  return aaa?.history ?? [];
+}
+
 /** @since P3 [S13] Clone time a login may take when the assertion gives no `timeoutMs` (three SYN retries and a login). */
 export const LAB_SERVICE_TIMEOUT_MS = 20_000;
 
@@ -206,6 +211,9 @@ function serviceInClone(
   if (fromAddresses.includes(target)) return fail(`${a.from} already holds ${target} itself, so a login to it would not reach ${a.to}.`);
 
   const sinceSeq = lastLoginSeq(cloneTo);
+  const previous = a.aaa?.role ? new Set(clone.cli.sessions().map(s => s.id)) : undefined;
+  const recordsAt = a.aaa?.accountingAt ? deviceNamed(clone, a.aaa.accountingAt) : undefined;
+  const before = accountingHistory(recordsAt).at(-1)?.sequence ?? 0;
   const req: ProcessRequest = { kind: 'vty.connect', session, target, proto: service, user: a.user ?? '', password: a.password ?? '' };
   cloneFrom.applyActions(SIM_PROCESS_NAME, [{ type: 'request', to: CLIENT, req }], clone.now);
 
@@ -220,12 +228,38 @@ function serviceInClone(
   }
   outcome ??= { kind: 'none', reason: `nothing came of it within ${timeoutMs} ms` };
 
+  // The daemon records the grant before the scheduler opens the terminal. Verify
+  // the privilege the new terminal actually received, as well as the grant.
+  let privilege: number | undefined;
+  if (previous && outcome.kind === 'success') {
+    clone.runFor(MS, {maxEvents: LAB_PING_MAX_EVENTS});
+    privilege = clone.cli.sessions().find(s => s.device === toId && s.via === 'vty' && !previous.has(s.id))?.privilege;
+  }
+
   // end the check's own session, so a later check of this clone finds none left open
   if (clientBusy(cloneFrom, session)) {
     cloneFrom.applyActions(SIM_PROCESS_NAME, [{ type: 'request', to: CLIENT, req: { kind: 'vty.interrupt', session } }], clone.now);
   }
   clone.runFor(LAB_SERVICE_CLOSE_NS, { maxEvents: LAB_PING_MAX_EVENTS });
 
+  if (outcome.kind === a.expect && a.aaa) {
+    const decision = cloneTo && rowsOf<VtyLoginRow>(cloneTo, 'vty-logins')
+      .find(r => r.seq > sinceSeq && r.proto === service && fromAddresses.includes(r.peer) && r.user === a.user);
+    if (!decision || decision.source !== a.aaa.source) return fail('The expected AAA provider did not make this login decision.');
+    if (a.expect === 'fail' && a.aaa.source === 'radius' && decision.reason !== 'RADIUS rejected the login') {
+      return fail('A server rejection must come from an authenticated reply.');
+    }
+    if (a.aaa.role && (decision.role !== a.aaa.role || privilege !== (a.aaa.role === 'admin' ? 15 : 1))) {
+      return fail('The remote terminal did not receive the required privilege.');
+    }
+    if (a.aaa.accountingAt) {
+      const pair = accountingHistory(recordsAt).filter(r => r.sequence > before && r.user === a.user
+        && r.result === 'recorded' && r.session === decision.sessionId);
+      if (!decision.sessionId || pair.length !== 2 || pair[0]?.operation !== 'Start' || pair[1]?.operation !== 'Stop') {
+        return fail('The accounting server needs matching Start and Stop records for this new session.');
+      }
+    }
+  }
   if (outcome.kind === a.expect) return PASS;
   return fail(serviceDetail(a, label, target, outcome));
 }

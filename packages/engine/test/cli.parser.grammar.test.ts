@@ -165,6 +165,7 @@ const EXPECTED_IDS = [
   'config.key-chain', 'key-chain.key', 'key-chain.value', 'show.key-chain',
   'ipfix.attach', 'ipfix.collector', 'ipfix.exporter', 'ipfix.monitor', 'ipfix.show-collector', 'ipfix.show-exporter',
   'vlan.remote-span',
+  'aaa.accounting', 'aaa.methods', 'aaa.new-model', 'aaa.radius-peer', 'aaa.show', 'aaa.timeout',
 ];
 
 /** Test label of a context (the device kind is no longer part of MatchContext: scope is grammar and capabilities). */
@@ -211,7 +212,7 @@ describe('HANDLERS', () => {
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh',
       'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'rspan', 'path-control',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'rspan', 'path-control',
     ]);
   });
 });

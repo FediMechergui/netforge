@@ -1,0 +1,26 @@
+.access-review {
+  color: var(--text);
+  padding: 12px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.access-review h3, .access-review p { margin: 4px 0; }
+.access-review h3 { font-size: 14px; }
+.access-review .access-heading, .access-review [role=group] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.access-review .access-heading { justify-content: space-between; }
+.access-review .access-heading span { color: var(--text-dim); font: 11px var(--mono); }
+.access-review .btn { height: 25px; padding: 0 8px; }
+.access-review [aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
+.access-review .input { width: 100%; min-width: 0; margin-top: 8px; }
+.access-review ol { margin: 8px 0 0; list-style: none; padding: 0; max-height: 310px; overflow: auto; }
+.access-review li { padding: 8px; border-left: 2px solid var(--accent); margin: 4px 0; background: var(--panel); }
+.access-review li[data-warning=true] { border-color: var(--warn); }
+.access-review code { font: 11px var(--mono); color: var(--accent); }

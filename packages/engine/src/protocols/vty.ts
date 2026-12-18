@@ -42,8 +42,8 @@
  * VTY_LOGINS_LIMIT rows (the oldest deleted with reason 'replaced'), one row per login attempt that reached the daemon.
  *
  * Timers (never periodic, §4.2): `login:<conn>` — the login guard (telnet VTY_TELNET_LOGIN_TIMEOUT_NS; SSH `ip ssh
- * time-out`, default 120 s), cancelled at a successful login. An open session has no idle timer (`exec-timeout` is
- * stored, not enforced, as on the console). Debug categories (§5.8): `ip ssh` and `telnet`, only for connections.
+ * time-out`, default 120 s), cancelled at a successful login. Under AAA, explicit `exec-timeout` settings also
+ * close idle remote sessions. Debug categories (§5.8): `ip ssh` and `telnet`, only for connections.
  * Determinism: no rng; the SSH keystream is FNV-1a over the segment's endpoints (§4.1).
  *
  * stateSnapshot(): `{ process: 'vty', state: { listening: ('telnet' | 'ssh')[], connections: [{ id, proto, peer, phase,
@@ -53,7 +53,7 @@
  *
  * IPv6 sessions enforce the separate `ipv6 access-class` list (P3c S11).
  * ponytail: the number of vty lines is not a session limit; `ip ssh version 1` is not simulated (the server
- * always speaks 2.0); no idle timeout.
+ * always speaks 2.0).
  */
 import { isIpv4, macHash32, type IpAddress } from '../contracts/addr.js';
 import type { ConfigDelta, ConfigNode } from '../contracts/config.js';
@@ -67,6 +67,7 @@ import { configTextLinesOf } from '../cli/config-text.js';
 import { verifySecret } from '../cli/secrets.js';
 import { fnv1aU32, readU32, writeU32 } from '../pdu/checksum.js';
 import { tcpProtectRequest } from './tcp.js';
+import { AaaManager, type AaaSession, type AaaSource } from './aaa.js';
 
 // ── names, ports, limits ────────────────────────────────────────────────────
 
@@ -552,7 +553,10 @@ interface VtyConn {
   readonly since: SimTime;
   /** The vty lines serving it: the lowest-numbered range whose transport allows its protocol (read at accept). */
   readonly line: VtyLineConfig;
-  phase: 'check' | 'version' | 'auth' | 'user' | 'password' | 'open' | 'closing';
+  phase: 'check' | 'version' | 'auth' | 'user' | 'password' | 'aaa' | 'open' | 'closing';
+  session?: AaaSession;
+  source?: AaaSource;
+  idle?: number;
   user?: string;
   failures: number;
   /** The access-class check passed (or there is none). */
@@ -573,6 +577,7 @@ interface VtyConn {
 
 /** @since P3 [S13] Create the remote terminal server (`name: 'vty'`, no frame selectors). One instance per device. */
 export function createVty(): Process {
+  const aaa = new AaaManager();
   const conns = new Map<SocketId, VtyConn>();
   const ring: DebugEvent[] = [];
   let cfg: VtyConfig = { lines: [], rsaKey: false, sshRetries: VTY_SSH_RETRIES_DEFAULT, sshTimeoutS: VTY_SSH_TIMEOUT_DEFAULT_S };
@@ -628,6 +633,11 @@ export function createVty(): Process {
       table.delete(oldest.key, 'replaced');
     }
     const row: VtyLoginRow = { key: String(seq), seq, proto: c.proto, peer: c.peer, result, at: ctx.now, updatedAt: ctx.now };
+    if (c.source) row.source = c.source;
+    if (c.session) {
+      row.role = c.session.role;
+      row.sessionId = c.session.id;
+    }
     if (c.user !== undefined) row.user = c.user;
     if (reason !== undefined) row.reason = reason;
     table.set(row);
@@ -658,10 +668,24 @@ export function createVty(): Process {
     return [remote({ type: 'remoteCli', op: 'close', conn: c.id })];
   }
 
+  function endSession(ctx: ProcessCtx, c: VtyConn, reason: string): Action[] {
+    const out = aaa.cancel(c.id);
+    if (c.session) {
+      if (c.idle) out.push({type: 'cancelTimer', key: 'idle:' + c.id});
+      out.push(...aaa.logout(ctx, c.session, reason));
+      delete c.session;
+    }
+    return out;
+  }
+
+  function idleTimer(c: VtyConn): Action[] {
+    return c.idle ? [{type: 'timer', key: 'idle:' + c.id, delay: c.idle}] : [];
+  }
+
   /** Forget a connection that tcp closed. */
-  function forget(c: VtyConn): Action[] {
+  function forget(ctx: ProcessCtx, c: VtyConn): Action[] {
     conns.delete(c.id);
-    return [...closeCli(c), { type: 'cancelTimer', key: loginTimer(c) }];
+    return [...endSession(ctx, c, 'disconnected'), ...closeCli(c), { type: 'cancelTimer', key: loginTimer(c) }];
   }
 
   /** The access-class check of `c` (D14): the tuple of its accepted SYN. */
@@ -712,6 +736,17 @@ export function createVty(): Process {
     const out: Action[] = [{ type: 'cancelTimer', key: loginTimer(c) }];
     if (c.proto === 'ssh') out.push(toTcp({ kind: 'tcp.send', socket: c.id, data: vtySshPacket(c.txKey, SSH_MSG_USERAUTH_SUCCESS) }));
     const act: RemoteCliAction = { type: 'remoteCli', op: 'open', conn: c.id, peer: c.peer, proto: c.proto };
+    if (c.session) {
+      act.aaaRole = c.session.role;
+      const n = Number(c.line.name.split(' ')[1]);
+      for (const l of configTextLinesOf(ctx.config.root)) {
+        const range = l.context[0] && vtyRangeOf(l.context[0]);
+        if (!range || n < range.first || n > range.last || l.tokens[0] !== 'exec-timeout' || l.negate) continue;
+        const seconds = Number(l.tokens[1]) * 60 + Number(l.tokens[2] ?? 0);
+        if (Number.isInteger(seconds) && seconds >= 0 && seconds <= 216059) c.idle = seconds * SEC;
+      }
+      out.push(...idleTimer(c));
+    }
     if (c.user !== undefined) act.user = c.user;
     out.push(remote(act));
     return out;
@@ -745,7 +780,7 @@ export function createVty(): Process {
 
   /** Telnet: the first prompt of the login (or the refusal of a line without a password). */
   function startLogin(ctx: ProcessCtx, c: VtyConn): Action[] {
-    if (c.line.login === 'local') {
+    if (aaa.enabled || c.line.login === 'local') {
       c.phase = 'user';
       delete c.user;
       return [sendPrompt(c, VTY_PROMPT_USERNAME, false)];
@@ -759,6 +794,20 @@ export function createVty(): Process {
 
   /** SSH: authenticate the USERAUTH_REQUEST password (the access-class check has passed). */
   function authenticate(ctx: ProcessCtx, c: VtyConn, password: string): Action[] {
+    if (aaa.enabled) {
+      c.phase = 'aaa';
+      return aaa.login(ctx, c.id, c.user ?? '', password, (now, decision) => {
+        if (!conns.has(c.id) || c.phase !== 'aaa') return [];
+        if ('failure' in decision) {
+          c.source = decision.source;
+          return loginFailed(now, c, decision.failure);
+        }
+        c.session = decision.session;
+        c.source = decision.session.source;
+        return loginOk(now, c);
+      });
+    }
+    delete c.source;
     const reason = verify(ctx, c, password);
     return reason === undefined ? loginOk(ctx, c) : loginFailed(ctx, c, reason);
   }
@@ -776,11 +825,10 @@ export function createVty(): Process {
         return [sendPrompt(c, VTY_PROMPT_PASSWORD, true)];
       }
       case 'password': {
-        const reason = verify(ctx, c, text);
-        return reason === undefined ? loginOk(ctx, c) : loginFailed(ctx, c, reason);
+        return authenticate(ctx, c, text);
       }
       case 'open':
-        return [remote({ type: 'remoteCli', op: 'line', conn: c.id, text })];
+        return [...idleTimer(c), remote({ type: 'remoteCli', op: 'line', conn: c.id, text })];
       default:
         return [];
     }
@@ -877,7 +925,7 @@ export function createVty(): Process {
   }
 
   /** The output of `c`'s CLI session, back over the connection (D14). */
-  function output(ev: VtyOutputEvent): Action[] {
+  function output(ctx: ProcessCtx, ev: VtyOutputEvent): Action[] {
     const c = conns.get(ev.conn);
     if (c === undefined || c.phase !== 'open') return [];
     const out: Action[] = [];
@@ -888,7 +936,7 @@ export function createVty(): Process {
     if (bytes.length > 0) out.push(send(c, bytes));
     if (ev.closed === true) {
       c.cliOpen = false;
-      out.push(...closeConn(c));
+      out.push(...endSession(ctx, c, 'logout'), ...closeConn(c));
     }
     return out;
   }
@@ -897,7 +945,7 @@ export function createVty(): Process {
     name: NAME,
 
     init(ctx): Action[] {
-      return sync(ctx);
+      return [...sync(ctx), ...aaa.sync(ctx)];
     },
 
     onPdu(): Action[] {
@@ -907,28 +955,39 @@ export function createVty(): Process {
     onConfig(ctx, delta: ConfigDelta): Action[] {
       const head = delta.context[0];
       const l = delta.line;
+      if (l[0] === 'aaa' || l[0] === 'radius-server') return aaa.sync(ctx);
       const relevant =
         (head !== undefined && head[0] === 'line') || l[0] === 'line' || l[0] === 'crypto' || (l[0] === 'ip' && l[1] === 'ssh');
       return relevant ? sync(ctx) : [];
     },
 
     onTimer(ctx, key): Action[] {
+      if (key.startsWith('radius:')) return aaa.timeout(ctx, Number(key.slice(7)));
+      if (key.startsWith('idle:')) {
+        const current = conns.get(key.slice(5));
+        if (!current || current.phase !== 'open' || !current.session || !current.idle) return [];
+        const note = 'Session closed for inactivity.';
+        return [current.proto === 'ssh' ? disconnect(current, note) : sendText(current, note),
+          ...endSession(ctx, current, 'idle timeout'), ...closeCli(current), ...closeConn(current)];
+      }
       if (!key.startsWith('login:')) return [];
       const c = conns.get(key.slice('login:'.length));
       if (c === undefined || c.phase === 'open' || c.phase === 'closing') return [];
       debug(ctx, c.proto, `${c.id}: no login from ${c.peer} in time`, { conn: c.id });
-      if (c.proto === 'telnet') return [sendText(c, VTY_MSG_LOGIN_TIMEOUT), ...closeConn(c)];
-      return c.phase === 'version' ? closeConn(c) : [disconnect(c, VTY_MSG_LOGIN_TIMEOUT), ...closeConn(c)];
+      if (c.proto === 'telnet') return [sendText(c, VTY_MSG_LOGIN_TIMEOUT), ...aaa.cancel(c.id), ...closeConn(c)];
+      return c.phase === 'version' ? closeConn(c) : [disconnect(c, VTY_MSG_LOGIN_TIMEOUT), ...aaa.cancel(c.id), ...closeConn(c)];
     },
 
     onEvent(ctx, ev: ProcessEvent): Action[] {
       switch (ev.kind) {
+        case 'sock.datagram':
+          return aaa.receive(ctx, ev);
         case 'sock.accepted':
           return accepted(ctx, ev);
         case 'acl.verdict':
           return verdict(ctx, ev);
         case 'vty.output':
-          return output(ev);
+          return output(ctx, ev);
         case 'sock.data': {
           const c = conns.get(ev.socket);
           if (c === undefined || c.phase === 'closing') return [];
@@ -939,12 +998,12 @@ export function createVty(): Process {
           if (c === undefined) return [];
           debug(ctx, c.proto, `${c.id}: ${c.peer} closed the connection`, { conn: c.id });
           if (c.phase === 'closing') return [];
-          return [...closeCli(c), ...closeConn(c)];
+          return [...endSession(ctx, c, 'peer closed'), ...closeCli(c), ...closeConn(c)];
         }
         case 'sock.closed':
         case 'sock.error': {
           const c = conns.get(ev.socket);
-          return c === undefined ? [] : forget(c);
+          return c === undefined ? [] : forget(ctx, c);
         }
         default:
           return [];
@@ -956,9 +1015,11 @@ export function createVty(): Process {
     },
 
     stateSnapshot(): StateView {
+      const access = aaa.view();
       return {
         process: NAME,
         state: {
+          ...(access && {aaa: access}),
           listening: (['telnet', 'ssh'] as const).filter((p) => listening[p]),
           connections: [...conns.values()].map((c) => ({
             id: c.id,

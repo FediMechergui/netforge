@@ -639,6 +639,7 @@ function copyRemoteAct(a: RemoteCliAction | CliRemoteAction): RemoteCliAction | 
   if (a.peer !== undefined) r.peer = a.peer;
   if (a.proto !== undefined) r.proto = a.proto;
   if (a.user !== undefined) r.user = a.user;
+  if (a.aaaRole !== undefined) r.aaaRole = a.aaaRole;
   if (a.text !== undefined) r.text = a.text;
   return r;
 }
