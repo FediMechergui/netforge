@@ -48,6 +48,7 @@ import { HomeRouterPanel } from './HomeRouterPanel';
 import { PathControl } from './PathControl';
 import { TimeEvidence } from './TimeEvidence';
 import { AccessEvidence } from './AccessEvidence';
+import { ManagementProtection } from './ManagementProtection';
 import { ModulesPanel } from './ModulesPanel';
 import { revealDockTab, toastError } from './PacketInspector';
 import { fmtBps, portAddress, PortLed, portStatus } from './PortInspector';
@@ -260,6 +261,7 @@ export function DeviceInspector({ device }: { device: DeviceSnapshot }) {
             {device.diagnostics && <PacketReview key={device.id} state={device.diagnostics} />}
             <PathControl device={device} />
             <TimeEvidence device={device} />
+            <ManagementProtection device={device} />
             <AccessEvidence device={device} />
             <ProcessesTab processes={device.processes} booted={device.booted} />
           </>

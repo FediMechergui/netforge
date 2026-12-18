@@ -318,6 +318,7 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
     to: 'R1',
     service: 'ssh',
     aaa: {source: 'radius', role: 'admin', accountingAt: 'R1'},
+    quiet: {recoveryFrom: 'PC2', block: 20, attempts: 2, window: 20},
     user: 'admin',
     password: 'not-a-real-secret',
     expect: 'success',

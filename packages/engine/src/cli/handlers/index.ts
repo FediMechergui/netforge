@@ -4,6 +4,7 @@ import { zoneHandlers } from './zones.js';
 import { ndInspectionHandlers } from './nd-inspection.js';
 import { telemetryHandlers } from './telemetry.js';
 import { aaaHandlers } from './aaa.js';
+import { controlHandlers } from './control-plane.js';
 /**
  * cli/handlers/index.ts — the command handler registry (spec §7.2; ARCHITECTURE "cli/handlers/*", ARCHITECTURE-P1
  * §8.1 W3 cli, §8.2 W5 cli).
@@ -156,4 +157,5 @@ export const HANDLER_REGISTRY: Record<string, CommandHandler> = {
   ...zoneHandlers,
   ...telemetryHandlers,
   ...aaaHandlers,
+  ...controlHandlers,
 };

@@ -572,6 +572,7 @@ export function parseStaticRoute(ctx: Pick<ProcessCtx, 'ports'>, args: readonly 
  * `ipv4.virtual` and `ipv4.group` requests.
  */
 export function createIpv4(): Process {
+  let controlPlane: ProcessCtx['controlPlane'];
   let monitoredPorts: ReadonlyMap<PortId, string> = new Map();
   const reassembly = new IpFragmentReceiver(4);
   const monitors = new IpSla();
@@ -1670,6 +1671,8 @@ export function createIpv4(): Process {
   function deliverLocal(ctx: ProcessCtx, pdu: Pdu, ip: LayerView, port: PortId, fromWire: boolean, prefix: string): Action[] {
     const fragments = reassembly.receive(ctx, pdu, ip, port);
     if (fragments) return [...fragments.actions, ...(fragments.packet ? deliverLocal(ctx, fragments.packet, fragments.packet.layer('ipv4')!, port, fromWire, prefix) : [])];
+    const denied = fromWire && controlPlane?.inspect(pdu, port, Number(ip.fields.totalLength));
+    if (denied) return [drop(ctx, pdu, 'policed', denied, port)];
     const protocol = Number(ip.fields.protocol);
     const upper = ipv4UpperProcess(ctx.model, protocol);
     // D22: a managed switch's udp/tcp answer nothing until a P3 service line is stored (P2's path, byte for byte)
@@ -1873,6 +1876,7 @@ export function createIpv4(): Process {
     handles: IPV4_HANDLES,
 
     init(ctx: ProcessCtx): Action[] {
+      controlPlane = ctx.controlPlane;
       monitoredPorts = monitoredIpfixPorts(ctx);
       syncForwarding(ctx);
       syncTransport(ctx);
@@ -1974,6 +1978,8 @@ export function createIpv4(): Process {
       const state: Record<string, unknown> = { forwarding, interfaces: ifaces, staticRoutes: statics.size, forwarded, delivered, sent, dropped };
       if (monitors.configured) state.ipSla = monitors.snapshot();
       const zoneView = zones.snapshot();
+      const localPolicy = controlPlane?.view();
+      if (localPolicy) state.controlPlane = localPolicy;
       if (zoneView) state.zones = zoneView;
       const policiesView = policies.snapshot();
       if (policiesView) state.policies = policiesView;

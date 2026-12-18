@@ -103,6 +103,8 @@ export interface ProcessHost {
   readonly ports: ReadonlyMap<PortId, PortState>;
   readonly tables: DeviceTables;
   readonly running: ConfigAst;
+  readonly controlPlane?: ProcessCtx['controlPlane'];
+  readonly snapshotTime?: SimTime;
   readonly trace: TraceSink;
   readonly pdus: PduFactory;
   /** Effective capabilities (model plus installed modules), in CAPABILITIES order. */
@@ -624,6 +626,8 @@ export function createProcessCtx(host: ProcessHost, name: ProcessName, rng: Rng)
   const hasFileStore = host.hasFileStore === undefined ? undefined : (fs: FileSystemId): boolean => host.hasFileStore?.(fs) ?? false;
 
   const ctx: ProcessCtx = {
+    get snapshotTime() { return host.snapshotTime ?? host.now; },
+    ...(host.controlPlane && host.capabilities.includes('routing') && {controlPlane: host.controlPlane}),
     get now(): SimTime {
       return host.now;
     },

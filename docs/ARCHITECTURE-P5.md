@@ -108,6 +108,18 @@ Every protocol lab must reject at least one plausible wrong answer that preserve
 
 ## Current implementation evidence
 
+### Management security and local delivery — 2026-12-18
+
+In `encor-security`, EDGE uses the simulated RADIUS server on AUTH for SSH login, privilege assignment and session accounting. The two permitted VTY sources have different recovery duties. DESK resumes service after the quiet interval. RESERVE can still authenticate during that interval. GUEST and PORTAL must be refused even with the correct account. An inbound extended access list protects AUTH while preserving the service at PORTAL.
+
+The router uses a shared input policy across receiving interfaces and both IP families. The [control plane policing guide](https://www.cisco.com/c/en/us/td/docs/routers/ios/config/17-x/qos/b-quality-of-service/m_qos-plcshp-ctrl-pln-plc-0.html) describes the role of this attachment. NetForge applies the policy to received IP datagrams selected for local delivery after reassembly. Forwarded traffic and locally generated self-delivery skip this step. The byte count includes the IP header and excludes link framing. The input action uses the existing class maps, access lists, marking logic and single-rate token buckets. Protocol and access-group classification follow the simulator's existing IPv4 matcher. Default and DSCP classes can also select IPv6. The simulator represents packet decisions and does not estimate processor utilization.
+
+Enter `control-plane` and attach `service-policy input NAME`. Queueing is an output-interface function and is refused here. Use `show policy-map control-plane input` or the Processes tab for matches, bytes, conforming and exceeding packets, marks and drops. Excess and dropped counts can differ when the configured excess action transmits. A change to the compiled policy resets its counters. The inspector can compare a new sample with a baseline and export both the totals and the change. It rejects a comparison across a policy replacement or decreasing counters.
+
+In this lab, STATUS selects UDP destination port 17052. At 8,000 bits per second a full 1,500-byte bucket can admit three 500-byte packets immediately. At 20 packets per second, ten arrivals span 450 milliseconds. The extra 450 bytes cannot fund a fourth packet. The grader verifies three admissions, seven excess drops, a slower stream with no drops and an unmetered adjacent port. A separate ten-packet burst crosses the router to PORTAL. For counted flows the grader uses the sender's emitted count as well as the receiver's sequence gaps. This catches a lost tail, including the final packet.
+
+The isolated login check uses disposable training values and a fresh copy of the network. It checks a successful primary session, the configured rejection threshold, an actual quiet-mode refusal, a successful recovery session and the return of the primary desk. The [login guard notes](ARCHITECTURE-P4.md#sec-04-remote-login-guard--2026-12-18) describe the clock and access list semantics.
+
 ### ENT-07 availability comparison — 2026-12-18
 
 In `encor-availability-model`, students compare five pairs of timelines from second 0 through 14. The model shows service delivery separately from control ownership. An access cable can lose power with the [failed stack member](https://www.cisco.com/c/en/us/support/docs/switches/catalyst-9300-series-switches/217684-verify-and-troubleshoot-stackwise-on-cat.html) even when a standby takes control. The second comparison shows a partition, duplicate ownership and [independent dual-active detection and recovery](https://www.cisco.com/c/en/us/td/docs/solutions/Enterprise/Campus/VSS30dg/campusVSS_DG/VSS-dg_ch4.html). The assumed election, isolation and repair times are illustrative.

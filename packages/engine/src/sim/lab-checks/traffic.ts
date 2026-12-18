@@ -30,6 +30,7 @@
  *     (percent), the largest one-way delay `delayMaxNs` with `maxDelayMs`, and the RFC 3550 jitter `jitterNs` with
  *     `maxJitterMs`. A flow none of whose datagrams reached the receiver fails the expectation. Every problem found is
  *     listed in the one detail.
+ * Counted flows also consult this run's sender so that lost tail datagrams cannot escape the grade.
  * A stopped continuous flow sends no final datagram, so its `lost` counts the gaps up to the highest datagram received
  * (§2.6): datagrams dropped after it are not losses the row can see.
  *
@@ -82,6 +83,7 @@ interface PlannedFlow {
 
 /** One expectation, resolved in the live world. */
 interface PlannedExpect {
+  readonly controlPlane?: TrafficAssertion['expect'][number]['controlPlane'];
   readonly receiver: string;
   readonly receiverId: DeviceId;
   readonly flow: string;
@@ -122,13 +124,18 @@ export function checkTraffic(sim: Simulation, host: CloneHost, a: TrafficAsserti
   for (const e of a.expect) {
     const receiver = deviceNamed(sim, e.receiver);
     if (receiver === undefined) return noDevice(e.receiver);
+    if (e.controlPlane && (flows.length !== 1 || flows[0]?.toId !== receiver.id || e.maxLossPct !== undefined ||
+        e.maxDelayMs !== undefined || e.maxJitterMs !== undefined || !flows[0].spec.count ||
+        ![0, flows[0].spec.count].includes(e.controlPlane.conform + e.controlPlane.exceed)))
+      return fail('A control-plane check needs one counted flow to the router and a decision for each datagram.');
     if (!flows.some((f) => f.id === e.flow)) return fail(`This traffic check starts no flow called ${e.flow}.`);
     for (const [member, v] of [['maxLossPct', e.maxLossPct], ['maxDelayMs', e.maxDelayMs], ['maxJitterMs', e.maxJitterMs]] as const) {
       if (v !== undefined && !isBound(v)) return fail(`${member} of flow ${e.flow} must be a number of at least 0.`);
     }
     expectations.push({ ...e, receiverId: receiver.id });
   }
-  return host.run([], 0, canonicalJson(a), (entry) => trafficInClone(entry, runMs, flows, expectations, maxEvents));
+  return host.run([], 0, canonicalJson(a), (entry) => trafficInClone(entry, runMs, flows, expectations, maxEvents),
+    expectations.some(e => e.controlPlane) ? {isolated: true} : undefined);
 }
 
 /** Every IPv4 address `dev` holds, in port order. */
@@ -139,9 +146,9 @@ function ipv4Of(dev: DeviceRuntime): string[] {
 }
 
 /** The sender's view of its flows (the traffic StateView `flows`: running ones, then the last finished ones). */
-function senderFlows(dev: DeviceRuntime): { readonly id: string; readonly state: string; readonly startedAt: number }[] {
+function senderFlows(dev: DeviceRuntime): { readonly id: string; readonly state: string; readonly startedAt: number; readonly sent: number }[] {
   const flows = dev.processes.get(TRAFFIC)?.stateSnapshot().state['flows'];
-  return Array.isArray(flows) ? (flows as { id: string; state: string; startedAt: number }[]) : [];
+  return Array.isArray(flows) ? (flows as { id: string; state: string; startedAt: number; sent: number }[]) : [];
 }
 
 /** Is flow `id` running (or starting) on `dev`? */
@@ -188,6 +195,12 @@ const msText = (ns: number): string => `${Math.round(ns / 100_000) / 10}`;
 function trafficInClone(entry: CloneEntry, runMs: number, flows: readonly PlannedFlow[], expectations: readonly PlannedExpect[], maxEvents: number): Check {
   const clone = entry.clone;
   if (clone === undefined) return fail(entry.error ?? 'This world could not be copied for a traffic check.');
+  const plane = (e: PlannedExpect) => {
+    const view = clone.device(e.receiverId)?.processes.get('ipv4')?.stateSnapshot().state.controlPlane as
+      import('../../contracts/process.js').ControlPlaneView | undefined;
+    return !view?.error && view?.classes.find(c => c.name === e.controlPlane?.className);
+  };
+  const start = new Map(expectations.filter(e => e.controlPlane).map(e => [e, plane(e)]));
   // start every flow in this instant, in the order given
   const startedAt = clone.now;
   const started: PlannedFlow[] = [];
@@ -255,6 +268,16 @@ function trafficInClone(entry: CloneEntry, runMs: number, flows: readonly Planne
 
   const problems: string[] = [];
   for (const e of expectations) {
+    if (e.controlPlane) {
+      const previous = start.get(e), after = plane(e), goal = e.controlPlane;
+      const metered = goal.conform + goal.exceed > 0;
+      if (!previous || !after || !!after.rateBps !== metered || after.matched - previous.matched !== flows[0]?.spec.count ||
+          after.conform - previous.conform !== goal.conform || after.exceed - previous.exceed !== goal.exceed ||
+          after.dropped - previous.dropped !== goal.dropped)
+        problems.push(e.receiver + ' needs ' + goal.conform + ' conforming, ' + goal.exceed + ' exceeding and ' +
+          goal.dropped + ' dropped packets in ' + goal.className);
+      continue;
+    }
     const receiver = clone.device(e.receiverId);
     const rows = receiver === undefined ? [] : rowsOf<FlowRow>(receiver, 'flows');
     for (const f of started) {
@@ -266,9 +289,12 @@ function trafficInClone(entry: CloneEntry, runMs: number, flows: readonly Planne
         problems.push(`no datagram of flow ${f.id} from ${f.from} reached ${e.receiver}`);
         continue;
       }
-      const total = row.received + row.lost;
-      if (e.maxLossPct !== undefined && row.lost * 100 > e.maxLossPct * total) {
-        problems.push(`${e.receiver} lost ${row.lost} of ${total} datagrams of flow ${f.id} from ${f.from} (${Math.round((row.lost * 1000) / total) / 10} %), more than ${e.maxLossPct} %`);
+      const emitted = f.spec.count && sender
+        ? senderFlows(sender).find(s => s.id === f.id && s.startedAt === startedAt)?.sent : undefined;
+      const total = Math.max(row.received + row.lost, emitted ?? 0);
+      const lost = total - row.received;
+      if (e.maxLossPct !== undefined && lost * 100 > e.maxLossPct * total) {
+        problems.push(`${e.receiver} lost ${lost} of ${total} datagrams of flow ${f.id} from ${f.from} (${Math.round((lost * 1000) / total) / 10} %), more than ${e.maxLossPct} %`);
       }
       if (e.maxDelayMs !== undefined && row.delayMaxNs > e.maxDelayMs * MS) {
         problems.push(`flow ${f.id} from ${f.from} took up to ${msText(row.delayMaxNs)} ms to reach ${e.receiver}, more than ${e.maxDelayMs} ms`);

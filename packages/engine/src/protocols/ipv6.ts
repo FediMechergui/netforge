@@ -1622,12 +1622,14 @@ export function createIpv6(): Process {
    * Deliver a packet addressed to this device: walk the extension headers and hand the upper layer to its daemon
    * (§4.2 table), or answer with the RFC 8200 parameter-problem errors.
    */
-  function deliverLocal(ctx: ProcessCtx, pdu: Pdu, idx: number, port: PortId): Action[] {
+  function deliverLocal(ctx: ProcessCtx, pdu: Pdu, idx: number, port: PortId, fromWire = true): Action[] {
     const ip = pdu.layers[idx]!;
     const invalid = extensionFailure(ctx, pdu, ip, port, true);
     if (invalid) return invalid;
     const fragments = reassembly.receive(ctx, pdu, ip, port);
-    if (fragments) return [...fragments.actions, ...(fragments.packet ? deliverLocal(ctx, fragments.packet, ipIndex(fragments.packet), port) : [])];
+    if (fragments) return [...fragments.actions, ...(fragments.packet ? deliverLocal(ctx, fragments.packet, ipIndex(fragments.packet), port, fromWire) : [])];
+    const denied = fromWire && ctx.controlPlane?.inspect(pdu, port, 40 + Number(ip.fields.payloadLength));
+    if (denied) return [drop(ctx, pdu, 'policed', denied, port)];
     let nextHeaderPointer = FIXED_NEXT_HEADER_POINTER;
     let nextHeader = Number(ip.fields.nextHeader);
     for (let i = idx + 1; i < pdu.layers.length; i++) {
@@ -1793,7 +1795,7 @@ export function createIpv6(): Process {
       if (own !== undefined && h.isLocalDestination6(dst)) {
         sent++;
         debug(ctx, CAT_PACKET, `send ${describe(ip)}: own address, delivered locally`, { pdu: pdu.id, port: own });
-        return deliverLocal(ctx, pdu, idx, own);
+        return deliverLocal(ctx, pdu, idx, own, false);
       }
     }
     let egress: Egress6 | undefined;

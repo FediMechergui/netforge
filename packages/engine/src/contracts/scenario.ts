@@ -423,6 +423,8 @@ export type LabAssertion = (
       service: 'telnet' | 'ssh';
       /** Verify the decision provider and optional RADIUS lifecycle on this probe's session. */
       aaa?: { source: 'radius' | 'local' | 'fallback'; role?: 'admin' | 'operator'; accountingAt?: string };
+      /** In a fresh copy test quiet mode, trusted recovery and expiry with the given valid identity. */
+      quiet?: { recoveryFrom: string; block: number; attempts: number; window: number };
       user?: string;
       password?: string;
       expect: 'success' | 'fail' | 'refused';
@@ -454,7 +456,9 @@ export type LabAssertion = (
       kind: 'traffic';
       flows: readonly (TrafficFlowSpec & { from: string; to: string })[];
       runMs: number;
-      expect: readonly { receiver: string; flow: string; maxLossPct?: number; maxDelayMs?: number; maxJitterMs?: number }[];
+      expect: readonly { receiver: string; flow: string; maxLossPct?: number; maxDelayMs?: number; maxJitterMs?: number;
+        /** Grade a single local UDP burst by the before/after router counters. */
+        controlPlane?: { className: string; conform: number; exceed: number; dropped: number } }[];
     }
   // ── P3c (ARCHITECTURE-P3C §2.10; @since P3c). W0 registers each kind in the checker registry as a "not available in
   // this build" stub until its item lands. ──

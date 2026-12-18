@@ -285,7 +285,7 @@ describe('grammar and scope', () => {
     // ARCHITECTURE-P3 §9.2 W2 items 22 and 21b: the P3 modes follow them, in MODES declaration order
     expect(modesOfClass('config').slice(10)).toEqual([
       'config-wlan', 'config-wlc-if', 'config-ext-nacl', 'config-cmap', 'config-pmap', 'config-pmap-c', 'config-router-eigrp',
-      'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-time-range', 'config-ip-sla', 'config-sec-zone', 'config-sec-zone-pair', 'config-app-policy', 'config-cmap-inspect', 'config-pmap-inspect', 'config-pmap-inspect-c', 'config-archive', 'config-track', 'config-route-map', 'config-keychain', 'config-keychain-key',
+      'config-ikev2-keyring', 'config-ikev2-keyring-peer', 'config-ikev2-profile', 'config-ipsec-profile', 'config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-time-range', 'config-ip-sla', 'config-sec-zone', 'config-sec-zone-pair', 'config-app-policy', 'config-cp', 'config-cmap-inspect', 'config-pmap-inspect', 'config-pmap-inspect-c', 'config-archive', 'config-track', 'config-route-map', 'config-keychain', 'config-keychain-key',
     ]);
     expect(modeForContext([['wlan', '1', 'STAFF', 'LabNet']])).toBe('config-wlan');
     expect(modeForContext([['wlc-interface', 'management']])).toBe('config-wlc-if');
@@ -306,7 +306,7 @@ describe('grammar and scope', () => {
     expect(Object.keys(GRAMMAR_FRAGMENTS).slice(Object.keys(P2_GRAMMAR_FRAGMENTS).length + 16)).toEqual([
       'wlc', 'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh', 'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'rspan', 'path-control',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'control-plane', 'rspan', 'path-control',
     ]);
     expect(GRAMMAR_FRAGMENTS['wlc']).toBe(WLC_GRAMMAR);
     const wlcEnd = GRAMMAR.length - P3_GRAMMAR.length - P4_GRAMMAR.length - GRAMMAR_FRAGMENTS['path-control']!.length;

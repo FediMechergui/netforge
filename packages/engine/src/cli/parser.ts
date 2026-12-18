@@ -1135,6 +1135,7 @@ function isComplete(c: Cand, negated: boolean): boolean {
 }
 
 function remainingOptional(c: Cand, negated: boolean): boolean {
+  if (negated && c.spec.noPrefixLength === c.pos) return true;
   const relaxed = negated && c.spec.noArgsOptional === true;
   for (let i = c.pos; i < c.spec.path.length; i++) {
     const el = c.spec.path[i]!;

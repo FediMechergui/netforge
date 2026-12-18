@@ -29,7 +29,7 @@ const P3_APPROVED_MODES: readonly CliMode[] = ['config-router-eigrp', 'config-ik
 /** The words every configuration mode offers (a mode offering only these is not one the model's grammar reaches). */
 const P3C_APPROVED_MODES: readonly CliMode[] = ['config-rtr', 'config-ipv6-acl', 'config-arp-nacl', 'rommon'];
 const P5_MODES: readonly CliMode[] = ['config-keychain', 'config-keychain-key'];
-const P4_MODES: readonly CliMode[] = ['config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-sec-zone', 'config-sec-zone-pair', 'config-app-policy', 'config-cmap-inspect', 'config-pmap-inspect', 'config-pmap-inspect-c'];
+const P4_MODES: readonly CliMode[] = ['config-ra-guard', 'config-dhcp-guard', 'config-nd-inspection', 'config-sec-zone', 'config-sec-zone-pair', 'config-app-policy', 'config-cp', 'config-cmap-inspect', 'config-pmap-inspect', 'config-pmap-inspect-c'];
 const NAVIGATION_WORDS: ReadonlySet<string> = new Set(['do', 'end', 'exit', 'no']);
 
 function listing(model: DeviceModel, mode: CliMode, partial: string, opts: MatchContextOptions = {}): string[] {
@@ -94,7 +94,7 @@ describe('help goldens', () => {
     // new lists — `delay` [C1], `fair-queue` [S21], `logging` [S24]/[S25], `crypto` [C13], `router` (also EIGRP [C1]),
     // `ssh` and `telnet` [S13]; OSPF, EIGRP and ACL interface lines sit under the existing `ip`
     expect(goldens['router.nf2911']!['config-if ethernet/routed']).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
-    expect(goldens['router.nf2911']!.config).toEqual(['aaa', 'access-list', 'application-policy', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'key', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'radius-server', 'restconf', 'route-map', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username', 'zone', 'zone-pair']);
+    expect(goldens['router.nf2911']!.config).toEqual(['aaa', 'access-list', 'application-policy', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'control-plane', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'key', 'line', 'lldp', 'logging', 'login', 'no', 'ntp', 'policy-map', 'radius-server', 'restconf', 'route-map', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username', 'zone', 'zone-pair']);
     expect(goldens['router.nf2911']!['user-exec']).toEqual(['enable', 'exit', 'logout', 'nslookup', 'ping', 'show', 'ssh', 'telnet', 'traceroute']);
     expect(goldens['pc.nfpc']!['user-exec']).toEqual(['adapter', 'arp', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert']);
     expect(goldens['pc.nfpc']!['user-exec show']).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'running-config', 'version']);

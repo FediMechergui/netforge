@@ -1,6 +1,22 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-security': [
+    '## The destination changes the remedy', '',
+    'At shift change the campus router receives status messages on UDP port 17052. The public portal receives messages on the same port. Operators need to limit the work that the router does for itself while preserving the records it forwards to the portal.', '',
+    'Trace two packets from GUEST. A packet to 10.52.2.1 belongs to EDGE. After checking the inbound access list, EDGE passes the packet through its local input policy. A packet to 10.52.1.40 has a route across EDGE. Its destination is PORTAL. An interface policer at Gi0/1 would see both packets and could discard portal records.', '',
+    '## Work out the counters first', '',
+    'Use a class map to select UDP destination port 17052 and a policy map to meter that class. The policy starts with 1,500 bytes available. At 8,000 bits per second it earns 1,000 bytes per second up to that capacity. Each conforming datagram spends its full IP size. An excess datagram spends nothing and the default action drops it.', '',
+    'Ten 500-byte datagrams arrive 50 milliseconds apart. The first three can use the initial allowance. By the tenth arrival 450 milliseconds have elapsed, so the 450 extra bytes still cannot pay for a fourth packet. Predict three conforming packets and seven excess drops. At two packets per second there is time to earn all 500 bytes back before the next arrival.', '',
+    'Use `class-map match-all STATUS` with `match access-group 115`. In `policy-map GUARD`, enter `class STATUS` and use `police 8000 1500`. From global configuration enter `control-plane` and attach `service-policy input GUARD`. Use `show policy-map control-plane input` to compare the counter changes after each trial. A permit in the classifier selects traffic for the policer. An unmatched packet falls through to the next class.', '',
+    '## Keep the recovery desk available', '',
+    'Keep a local console open. First verify SSH against the RADIUS server. Match the start and stop records on AUTH. Then restrict the VTY lines with `access-class 10 in`. Permit the two workstation addresses specifically. PORTAL shares their subnet but should never receive a login prompt.', '',
+    'Use `login block-for 20 attempts 2 within 20` to suspend new remote logins after the second recent rejection. The first 20 is the duration of the pause. The last 20 is how far back to count. List 11 should permit just RESERVE. Apply it with `login quiet-mode access-class 11`. The operator at that desk must still pass the VTY rule and the directory check.', '',
+    'Read `show login` before and during the pause. Keep simulated time moving. Existing sessions stay open. If DESK also enters during the pause, check the exception list. If RESERVE cannot connect, check the ordinary VTY list first.', '',
+    '## Protect the directory separately', '',
+    'AUTH is another device, so a control-plane policy on EDGE cannot isolate it from GUEST. Deny guest traffic to AUTH in an extended list on the incoming guest interface. Follow the denial with the permitted business traffic. Verify that GUEST still reaches PORTAL and that both management desks can still use the directory through EDGE.', '',
+    'These are simulated accounts and packet paths. Use only the classroom values. The router meters reassembled IP datagrams and reports class counters. Use the counters to measure packet handling. Hardware CPU utilization is outside this model.',
+  ].join('\n'),
   'encor-availability-model': [
     '## Two questions during an outage', '',
     'A campus operator sees a standby take command. A receptionist still cannot reach the booking service. Both observations can be true. Start by identifying who owns the logical device. Then follow the actual client link and each forwarding entry needed for the service.', '',

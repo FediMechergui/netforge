@@ -34,6 +34,7 @@ node apps/web/test/browser/enarsi-policy.mjs
 node apps/web/test/browser/encor-ospf.mjs
 node apps/web/test/browser/path-control.mjs
 node apps/web/test/browser/encor-assurance.mjs
+node apps/web/test/browser/encor-security.mjs
 node apps/web/test/browser/encor-config-archive.mjs
 node apps/web/test/browser/encor-availability.mjs
 node apps/web/test/browser/enarsi-evidence.mjs

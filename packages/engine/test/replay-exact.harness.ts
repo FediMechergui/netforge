@@ -58,6 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { assert, expect } from 'vitest';
 import { EVIDENCE_ACTIVITY } from '../src/sim/scenarios/enarsi-evidence.js';
 import { ASSURANCE_ACTIVITY } from '../src/sim/scenarios/encor-assurance.js';
+import { SECURITY_ACTIVITY } from '../src/sim/scenarios/encor-security.js';
 import { recordAvailability } from './fixtures/availability.js';
 import { AAA_LOGINS } from './fixtures/aaa.js';
 import type { DeviceId, LinkId, SessionId } from '../src/contracts/ids.js';
@@ -533,13 +534,18 @@ export function replayAdvancedCase(sc: ScenarioInfo): void {
     const history = sim.device('auth')!.processes.get('vty')!.stateSnapshot().state.aaa as import('../src/protocols/aaa.js').AaaView;
     expect(history.history.map(row => row.result)).toEqual(['operator', 'recorded', 'recorded', 'reject']);
   }
-  if (sc.name === 'encor-assurance' || sc.name === 'enarsi-evidence') {
+  if (sc.name === 'encor-assurance' || sc.name === 'enarsi-evidence' || sc.name === 'encor-security') {
     sim.runToIdle();
-    for (const { from, lines } of sc.name === 'encor-assurance' ? ASSURANCE_ACTIVITY : EVIDENCE_ACTIVITY) {
+    const actions = sc.name === 'encor-security' ? SECURITY_ACTIVITY : sc.name === 'encor-assurance' ? ASSURANCE_ACTIVITY : EVIDENCE_ACTIVITY;
+    for (const { from, lines } of actions) {
       const session = record(() => sim.cli.open(idOf(sim, from), 'console'));
       for (const line of lines) expect(record(() => sim.cli.exec(session, line)).error, line).toBeUndefined();
       sim.runFor(5 * SEC);
       record(() => sim.cli.close(session));
+    }
+    if (sc.name === 'encor-security') {
+      const v = sim.device('edge')!.processes.get('ipv4')!.stateSnapshot().state.controlPlane as import('../src/contracts/process.js').ControlPlaneView;
+      expect(v.classes.find(c => c.name === 'STATUS')).toMatchObject({matched: 10, conform: 3, exceed: 7, dropped: 7});
     }
   }
   for (const device of sim.devices()) {

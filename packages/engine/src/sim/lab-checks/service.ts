@@ -98,6 +98,38 @@ export function checkService(sim: Simulation, host: CloneHost, a: ServiceAsserti
   const timeoutMs = a.timeoutMs !== undefined && Number.isFinite(a.timeoutMs) && a.timeoutMs >= 1 ? Math.round(a.timeoutMs) : LAB_SERVICE_TIMEOUT_MS;
   const fromId = from.id;
   const toId = to.id;
+  const q = a.quiet;
+  if (q) {
+    const recovery = deviceNamed(sim, q.recoveryFrom);
+    if (!recovery) return noDevice(q.recoveryFrom);
+    if (a.expect !== 'success' || fromId === recovery.id || !a.user || !a.password ||
+        ![q.attempts, q.block, q.window].every(n => Number.isInteger(n) && n >= 1 && n <= 60) || q.attempts > 6)
+      return fail('A login guard check needs valid training credentials, a separate recovery desk and bounded times.');
+    return host.run(resolved.faults, settleNsOf(undefined), canonicalJson(a), (entry, session) => {
+      const clone = entry.clone;
+      if (!clone) return fail(entry.error ?? 'Could not copy this network.');
+      const state = () => clone.device(toId)?.processes.get('vty')?.stateSnapshot().state.loginGuard as
+        import('../../protocols/login-guard.js').LoginGuardView | undefined;
+      const initial = state();
+      if (!initial || initial.block !== q.block || initial.window !== q.window || initial.attempts !== q.attempts)
+        return fail('Check the failure threshold, observation window and quiet period.');
+      const login = (spec: ServiceAssertion, id = fromId) =>
+        serviceInClone(entry, session(), spec, service, id, toId, Math.min(10000, timeoutMs));
+      if (!login(a).pass) return fail('The management desk must be able to sign in before quiet mode.');
+      for (let i = 0; i < q.attempts; i++) {
+        const bad = login({...a, expect: 'fail', password: 'incorrect training entry',
+          aaa: a.aaa ? {source: a.aaa.source} : undefined});
+        if (!bad.pass || state()?.quiet !== (i + 1 === q.attempts)) return fail('The rejection window did not open at the requested threshold.');
+      }
+      const denied = login({...a, expect: 'refused', aaa: undefined});
+      if (!denied.pass || state()?.refused !== initial.refused + 1) return fail('The primary desk must wait while the guard is active.');
+      if (!login({...a, from: q.recoveryFrom}, recovery.id).pass || !state()?.quiet)
+        return fail('The recovery desk must authenticate successfully during quiet mode.');
+      if (clone.runFor(q.block * SEC, {maxEvents: LAB_PING_MAX_EVENTS}).stopped === 'maxEvents')
+        return fail('The quiet period exceeded the event budget.');
+      return !state()?.quiet && login(a).pass ? PASS : fail('Verify that the primary desk can return after the block.');
+    }, {isolated: true});
+  }
   return host.run(resolved.faults, settleNsOf(undefined), canonicalJson(a), (entry, session) => serviceInClone(entry, session(), a, service, fromId, toId, timeoutMs));
 }
 

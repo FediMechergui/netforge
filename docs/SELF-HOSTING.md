@@ -51,6 +51,8 @@ The example seed is repeatable and refuses production mode. It does not reset ex
 
 ## Verify course grading
 
+Run `node apps/platform/scripts/verify-course-grades.mjs encor-security` after the build steps below to check directory access, quiet-mode recovery and control-plane policing. Expect 0 at entry, 100 with the solution and 55 when the local policy is also placed on the guest interface. The misplaced policy drops seven out of ten forwarded datagrams and prevents the local policer from observing the complete burst.
+
 For a release check, build the platform and its matching grading image from the same checkout. With Node 24, Docker and the workspace dependencies installed, run these commands at the repository root.
 
 ```powershell

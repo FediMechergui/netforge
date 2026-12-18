@@ -653,6 +653,7 @@ function buildLabSchemas() {
       service: oneOf<Member<'service', 'service'>>({ telnet: true, ssh: true }),
       aaa: obj({source: z.enum(['radius', 'local', 'fallback']), role: z.enum(['admin', 'operator']).optional(),
         accountingAt: device.optional()}).optional(),
+      quiet: obj({recoveryFrom: device, block: integer(1, 60), attempts: integer(1, 6), window: integer(1, 60)}).optional(),
       user: line.optional(),
       password: line.optional(),
       expect: oneOf<Member<'service', 'expect'>>({ success: true, fail: true, refused: true }),
@@ -686,6 +687,7 @@ function buildLabSchemas() {
           maxLossPct: finite().min(0, 'must be between 0 and 100').max(100, 'must be between 0 and 100').optional(),
           maxDelayMs: atLeastZero().optional(),
           maxJitterMs: atLeastZero().optional(),
+          controlPlane: obj({className: name, conform: natural(), exceed: natural(), dropped: natural()}).optional(),
         }),
       ),
       ...notes,
@@ -1090,6 +1092,11 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         named(a.from, [...path, 'from']);
         named(a.to, [...path, 'to']);
         if (a.aaa?.accountingAt) named(a.aaa.accountingAt, [...path, 'aaa', 'accountingAt']);
+        if (a.quiet) {
+          named(a.quiet.recoveryFrom, [...path, 'quiet', 'recoveryFrom']);
+          if (a.quiet.recoveryFrom === a.from || a.expect !== 'success' || !a.user || !a.password)
+            add([...path, 'quiet'], 'quiet mode requires a successful login with credentials and a different recovery desk');
+        }
         faults(a.after, path);
         break;
       case 'path':
@@ -1107,7 +1114,17 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
           named(f.from, [...path, 'flows', k, 'from']);
           named(f.to, [...path, 'flows', k, 'to']);
         });
-        a.expect.forEach((e, k) => named(e.receiver, [...path, 'expect', k, 'receiver']));
+        a.expect.forEach((e, k) => {
+          named(e.receiver, [...path, 'expect', k, 'receiver']);
+          if (e.controlPlane) {
+            const f = a.flows[0];
+            const {conform, exceed, dropped} = e.controlPlane;
+            if (a.flows.length !== 1 || !f?.count || e.receiver !== f.to || (f.id ?? 'f1') !== e.flow ||
+                ![0, f.count].includes(conform + exceed) || dropped > conform + exceed ||
+                e.maxLossPct !== undefined || e.maxDelayMs !== undefined || e.maxJitterMs !== undefined)
+              add([...path, 'expect', k, 'controlPlane'], 'use one counted flow to the router and a complete set of control-plane decisions');
+          }
+        });
         break;
       case 'convergence':
         fault(a.fault, [...path, 'fault']);

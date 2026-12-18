@@ -223,6 +223,14 @@ The catalog test parses the P4 and P5 inventory rows and compares them with publ
 
 After the RADIUS exercise, objective totals are 40 in Security Foundations, 57 in Security Operations, 59 in Network Defense and 60 in Ethical Assessment. Four Network Defense exercise IDs and the remaining feature and release tests are pending.
 
+## SEC-04 remote login guard — 2026-12-18
+
+The simulated VTY daemon supports `login block-for SECONDS attempts COUNT within WINDOW`, `login quiet-mode access-class LIST` and `show login`. This subset of [remote login protection](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m_sec-login-enhance-0.html) shares one failure window across SSH and Telnet. It counts rejected credentials, including authenticated directory rejections. An unavailable server, a refused source or an absent line password does not count as a failed credential.
+
+The interval excludes a failure exactly one window old. The threshold starts a fixed quiet period and clears the failure list. The exception list permits selected IPv4 sources to attempt authentication. The ordinary VTY list and account checks still apply. Missing exception lists fail closed. Existing sessions and the local console remain usable. New connections resume at the exact simulated deadline. The inspector reads simulation time even while the router is idle. Removing the block rule clears its counters and deadline.
+
+The simulator bounds the failure list at 256 entries. It models the rejection window and quiet interval without a separate vendor-specific login delay. See the [Enterprise Core exercise](ARCHITECTURE-P5.md#management-security-and-local-delivery--2026-12-18) for control-plane input policing, segmentation and the isolated recovery drill.
+
 ## SEC-04 remote AAA and RADIUS — 2026-12-18
 
 In `def-aaa`, DESK initiates SSH to EDGE. EDGE is the network access device. AUTH is an NFOS router configured as the simulated RADIUS server. Both sides use the ordinary simulator UDP stack, routing and filtering. The service reads the source of each datagram and accepts a request only from a configured client with a matching authenticator. The console remains available locally during recovery.

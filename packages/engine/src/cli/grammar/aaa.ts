@@ -20,7 +20,7 @@ export const AAA_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>(
   ...(['host', 'client'] as const).map(kind => ({
     ...global, path: ['radius-server', kind, '<address>', 'key', '<key>'],
     args: {address: ipv4Arg('IPv4 address of the peer'), key: secretArg('Shared training key', 128)},
-    fixedArgs: {kind}, handler: H.aaaRemote, noArgsOptional: true,
+    fixedArgs: {kind}, handler: H.aaaRemote, noPrefixLength: 3,
     help: kind === 'host' ? 'Add a RADIUS server in the order it should be tried' : 'Accept RADIUS from this network access device',
   })),
   { ...global, path: ['radius-server', 'timeout', '<seconds>'], args: {seconds: intArg('Seconds per request', 1, 30)},

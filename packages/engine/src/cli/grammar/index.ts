@@ -1,6 +1,7 @@
 import { ACL_DYNAMIC_GRAMMAR, ACL_DYNAMIC_HANDLERS } from './acl-dynamic.js';
 import { TELEMETRY_GRAMMAR, TELEMETRY_HANDLERS } from './telemetry.js';
 import { AAA_GRAMMAR, AAA_HANDLERS } from './aaa.js';
+import { CONTROL_GRAMMAR, CONTROL_HANDLERS } from './control-plane.js';
 import {PRIVATE_VLAN_GRAMMAR,PRIVATE_VLAN_HANDLERS} from './private-vlan.js';
 import { ZONE_GRAMMAR, ZONE_HANDLERS } from './zones.js';
 import { ND_INSPECTION_GRAMMAR, ND_INSPECTION_HANDLERS } from './nd-inspection.js';
@@ -364,6 +365,7 @@ export const HANDLERS = Object.freeze({
   ...ACL_DYNAMIC_HANDLERS,
   ...TELEMETRY_HANDLERS,
   ...AAA_HANDLERS,
+  ...CONTROL_HANDLERS,
   ...RSPAN_HANDLERS,
   ...PATH_HANDLERS,
 });
@@ -378,6 +380,7 @@ export const P4_GRAMMAR_FRAGMENTS = Object.freeze({
   'acl-dynamic': ACL_DYNAMIC_GRAMMAR,
   telemetry: TELEMETRY_GRAMMAR,
   aaa: AAA_GRAMMAR,
+  'control-plane': CONTROL_GRAMMAR,
   rspan: RSPAN_GRAMMAR,
 });
 export const P4_GRAMMAR:readonly CommandSpec[]=Object.freeze(Object.values(P4_GRAMMAR_FRAGMENTS).flat());

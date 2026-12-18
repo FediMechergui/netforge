@@ -21,6 +21,7 @@ const module = await build({
       "export { SEC } from './src/contracts/time.ts';",
       "export { EVIDENCE_ACTIVITY } from './src/sim/scenarios/enarsi-evidence.ts';",
       "export { ASSURANCE_ACTIVITY } from './src/sim/scenarios/encor-assurance.ts';",
+      "export { SECURITY_ACTIVITY } from './src/sim/scenarios/encor-security.ts';",
       "export { recordAvailability } from './test/fixtures/availability.ts';",
       "export { AAA_LOGINS } from './test/fixtures/aaa.ts';",
       "export { SECURE_ACCESS_LOGINS } from './src/sim/scenarios/ccna3/hardening.ts';",
@@ -60,7 +61,8 @@ function solve(sim, name, solution, steps) {
   if (solution) {
     for (const [label, lines] of Object.entries(solution)) configure(label, lines);
     const actions = steps ?? { 'def-aaa': engine.AAA_LOGINS, 'def-management': engine.SECURE_ACCESS_LOGINS,
-      'def-sensors': engine.MONITORING_LAB_ACTIONS, 'encor-assurance': engine.ASSURANCE_ACTIVITY }[name];
+      'def-sensors': engine.MONITORING_LAB_ACTIONS, 'encor-assurance': engine.ASSURANCE_ACTIVITY,
+      'encor-security': engine.SECURITY_ACTIVITY }[name];
     for (const action of actions ?? []) {
       const session = sim.cli.open(id(action.from), 'console');
       for (const line of action.lines) {
@@ -156,6 +158,8 @@ function solve(sim, name, solution, steps) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'encor-security': { commands: {EDGE: ['interface GigabitEthernet0/1', 'service-policy input GUARD', 'exit']},
+    missed: ['limit', 'boundary'] },
   'def-aaa': { commands: {EDGE: ['no aaa accounting exec default start-stop group radius']}, missed: ['audit'] },
   'encor-availability-model': { missed: ['expiry'] },
   'def-ips': {

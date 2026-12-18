@@ -211,4 +211,14 @@ export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   assurance('flows', 'Collect an unsampled ingress flow at a remote IPFIX listener.'),
   assurance('logs', 'Forward the matching ACL permit to a separate syslog receiver.'),
   assurance('join', 'Reconcile a first-packet permit with a timed flow and actual delivery.', 'trust', 'logs', 'flows'),
+  ...([
+    ['central', 'Prove the management identity and the session lifetime through the directory.', 'assurance.trust'],
+    ['sources', 'Distinguish a VTY source refusal from a directory rejection.', 'security.central'],
+    ['quiet', 'Retain a trusted recovery path until ordinary logins resume.', 'security.sources'],
+    ['limit', 'Predict the conform and exceed counts of an input control-plane policy.', 'assurance.flows'],
+    ['boundary', 'Separate a protected directory from a reachable service under the same burst.', 'security.limit'],
+  ] as const).map(([task, text, prerequisite]): EncorObjective => ({
+    id: 'P5.ENCOR.security.' + task, text, course: 'encor', lesson: 'encor-security',
+    lab: 'encor-security', task, prerequisites: ['P5.ENCOR.' + prerequisite], fidelity: 'simulated',
+  })),
 ];

@@ -68,6 +68,7 @@ import { verifySecret } from '../cli/secrets.js';
 import { fnv1aU32, readU32, writeU32 } from '../pdu/checksum.js';
 import { tcpProtectRequest } from './tcp.js';
 import { AaaManager, type AaaSession, type AaaSource } from './aaa.js';
+import { LoginGuard } from './login-guard.js';
 
 // ── names, ports, limits ────────────────────────────────────────────────────
 
@@ -578,6 +579,7 @@ interface VtyConn {
 /** @since P3 [S13] Create the remote terminal server (`name: 'vty'`, no frame selectors). One instance per device. */
 export function createVty(): Process {
   const aaa = new AaaManager();
+  const guardWindow = new LoginGuard();
   const conns = new Map<SocketId, VtyConn>();
   const ring: DebugEvent[] = [];
   let cfg: VtyConfig = { lines: [], rsaKey: false, sshRetries: VTY_SSH_RETRIES_DEFAULT, sshTimeoutS: VTY_SSH_TIMEOUT_DEFAULT_S };
@@ -755,6 +757,7 @@ export function createVty(): Process {
   /** A failed login attempt: the row and the log, then another prompt or the end of the connection. */
   function loginFailed(ctx: ProcessCtx, c: VtyConn, reason: string): Action[] {
     loginRow(ctx, c, 'failed', reason);
+    if (guardWindow.failure(ctx.now, reason)) debug(ctx, c.proto, 'Remote login quiet period started', {conn: c.id});
     c.failures++;
     debug(ctx, c.proto, `${c.id}: login from ${c.peer} failed (${reason})`, { conn: c.id, reason });
     const who = c.user !== undefined ? ` for user ${c.user}` : '';
@@ -792,8 +795,16 @@ export function createVty(): Process {
     return loginFailed(ctx, c, 'no password set');
   }
 
+  function refuseQuiet(ctx: ProcessCtx, c: VtyConn): Action[] {
+    loginRow(ctx, c, 'refused', 'login quiet mode');
+    conns.delete(c.id);
+    return [{type: 'cancelTimer', key: loginTimer(c)}, toTcp({kind: 'tcp.abort', socket: c.id}),
+      {type: 'log', severity: VTY_LOG_SEVERITY, facility: VTY_LOG_FACILITY, message: 'Login refused during quiet mode from ' + c.peer}];
+  }
+
   /** SSH: authenticate the USERAUTH_REQUEST password (the access-class check has passed). */
   function authenticate(ctx: ProcessCtx, c: VtyConn, password: string): Action[] {
+    if (guardWindow.deny(ctx, c)) return refuseQuiet(ctx, c);
     if (aaa.enabled) {
       c.phase = 'aaa';
       return aaa.login(ctx, c.id, c.user ?? '', password, (now, decision) => {
@@ -895,6 +906,7 @@ export function createVty(): Process {
       rxKey: vtySshKey(ev.remoteAddr, ev.remotePort, ev.localAddr, ev.localPort),
       txKey: vtySshKey(ev.localAddr, ev.localPort, ev.remoteAddr, ev.remotePort),
     };
+    if (guardWindow.deny(ctx, c)) return refuseQuiet(ctx, c);
     conns.set(c.id, c);
     debug(ctx, proto, `${c.id}: ${protoName(proto)} connection from ${c.peer}:${c.peerPort} on vty ${line.name}`, { conn: c.id, peer: c.peer });
     const guard = proto === 'ssh' ? cfg.sshTimeoutS * SEC : VTY_TELNET_LOGIN_TIMEOUT_NS;
@@ -945,6 +957,7 @@ export function createVty(): Process {
     name: NAME,
 
     init(ctx): Action[] {
+      guardWindow.configure(ctx);
       return [...sync(ctx), ...aaa.sync(ctx)];
     },
 
@@ -955,6 +968,7 @@ export function createVty(): Process {
     onConfig(ctx, delta: ConfigDelta): Action[] {
       const head = delta.context[0];
       const l = delta.line;
+      if (!head && l[0] === 'login') guardWindow.configure(ctx);
       if (l[0] === 'aaa' || l[0] === 'radius-server') return aaa.sync(ctx);
       const relevant =
         (head !== undefined && head[0] === 'line') || l[0] === 'line' || l[0] === 'crypto' || (l[0] === 'ip' && l[1] === 'ssh');
@@ -1016,10 +1030,12 @@ export function createVty(): Process {
 
     stateSnapshot(): StateView {
       const access = aaa.view();
+      const loginGuard = guardWindow.view();
       return {
         process: NAME,
         state: {
           ...(access && {aaa: access}),
+          ...(loginGuard && {loginGuard}),
           listening: (['telnet', 'ssh'] as const).filter((p) => listening[p]),
           connections: [...conns.values()].map((c) => ({
             id: c.id,

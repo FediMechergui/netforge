@@ -100,6 +100,15 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
     }],
   },
   {
+    id: 'encor-access-security', title: 'Management security',
+    summary: 'Keep a recovery path for operators while limiting traffic addressed to the router.',
+    lessons: [{
+      id: 'encor-security', title: 'Protect the router and keep the portal open',
+      outcome: 'Combine directory login, a trusted recovery source, traffic policing and network segmentation.',
+      theory: '', lab: 'encor-security', estimatedMinutes: 42, topic: 'Management security',
+    }],
+  },
+  {
     id: 'encor-change-safety', title: 'Configuration recovery',
     summary: 'Review a proposed change, rehearse a rollback and keep a verified recovery point on separate storage.',
     lessons: [{

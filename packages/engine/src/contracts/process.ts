@@ -884,8 +884,27 @@ export type Action =
    */
   | { type: 'storage'; op: 'write' | 'delete'; fs: FileSystemId; path: string; file?: StoredFileInput };
 
+/** Current router input policy, with one counter row per class. */
+export interface ControlPlaneView {
+  policy: string;
+  revision: number;
+  error?: string;
+  classes: {
+    name: string; matched: number; bytes: number; marked: number; dropped: number;
+    conform: number; exceed: number; missing?: boolean; rateBps?: number; burstBytes?: number;
+    conformAction?: string; exceedAction?: string;
+  }[];
+}
+
 /** Everything a process may read/do synchronously. Passed fresh into every handler. */
 export interface ProcessCtx {
+  /** Read-only simulation time for time-dependent state views between device callbacks. */
+  readonly snapshotTime?: SimTime;
+  /** Router input policing is shared across IP families. Return the reason for a silent drop. */
+  readonly controlPlane?: {
+    inspect(pdu: Pdu, port: PortId, bytes: number): string | undefined;
+    view(): ControlPlaneView | undefined;
+  };
   readonly now: SimTime;
   readonly deviceId: DeviceId;
   readonly hostname: string;

@@ -1,0 +1,28 @@
+.access-review .cp-classes {
+  padding: 0;
+  list-style: none;
+  margin: 4px 0 0;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.access-review li.cp-class {
+  margin: 0;
+  padding: 10px 2px 6px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+}
+.access-review .cp-bar {
+  height: 6px;
+  display: flex;
+  gap: 0;
+  margin: 8px 0 5px;
+  border-radius: 3px;
+  background: var(--border-strong);
+  overflow: hidden;
+}
+.cp-bar span:first-child { background: var(--accent); }
+.cp-bar span:nth-child(2) { background: var(--warn); }
+.access-review .access-heading .cp-warn, .access-review .cp-warn { color: var(--warn); }
+.access-review .cp-class .access-heading span { color: var(--text); }
+.access-review .cp-class .access-heading .cp-warn { color: var(--warn); }

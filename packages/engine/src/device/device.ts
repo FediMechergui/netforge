@@ -913,7 +913,7 @@ interface EgressSpecEntry {
 }
 
 /** @since P3 What a QoS step decided for a frame: its class index, or a policer drop with its detail. */
-type QosStepResult = { readonly cls: number } | { readonly drop: string };
+type QosStepResult = { readonly cls: number; readonly drop?: string };
 
 /** @since P3 The directions in the order `PortQosView.classes` lists them. */
 const QOS_DIRECTIONS: readonly QosDirection[] = Object.freeze(['input', 'output']);
@@ -1240,6 +1240,10 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
 
   get now(): SimTime {
     return this.clock;
+  }
+
+  get snapshotTime(): SimTime {
+    return this.deps.scheduler.now;
   }
 
   get running(): ConfigAst {
@@ -1741,7 +1745,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
         });
         if (preview.kind === 'deliver') {
           const r = this.qosStep(sub, subPolicy, 'input', pdu, undefined);
-          if (r !== undefined && 'drop' in r) {
+          if (r?.drop !== undefined) {
             sub.counters.inDrops++;
             this.emitDrop(pdu, 'policed', r.drop, sub.id);
             return;
@@ -1762,7 +1766,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
       const policy = this.qosDir(port, 'input');
       // ruling R33: control traffic (keepalives, PPP control, CDP, LLDP, BPDUs) is never classified or counted
       const r = policy === undefined || isQosControlFrame(pdu) ? undefined : this.qosStep(port, policy, 'input', pdu, undefined);
-      if (r !== undefined && 'drop' in r) {
+      if (r?.drop !== undefined) {
         countIngress(port.counters, verdict.counters);
         port.counters.inDrops++;
         this.emitDrop(pdu, 'policed', r.drop, port.id);
@@ -2315,7 +2319,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
       const bytes = pdu.size;
       if (!port.dot1q.native) this.rewrap(pdu, vlanPushOp(port.dot1q.vid), dot1qCause(port.dot1q.vid));
       const r = isQosControlFrame(pdu) ? undefined : this.qosStep(port, policy, 'output', pdu, undefined);
-      if (r !== undefined && 'drop' in r) {
+      if (r?.drop !== undefined) {
         port.counters.outDrops++;
         this.emitDrop(pdu, 'policed', r.drop, portId);
         return undefined;
@@ -2343,7 +2347,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     if (policy !== undefined && !isQosControlFrame(pdu)) {
       const scheduler = this.schedulerOf(port);
       const r = this.qosStep(port, policy, 'output', pdu, scheduler);
-      if (r !== undefined && 'drop' in r) {
+      if (r?.drop !== undefined) {
         port.counters.outDrops++;
         this.emitDrop(pdu, 'policed', r.drop, portId);
         return;
@@ -2497,13 +2501,12 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
    * after the marking unless `scheduler` enforces that class's policer: a `drop` action answers `{drop: detail}`, a
    * `set-dscp-transmit` rewrites the DSCP (`QosMark` again). Undefined when the policy-map does not exist.
    */
-  private qosStep(port: PortState, st: QosDirState, dir: QosDirection, pdu: Pdu, scheduler: EgressSchedulerSpec | undefined): QosStepResult | undefined {
+  private qosStep(port: Pick<PortState, 'id'>, st: QosDirState, dir: QosDirection, pdu: Pdu, scheduler: EgressSchedulerSpec | undefined, bytes = pdu.size): QosStepResult | undefined {
     const policy = st.policy;
     if (policy === undefined) return undefined;
     const packetFacts = qosPacketFacts(pdu, dir === 'input' ? port.id : undefined);
     const facts = policy.timeRanges === undefined ? packetFacts : { ...packetFacts, aclContext: { timeRanges: policy.timeRanges, clock: this.clockView(this.now) } };
     const { index: cls, name } = classifyQos(policy, facts);
-    const bytes = pdu.size;
     let count = st.counts.get(name);
     if (count === undefined) {
       count = { matched: 0, matchedBytes: 0, marked: 0 };
@@ -2526,7 +2529,7 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const verdict = policeQosPacket(entry.policer, bytes, this.clock);
     const markdown = planQosPoliceMarkdown(policy, cls, verdict, qosFactsAfter(facts, plan.mutations));
     if (!markdown.transmit) {
-      return { drop: verdict === 'exceed' ? qosPolicedDetail(name, 'police', spec.rateBps) : qosPoliceConformDropDetail(name, spec.rateBps) };
+      return { cls, drop: verdict === 'exceed' ? qosPolicedDetail(name, 'police', spec.rateBps) : qosPoliceConformDropDetail(name, spec.rateBps) };
     }
     this.qosMutate(pdu, markdown.mutations);
     return { cls };
@@ -2621,8 +2624,53 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
 
   // ── end of the [S20]/[S21] block ──
 
+  /** Both IP families use the same input policy and class buckets, regardless of ingress port. */
+  private localQos?: QosDirState & {signature: string; drops: Map<string, number>};
+  private localGeneration = -1;
+  private localPolicy() {
+    if (this.localGeneration === this.qosGen) return this.localQos;
+    this.localGeneration = this.qosGen;
+    const section = this.runningAst.root.children.find(n => n.key === 'control-plane');
+    const name = section?.children.find(n => n.key === 'service-policy' && n.args[0] === 'input')?.args[1];
+    if (!name) return this.localQos = undefined;
+    const policy = compileQosPolicy(this.runningAst, name, this.qosCompile);
+    // Re-entering a section, or editing an unrelated ACL, must not replenish a bucket.
+    const signature = JSON.stringify([name, policy?.classes, policy && [...policy.acls], policy?.timeRanges && [...policy.timeRanges]]);
+    if (this.localQos?.signature !== signature) {
+      this.localQos = {name, policy, gen: this.qosGen, version: this.version, signature,
+        counts: new Map(), policers: new Map(), drops: new Map()};
+    }
+    return this.localQos;
+  }
+
+  readonly controlPlane: NonNullable<ProcessCtx['controlPlane']> = {
+    inspect: (pdu, port, bytes) => {
+      const st = this.localPolicy();
+      if (!st?.policy || st.policy.queueing) return;
+      const result = this.qosStep({id: port}, st, 'input', pdu, undefined, bytes);
+      if (result?.drop === undefined) return;
+      const name = st.policy.classes[result.cls]!.name;
+      st.drops.set(name, (st.drops.get(name) ?? 0) + 1);
+      return 'Control plane ' + st.name + ' / ' + result.drop;
+    },
+    view: () => {
+      const st = this.localPolicy();
+      if (!st) return;
+      const error = !st.policy ? 'Policy map missing' : st.policy.queueing ? 'Queueing requires an output interface' : undefined;
+      return {policy: st.name, revision: st.gen, ...(error && {error}), classes: (st.policy?.classes ?? []).map(c => {
+        const k = st.counts.get(c.name);
+        const p = st.policers.get(c.name)?.policer;
+        return {name: c.name, matched: k?.matched ?? 0, bytes: k?.matchedBytes ?? 0, marked: k?.marked ?? 0,
+          dropped: st.drops.get(c.name) ?? 0, conform: p?.conform ?? 0, exceed: p?.exceed ?? 0,
+          ...(c.missing && {missing: true}), ...(c.police && {rateBps: c.police.rateBps, burstBytes: c.police.burstBytes,
+            conformAction: c.police.conform.kind, exceedAction: c.police.exceed.kind})};
+      })};
+    },
+  };
+
   /** @since P3 (D16) Forget the QoS state of the whole device (power-off: the running configuration is gone). */
   private qosReset(): void {
+    this.localQos = undefined;
     this.qosGen++;
     this.qosIndex = undefined;
     this.qosDirs.clear();
@@ -2720,7 +2768,12 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     // P3 (D16): a delta a compiled policy or a scheduler spec reads moves the QoS configuration generation, so the next
     // frame (or the next egressPolicy read) recompiles
     const qosDelta = isQosConfigDelta(delta);
-    if (qosDelta) this.qosGen++;
+    const localAttachment = (delta.context[0] ?? delta.line)[0] === 'control-plane';
+    if (qosDelta || localAttachment) {
+      this.qosGen++;
+      // Synchronize active policers on edits even when nobody reads the inspector between changes.
+      if (localAttachment || this.localQos) this.localPolicy();
+    }
     // an attachment that changes (set or removed) starts its counters and policers from zero
     if (qosDelta && ifacePort !== undefined && key === 'service-policy') {
       for (const dir of QOS_DIRECTIONS) if (line[1] === undefined || line[1] === dir) this.qosDirs.delete(`${ifacePort.id}|${dir}`);
