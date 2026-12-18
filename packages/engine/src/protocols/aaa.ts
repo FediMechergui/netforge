@@ -2,6 +2,7 @@
  * Datagrams travel through the same UDP sockets, forwarding and ACLs as other applications.
  * Pending challenges, shared keys and typed answers never enter the state view. */
 import { configTextLinesOf } from '../cli/config-text.js';
+import { AdmissionDirectory } from './dot1x-directory.js';
 import { readRecoverableSecret, verifySecret } from '../cli/secrets.js';
 import { isIpv4 } from '../contracts/addr.js';
 import type { ConfigNode } from '../contracts/config.js';
@@ -27,7 +28,7 @@ interface RecordRow {
   sequence: number;
   at: number;
   user: string;
-  operation: 'Login' | 'Logout' | 'Access' | 'Start' | 'Stop';
+  operation: 'Login' | 'Logout' | 'Access' | 'Start' | 'Stop' | 'Dot1x';
   peer: string;
   result: string;
   session?: string;
@@ -62,7 +63,7 @@ const udp = (req: ProcessRequest): Action => ({type: 'request', to: 'udp', req})
 const timer = (id: number) => 'radius:' + id;
 const port = (req: RadiusRequest) => req.type === 'Login' ? RADIUS_ACCESS : RADIUS_ACCOUNTING;
 
-function policy(root: ConfigNode) {
+export function readAaaPolicy(root: ConfigNode) {
   let enabled = false, accounting = false, timeout = 3, remote = false, local = true;
   const servers = new Map<string, string>(), clients = new Map<string, string>();
   for (const row of configTextLinesOf(root)) {
@@ -100,7 +101,8 @@ function account(ctx: ProcessCtx, user: string, password: string): AaaRole | und
 }
 
 export class AaaManager {
-  private config?: ReturnType<typeof policy>;
+  private config?: ReturnType<typeof readAaaPolicy>;
+  private readonly directory = new AdmissionDirectory();
   private readonly pending = new Map<number, Waiting>();
   private readonly history: RecordRow[] = [];
   private readonly listening = new Set<string>();
@@ -121,7 +123,8 @@ export class AaaManager {
       if (w.finish) out.push(...w.finish(ctx, {failure: 'AAA configuration changed', source: 'radius'}));
     }
     this.pending.clear();
-    const c = policy(ctx.config.root);
+    this.directory.reset();
+    const c = readAaaPolicy(ctx.config.root);
     this.config = active ? c : undefined;
     const bind = (socket: string, wanted: boolean, localPort: number) => {
       if (wanted === this.listening.has(socket)) return;
@@ -260,6 +263,14 @@ export class AaaManager {
     }
     const key = this.config?.clients.get(ev.from);
     if (!key) return drop();
+    if (ev.socket === AUTH) {
+      const reply = this.directory.answer(ctx,ev.data,ev.from,key);
+      if (reply) {
+        this.record(ctx,reply.user,'Dot1x',ev.from,reply.result);
+        return [udp({kind:'udp.send',socket:AUTH,dst:ev.from,dstPort:ev.fromPort,src:ev.to,
+          triggeredBy:ev.pdu.id,data:reply.data,tag:'radius-eap-' + reply.result.split(' ')[0]})];
+      }
+    }
     const request = readRadiusRequest(ev.data, key);
     if (!request || (request.type === 'Login' ? AUTH : ACCT) !== ev.socket) return drop();
     let result: RadiusResult;

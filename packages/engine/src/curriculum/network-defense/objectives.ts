@@ -11,6 +11,17 @@ export interface NetworkDefenseObjective {
 
 export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
   ...([
+    ['access', 'Use a RADIUS-backed 802.1X exchange to admit a compliant wired workstation.'],
+    ['guest', 'Admit a silent endpoint to a restricted VLAN and demonstrate bidirectional service isolation.'],
+    ['reject', 'Distinguish an Access-Reject from an unanswered EAP identity request.'],
+    ['posture', 'Invalidate an active grant and block a device after a failed posture check.'],
+    ['outage', 'Bound reauthentication and close staff access during directory loss.'],
+  ] as const).map(([task, text]): NetworkDefenseObjective => ({
+    id: 'P4.ND.nac.' + task, text, task, course: 'network-security', lab: 'def-nac',
+    lesson: 'network-defense-nac', prerequisites: [task === 'access' ? 'P4.ND.aaa.reject' : 'P4.ND.nac.access'],
+    fidelity: 'simulated',
+  })),
+  ...([
     ['access', 'Authenticate an administrator by SSH through a trusted RADIUS peer.'],
     ['role', 'Apply the role in the accepted reply even if a local account has a different role.'],
     ['reject', 'Distinguish an explicit rejection from a server timeout.'],

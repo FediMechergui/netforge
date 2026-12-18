@@ -969,7 +969,7 @@ export function createVty(): Process {
       const head = delta.context[0];
       const l = delta.line;
       if (!head && l[0] === 'login') guardWindow.configure(ctx);
-      if (l[0] === 'aaa' || l[0] === 'radius-server') return aaa.sync(ctx);
+      if (l[0] === 'aaa' || l[0] === 'radius-server' || l[0] === 'nac') return aaa.sync(ctx);
       const relevant =
         (head !== undefined && head[0] === 'line') || l[0] === 'line' || l[0] === 'crypto' || (l[0] === 'ip' && l[1] === 'ssh');
       return relevant ? sync(ctx) : [];

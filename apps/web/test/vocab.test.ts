@@ -512,6 +512,7 @@ describe('state-machine vocabulary [S14]', () => {
       // ARCHITECTURE-P3C §9.2 W0 item 1 (FSM_VOCAB +2): the [S6] OSPFv3 machines
       'ospf6-if',
       'ospf6-nbr',
+      'dot1x',
     ];
     expect([...fsm.FSM_MACHINES].sort()).toEqual([...machines].sort());
     for (const m of fsm.FSM_MACHINES) {

@@ -50,6 +50,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.closest('.xterm') !== null;
 }
 
+/** Space activates the focused control on release. Leave both events to it. */
+function ownsSpace(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.tagName === 'BUTTON' || target.tagName === 'SUMMARY'
+    || target.closest('[role="button"], [role="checkbox"], [role="switch"], [role="tab"]') !== null);
+}
+
 /** Remove whatever is selected (device or link). Ports and packets cannot be deleted. */
 export async function deleteSelection(): Promise<void> {
   const { selection, ready } = store.getState();
@@ -88,6 +94,7 @@ export function handleHotkey(e: KeyboardEvent): void {
 
   switch (e.key) {
     case ' ':
+      if (ownsSpace(e.target)) return;
       // Only suppress page scroll here. The toggle happens on keyup so that OS
       // auto-repeat while holding Space (e.g. for Space+drag pan) cannot flip
       // play/pause dozens of times.
@@ -132,7 +139,7 @@ export function handleHotkey(e: KeyboardEvent): void {
 /** Space released: toggle play/pause unless the press was used for a Space+drag pan. */
 export function handleHotkeyUp(e: KeyboardEvent): void {
   if (e.key !== ' ') return;
-  if (isTypingTarget(e.target)) return;
+  if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || ownsSpace(e.target)) return;
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const panned = spaceUsedForPan;
   spaceUsedForPan = false;

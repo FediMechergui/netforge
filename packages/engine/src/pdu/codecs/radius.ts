@@ -40,7 +40,7 @@ function integer(value: number) {
 }
 
 function frame(code: number, id: number, auth: Uint8Array, attributes: Uint8Array[], key: Uint8Array) {
-  const access = code <= 3;
+  const access = code <= 3 || code === 11;
   // The Message-Authenticator is first. Sign it with an empty value, then sign the reply.
   const bytes = concatBytes(Uint8Array.of(code, id, 0, 0), auth, ...(access ? [attr(80, zero)] : []), ...attributes);
   if (bytes.length > LIMIT || !Number.isInteger(id) || id < 0 || id > 255) throw new RangeError('Invalid RADIUS frame.');
@@ -71,7 +71,7 @@ function verified(bytes: Uint8Array, packet: Header, key: Uint8Array, requestAut
   const copy = bytes.slice();
   copy.set(requestAuth, 4);
   if (packet.code !== 1 && !same(md5(concatBytes(copy, key)), packet.authenticator)) return false;
-  if (packet.code > 3) return true;
+  if (packet.code > 3 && packet.code !== 11) return true;
   if (packet.mac === undefined) return false;
   copy.set(zero, packet.mac);
   return same(hmac(md5, key, copy), packet.attrs.get(80)!);
@@ -155,11 +155,51 @@ export function readRadiusResponse(bytes: Uint8Array, request: Uint8Array, secre
   return role === 6 ? 'admin' : role === 7 ? 'operator' : undefined;
 }
 
+/** One short EAP message per authenticated RADIUS datagram (RFC 3579).
+ * The pass-through switch never needs an endpoint key. */
+export interface RadiusEap {
+  user: string;
+  nas: string;
+  station: string;
+  port: string;
+  eap: Uint8Array;
+  state?: Uint8Array;
+}
+export function radiusEapRequest(r: RadiusEap, id: number, nonce: string, secret: string) {
+  return frame(1, id, md5(utf8ToBytes(nonce)), [
+    attr(1, utf8ToBytes(r.user)), attr(32, utf8ToBytes(r.nas)), attr(87, utf8ToBytes(r.port)),
+    attr(31, utf8ToBytes(r.station)), attr(61, integer(15)), attr(79, r.eap),
+    ...(r.state ? [attr(24, r.state)] : []),
+  ], utf8ToBytes(secret));
+}
+
+export function readRadiusEapRequest(bytes: Uint8Array, secret: string): RadiusEap | undefined {
+  const p = parse(bytes);
+  if (!p || p.code !== 1 || p.attrs.has(2) || !p.attrs.has(79) || !verified(bytes,p,utf8ToBytes(secret),p.authenticator)) return;
+  const user = text(p.attrs.get(1)), nas = text(p.attrs.get(32)), port = text(p.attrs.get(87)), station = text(p.attrs.get(31));
+  const eap = p.attrs.get(79), state = p.attrs.get(24);
+  if (!user || !nas || !port || !station || !eap || (state && state.length !== 16)) return;
+  return {user,nas,port,station,eap,...(state && {state})};
+}
+
+export function radiusEapReply(request: Uint8Array, code: 2 | 3 | 11, eap: Uint8Array, secret: string, state?: Uint8Array) {
+  return frame(code,request[1]!,request.slice(4,HEADER),[attr(79,eap),...(state ? [attr(24,state)] : [])],utf8ToBytes(secret));
+}
+
+export function readRadiusEapReply(bytes: Uint8Array, request: Uint8Array, secret: string) {
+  const p = parse(bytes);
+  if (!p || p.id !== request[1] || request[0] !== 1 || request.length < HEADER || ![2,3,11].includes(p.code)
+    || !verified(bytes,p,utf8ToBytes(secret),request.slice(4,HEADER))) return;
+  const eap = p.attrs.get(79), state = p.attrs.get(24);
+  if (!eap || (p.code === 11 ? state?.length !== 16 : state !== undefined)) return;
+  return {code:p.code,eap,state};
+}
+
 /** Only public metadata is inspectable in the packet view. This does not authenticate the frame. */
 export function radiusSummary(bytes: Uint8Array) {
   const p = parse(bytes);
   if (!p) return;
-  const name = (['', 'Access-Request', 'Access-Accept', 'Access-Reject', 'Accounting-Request', 'Accounting-Response'])[p.code];
+  const name = p.code === 11 ? 'Access-Challenge' : (['', 'Access-Request', 'Access-Accept', 'Access-Reject', 'Accounting-Request', 'Accounting-Response'])[p.code];
   if (!name) return;
   const status = p.attrs.get(40), type = status?.length === 4 ? readU32(status, 0) : undefined;
   return {name, id: p.id, user: text(p.attrs.get(1)), nas: text(p.attrs.get(32)), session: text(p.attrs.get(44)),

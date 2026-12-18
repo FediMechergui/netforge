@@ -264,6 +264,7 @@ const FSM_MACHINES: Record<FsmMachine, true> = {
   // P3c [S6] (ARCHITECTURE-P3C §2.10)
   'ospf6-if': true,
   'ospf6-nbr': true,
+  'dot1x': true,
 };
 
 const FAULT_KINDS: Record<FaultKind, true> = {

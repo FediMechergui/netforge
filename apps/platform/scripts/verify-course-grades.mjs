@@ -294,6 +294,7 @@ const afterSolution = {
   'encor-security': { commands: {EDGE: ['interface GigabitEthernet0/1', 'service-policy input GUARD', 'exit']},
     missed: ['limit', 'boundary'] },
   'def-aaa': { commands: {EDGE: ['no aaa accounting exec default start-stop group radius']}, missed: ['audit'] },
+  'def-nac': { commands: {SW1: ['interface FastEthernet0/2','no dot1x guest-vlan','exit']}, missed: ['guest'] },
   'encor-provider-labels': { missed: ['pop'] },
   'encor-overlay-model': { missed: ['segment'] },
   'encor-fabric-model': { missed: ['groups'] },

@@ -103,6 +103,12 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
         outcome: 'Use RADIUS for SSH, preserve operator privileges, test an outage and match accounting records.',
         theory: '', lab: 'def-aaa', estimatedMinutes: 34, topic: 'Device identity',
       },
+      {
+        id: 'network-defense-nac',
+        title: 'Admit a desk without opening the staff VLAN',
+        outcome: 'Trace 802.1X and RADIUS, restrict silent guests, and revoke access when endpoint posture changes.',
+        theory: '', lab: 'def-nac', estimatedMinutes: 38, topic: 'Device identity',
+      },
     ],
   },
   {

@@ -124,7 +124,9 @@ export type FsmMachine =
   /** @since P3c [S6] OSPFv3 interface state machine; subject: the interface ('GigabitEthernet0/0'). */
   | 'ospf6-if'
   /** @since P3c [S6] OSPFv3 neighbour state machine; subject: interface and neighbour router id ('GigabitEthernet0/0 2.2.2.2'). */
-  | 'ospf6-nbr';
+  | 'ospf6-nbr'
+  /** The physical access port or wired host adapter. */
+  | 'dot1x';
 
 /**
  * @since P2 One state-machine transition. `subject` is stable and canonical-PortId based — never an abbreviation:

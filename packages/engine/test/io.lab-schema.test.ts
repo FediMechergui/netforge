@@ -671,7 +671,7 @@ describe('wrong documents are refused with readable messages', () => {
       'tasks[0].assertions[0].filter.devices[0]: unknown device id "R1" (a trace filter names devices by id)',
     ]);
     expect(errorsAfter((d) => (d.tasks[0].assertions[0] = { kind: 'traceSeen', filter: { machines: ['bgp'] } }))[0]).toMatch(
-      /^tasks\[0\]\.assertions\[0\]\.filter\.machines\[0\]: must be one of stp-port, .*, ike, ospf6-if, ospf6-nbr$/,
+      /^tasks\[0\]\.assertions\[0\]\.filter\.machines\[0\]: must be one of stp-port, .*, ike, ospf6-if, ospf6-nbr, dot1x$/,
     );
   });
 

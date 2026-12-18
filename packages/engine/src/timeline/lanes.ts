@@ -101,6 +101,7 @@ export const FSM_MACHINE_LANES: Readonly<Record<FsmMachine, LaneId>> = Object.fr
   // P3c (ARCHITECTURE-P3C §2.10; the final values, written by the architect in W0)
   'ospf6-if': 'routing', // [S6]
   'ospf6-nbr': 'routing', // [S6]
+  'dot1x': 'security',
 });
 
 /** The lane of every table whose writes and expiries are timeline activity; tables not listed are in no lane. */

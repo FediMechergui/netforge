@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AaaView, DeviceSnapshot } from '@netforge/engine';
+import type { AaaView, AdmissionView, DeviceSnapshot } from '@netforge/engine';
 import { downloadFile } from '../shared/download-file';
 import './access-evidence.css';
 
@@ -54,7 +54,7 @@ export function AccessHistory({state, name}: {state: AaaView; name: string}) {
     <p className="dim" role="status">{matches.length} of {state.history.length} records · newest first</p>
     {matches.length > 0 && <ol tabIndex={0} aria-label="Access records">
       {matches.slice().reverse().map(row => <li key={row.sequence}
-        data-warning={['timeout', 'reject', 'denied', 'undelivered', 'unavailable'].includes(row.result)}>
+        data-warning={['timeout', 'reject', 'denied', 'undelivered', 'unavailable'].includes(row.result) || row.result.endsWith(' denied')}>
         <div className="access-heading"><strong>{row.operation} · {row.result}</strong><span>#{row.sequence} · {format(row.at)}</span></div>
         <div>{row.user} · {row.peer}</div>
         {row.session && <code>{row.session}</code>}
@@ -64,7 +64,36 @@ export function AccessHistory({state, name}: {state: AaaView; name: string}) {
   </section>;
 }
 
+export function WiredAccess({ports, name}: {ports:AdmissionView[]; name:string}) {
+  const [blocked,restrict] = useState(false);
+  const open = (p:AdmissionView) => p.state === 'authorized' || p.state === 'guest';
+  const shown = ports.filter(p => !blocked || !open(p));
+  return <section className="access-review" aria-label="Wired admission">
+    <div className="access-heading">
+      <h3>802.1X admission</h3>
+      <button type="button" className="btn" disabled={!shown.length}
+        onClick={() => downloadFile('wired-access.json',{device:name,ports:shown})}>Export ports</button>
+    </div>
+    <div className="access-heading">
+      <p role="status">{ports.filter(open).length} of {ports.length} forwarding</p>
+      <button className="btn" type="button" aria-pressed={blocked} onClick={() => restrict(!blocked)}>Closed only</button>
+    </div>
+    {shown.length ? <ol tabIndex={0} aria-label="Controlled ports">
+      {shown.map(p => <li key={p.port} data-warning={!open(p)}>
+        <div className="access-heading"><strong>{p.port}</strong><span>{p.state}</span></div>
+        <div>{p.user ?? (p.state === 'guest' ? 'Guest' : 'No identity')} · {p.vlan ? 'VLAN ' + p.vlan : 'No access'}</div>
+        <div>{p.reason}</div>
+        <div className="dim">{p.drops} blocked frames{p.state === 'authorized' && ' · recheck every ' + p.period + ' s'}</div>
+      </li>)}
+    </ol> : <p>No closed ports.</p>}
+  </section>;
+}
+
 export function AccessEvidence({ device }: { device: DeviceSnapshot }) {
   const state = device.processes.find(p => p.process === 'vty')?.state.aaa as AaaView | undefined;
-  return state ? <AccessHistory key={device.id} name={device.name} state={state} /> : null;
+  const ports = device.processes.find(p => p.process === 'eth-switch')?.state.dot1x as AdmissionView[] | undefined;
+  return <>
+    {ports && <WiredAccess key={'ports-' + device.id} name={device.name} ports={ports} />}
+    {state && <AccessHistory key={device.id} name={device.name} state={state} />}
+  </>;
 }

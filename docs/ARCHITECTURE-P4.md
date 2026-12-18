@@ -236,7 +236,17 @@ The Control review pane uses the same sandboxed endpoint commands as the classro
 
 The catalog test parses the P4 and P5 inventory rows and compares them with published lesson links. Each graded task must resolve to a course objective. The school importer now accepts the IPv6 guard and dynamic ACL documents using the simulated process name in the expression view. The guard probe waits five simulated seconds for address configuration. The private VLAN checks now require the intended port associations and unresolved neighbor addresses on isolated client pairs, alongside successful service and same-community traffic.
 
-After the RADIUS exercise, objective totals are 40 in Security Foundations, 57 in Security Operations, 59 in Network Defense and 60 in Ethical Assessment. Four Network Defense exercise IDs and the remaining feature and release tests are pending.
+After the wired admission exercise, objective totals are 40 in Security Foundations, 57 in Security Operations, 64 in Network Defense and 60 in Ethical Assessment. Three Network Defense exercise IDs and the remaining feature and release tests are pending.
+
+## SEC-04 wired admission — 2026-12-18
+
+In `def-nac`, the switch must admit DESK to the staff VLAN, give VISITOR access to the guest portal and keep DENIED off both networks. The two VLANs deliberately share an IP prefix. The task checks access to each service separately so a missing link cannot earn isolation credit by itself.
+
+The PC and switch exchange EAP over LAN on the simulated wire. The switch relays EAP through simulated RADIUS on its management VLAN. The packet framing follows [RFC 3748](https://datatracker.ietf.org/doc/html/rfc3748#section-5.8). NetForge uses experimental type 255 for a teaching method that binds a disposable device key and reported posture to a challenge. This model has no certificate exchange or independent endpoint attestation. The journal can retain commands and the saved keys use reversible encoding. Use disposable lab values only.
+
+The directory verifies the [EAP message and Message-Authenticator](https://datatracker.ietf.org/doc/html/rfc3579) and associates each reply with the [network access server, port and station](https://datatracker.ietf.org/doc/html/rfc3580). It retains at most 128 challenges. Each expires after 30 simulated seconds and can be used once. The `nac user` entries grant no shell access. The Processes tab shows the server decision and lets learners filter and export the switch port list. Neither export includes keys.
+
+Automatic port control supports individual Ethernet access ports. A guest uses the same physical spanning-tree gate as the configured access VLAN. After three unanswered requests, a station that has sent no EAPOL can enter the [guest VLAN](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/sec_usr_8021x/configuration/xe-3e/sec-usr-8021x-xe-3e-book.pdf#page=44). A rejected identity, failed posture check or directory timeout closes the port in both directions. A change in access clears learned forwarding entries. The exercise uses a 30-second recheck and a two-second server timeout. The grader changes posture and powers off the directory in separate copies, leaving the student's network intact.
 
 ## SEC-04 remote login guard — 2026-12-18
 

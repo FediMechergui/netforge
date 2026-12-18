@@ -170,6 +170,8 @@ describe('ip.switch-transport (D22): the wake-up lines', () => {
       ['restconf', '', 'restconf + ip http secure-server', '', ''],
       ['vty', 'line vty', 'transport input', 'none', ''],
       ['vty', '', 'crypto key generate rsa', '', ''],
+      ['vty', '', 'radius-server client', '', ''],
+      ['vty', '', 'radius-server host', '', ''],
       ['logger', '', 'logging host', '', ''],
       ['logger', '', 'logging', '', '<address>'],
       ['tftp', '', 'tftp-server', '', ''], // P3c [S29] (ARCHITECTURE-P3C §4.3)

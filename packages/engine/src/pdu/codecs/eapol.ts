@@ -17,11 +17,12 @@
  *  • `mic` (MIC valid, simulated) exists only on frames whose MIC bit is set: `mic: false` encodes 16 zero
  *    bytes, anything else (true or absent) a non-zero marker; decode reports whether the bytes are non-zero.
  *  • `replayCounter` is an unsigned integer below 2^53 carried in the 8-byte counter.
- *  • Other packet types carry an opaque body (the key fields are ignored on encode and absent on decode).
+ *  • Type 0 carries an EAP packet. Types 1 and 2 are Start and Logoff.
  *  • EAPOL is always innermost: decode sets `length = min(4 + bodyLength, bound)` so outer padding is never
  *    attributed to it.
  */
 import type { Codec, DecodedLayer, FieldValue } from '../../contracts/pdu.js';
+import { readEap } from './eap.js';
 import { bytesField, numField, readU16, readU32, strField, writeU16, writeU32 } from '../checksum.js';
 
 const HEADER = 4;
@@ -90,6 +91,10 @@ function decode(bytes: Uint8Array, offset: number, length: number): DecodedLayer
     return { fields, fieldRanges, headerLength: layerLength, length: layerLength, error: 'EAPOL body truncated' };
   }
   if (fields.packetType !== PACKET_KEY) {
+    if (fields.packetType === 0 && bodyLength > 0) {
+      fields.eap = bytes.slice(offset + HEADER, offset + declared);
+      fieldRanges.eap = [offset + HEADER, bodyLength];
+    }
     return { fields, fieldRanges, headerLength: layerLength, length: layerLength };
   }
 
@@ -148,7 +153,7 @@ function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8A
 
   let body: Uint8Array;
   if (packetType !== PACKET_KEY) {
-    body = payload;
+    body = packetType === 0 && fields.eap instanceof Uint8Array ? fields.eap : payload;
   } else {
     if (payload.length > 0) throw new Error('eapol: a key frame carries no inner layer');
     const keyType = strField(p, fields, 'keyType', 'pairwise');
@@ -181,6 +186,16 @@ function encode(fields: Record<string, FieldValue>, payload: Uint8Array): Uint8A
 }
 
 function summarize(fields: Readonly<Record<string, FieldValue>>): string {
+  if (fields.packetType === 1) return 'EAPOL Start';
+  if (fields.packetType === 2) return 'EAPOL Logoff';
+  if (fields.packetType === 0) {
+    const eap = readEap(fields.eap);
+    if (eap) {
+      const labels = { request:'Request Identity', identity:'Response Identity', challenge:'Request posture',
+        proof:'Response posture', success:'Success', failure:'Failure' };
+      return 'EAP ' + labels[eap.kind] + ' id ' + eap.id;
+    }
+  }
   if (fields.packetType !== PACKET_KEY) return `EAPOL packet type ${String(fields.packetType ?? '?')}`;
   const group = fields.keyType === 'group';
   const total = group ? GROUP_STEPS.length : PAIRWISE_STEPS.length;

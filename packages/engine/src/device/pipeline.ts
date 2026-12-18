@@ -75,6 +75,7 @@ import {
 } from '../contracts/pdu.js';
 import type { PortCounters, PortL3, PortView } from '../contracts/port.js';
 import type { DemuxLayer, Process } from '../contracts/process.js';
+import { PAE_GROUP } from '../pdu/codecs/eap.js';
 import {
   PORT_ROLES,
   ROLE_TRAITS,
@@ -443,6 +444,8 @@ export interface RunningDaemons {
  */
 export function routedControlVerdict(frame: FrameLike, outer: FrameLayerLike, daemons: RunningDaemons): FrameDeliver | undefined {
   const dst = FRAMING_RULES.ethernet.destination(outer)?.toLowerCase();
+  if (dst === PAE_GROUP && frame.layers[1]?.proto === 'eapol' && daemons.has('host'))
+    return {kind:'deliver',process:'host',layer:'ethernet',counters:['inBroadcasts']};
   if (dst !== LLDP_NEAREST_BRIDGE_MAC && dst !== NF_L2_CONTROL_MAC) return undefined;
   // classifyControl reads only each layer's `proto` and `fields`, which every FrameLike layer carries
   const cls = classifyControl(frame as unknown as Pick<PduView, 'layers'>);

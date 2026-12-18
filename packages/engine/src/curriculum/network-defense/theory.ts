@@ -1,6 +1,23 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
+  'network-defense-nac': [
+    '## A live cable and a closed port', '',
+    'A visitor plugs into a wall jack. The switch sees a carrier and the adapter can transmit, but who should be allowed to reach payroll? IEEE 802.1X separates the exchange used to decide access from the ordinary traffic that depends on that decision.', '',
+    '## Follow two conversations', '',
+    'The endpoint is the supplicant. The access switch is the authenticator. The directory is the authentication server. On the local link, Extensible Authentication Protocol over LAN (EAPOL) can carry an identity request even when the controlled port blocks normal data. The switch and server exchange RADIUS messages on a separate management network.', '',
+    'Open an EAP Request Identity and the corresponding response. The switch forwards the EAP response inside a RADIUS Access-Request. AUTH sends an Access-Challenge with a State value. The switch relays the challenge to the endpoint and returns its proof to AUTH with the same State. An Access-Accept completes admission. An Access-Reject closes the port.', '',
+    'NetForge uses an experimental EAP method with a simulated device key and a reported compliance flag. This is a training model. A real deployment might use client certificates and a posture service with independent evidence. User logins on the switch have a separate identity store.', '',
+    '## Silence, rejection and timeout', '',
+    'A silent device never answers the identity requests. Here it can use a guest VLAN after three attempts. A device that answers and fails its check remains blocked. An unavailable directory also gives no grant. Look at which conversation stopped before deciding whether a timeout means silence on the wall jack or a missing server reply.', '',
+    'The staff file host and the guest portal have addresses in the same IP prefix on different VLANs. Each client tries local address resolution. Test both directions of the policy by checking the service the client needs and the one it must never reach. A failed ping by itself could mean the service was down.', '',
+    '## Configure and verify', '',
+    'On SW1 use `aaa new-model`, `radius-server host 10.42.99.2 key Hall42`, `radius-server timeout 2`, `aaa authentication dot1x default group radius` and `dot1x system-auth-control`. Select `interface range FastEthernet0/1 - 3`. Use `authentication port-control auto`, `dot1x guest-vlan 30` and `dot1x timeout reauth-period 30` on these three ports.', '',
+    'Run to idle and compare `show authentication sessions` with the switch Processes tab. Select an access port to inspect its state changes. Look at the AUTH records for finance and retired. Which event proves the directory actually answered?', '',
+    '## Revoke an active grant', '',
+    'On DESK change the reported state with `dot1x posture noncompliant`. The client requests a fresh check. The switch revokes the old forwarding grant and clears learned addresses. Restore `dot1x posture compliant` to test recovery. You can also use `dot1x logoff` and start again with the supplied training identity using `dot1x login finance key Desk42`.', '',
+    'Finally consider a directory outage after a successful sign-in. The switch asks again at the configured interval. Compare the last successful grant, the next request and the reply deadline. What would a much longer interval change about the duration of stale access?',
+  ].join('\n'),
   'network-defense-aaa': [
     '## One name, two sets of permissions', '',
     'A technician had temporary administrator access on a branch router. The central directory now lists the technician as an observer. A successful SSH login alone cannot tell the supervisor which access policy won.', '',

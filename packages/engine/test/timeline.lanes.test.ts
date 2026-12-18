@@ -169,6 +169,7 @@ const EXPECTED_MACHINES: Readonly<Record<FsmMachine, LaneId>> = {
   // P3c [S6] (ARCHITECTURE-P3C §2.10)
   'ospf6-if': 'routing',
   'ospf6-nbr': 'routing',
+  'dot1x': 'security',
 };
 
 function fsmEvent(machine: FsmMachine): TraceEvent {

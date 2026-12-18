@@ -90,8 +90,8 @@ describe('Space hotkey', () => {
     expect(togglePlay).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores Space typed into an input', () => {
-    const input = new FakeElement('INPUT');
+  it.each(['INPUT', 'BUTTON', 'SUMMARY'])('leaves Space to a focused %s', tag => {
+    const input = new FakeElement(tag);
     const down = key({ key: ' ', target: input });
     hk.handleHotkey(down);
     expect(down.preventDefault).not.toHaveBeenCalled();

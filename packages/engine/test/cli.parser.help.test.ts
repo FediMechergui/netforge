@@ -72,7 +72,7 @@ describe('help lists', () => {
     // `access-list`, its routed Ethernet port `encapsulation` and `standby`
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:61 and :60): the router's config and routed Ethernet lists of the W2 fold
     const t = tokens(help(GRAMMAR, conf, ''));
-    expect(t).toEqual(['aaa', 'access-list', 'application-policy', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'control-plane', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'key', 'line', 'lldp', 'logging', 'login', 'no', 'ntp', 'policy-map', 'radius-server', 'restconf', 'route-map', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username', 'zone', 'zone-pair']);
+    expect(t).toEqual(['aaa', 'access-list', 'application-policy', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'control-plane', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'key', 'line', 'lldp', 'logging', 'login', 'nac', 'no', 'ntp', 'policy-map', 'radius-server', 'restconf', 'route-map', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username', 'zone', 'zone-pair']);
     const tIf = tokens(help(GRAMMAR, confIf, ''));
     expect(tIf).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
   });
@@ -244,7 +244,7 @@ describe('help errors', () => {
     // §9.2: the P1 host shell list gains tracert, nslookup, netstat, ipv6config and the now-listed adapter.
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:63): `flow`, `rest` and the [S13] `ssh` and `telnet`
     expect(tokens(help(GRAMMAR, pc, ''))).toEqual([
-      'adapter', 'arp', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'service', 'show', 'snmpget', 'snmpset', 'snmpwalk', 'ssh', 'telnet', 'tracert',
+      'adapter', 'arp', 'dot1x', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'service', 'show', 'snmpget', 'snmpset', 'snmpwalk', 'ssh', 'telnet', 'tracert',
     ]);
   });
 

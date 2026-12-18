@@ -1,9 +1,11 @@
 import type { CommandHandler } from '../../contracts/cli.js';
 import type { AaaView } from '../../protocols/aaa.js';
+import type { AdmissionView } from '../../protocols/dot1x.js';
 import { AAA_HANDLERS as H } from '../grammar/aaa.js';
 import { encodeReversibleSecret, isTaggedSecret, readRecoverableSecret, secretTokens } from '../secrets.js';
 import { outcomeOf } from './common.js';
 import { table } from '../format.js';
+import { validIdentity } from '../../pdu/codecs/eap.js';
 
 const peer: CommandHandler = (ctx, args, no) => {
   const address = args['address'], raw = args['key'] ?? '';
@@ -40,7 +42,52 @@ const show: CommandHandler = (ctx, args) => {
     ...rows.map(r => [(r.at / 1e9).toFixed(3), r.user, r.operation, r.peer, r.result, r.session ?? '-'])])};
 };
 
+function deviceAccount(host:boolean):CommandHandler {
+  return (ctx,args,no) => {
+    const name = args.user ?? '';
+    if (!validIdentity(name)) return {error:'% Use a short device identity with letters, digits, dots, dashes, @ or underscores.'};
+    if (no) return outcomeOf(ctx.config(['nac','user',name],true,[]));
+    const raw = args.key ?? '';
+    const encoded = ctx.headless && isTaggedSecret(raw) ? raw : encodeReversibleSecret(raw);
+    const key = readRecoverableSecret(encoded);
+    if (!key || new TextEncoder().encode(key).length > 48) return {error:'% Use a training key of 1 to 48 bytes.'};
+    const tail = [name,'key',...secretTokens(encoded)];
+    if (!host) return outcomeOf(ctx.config(['nac','user',...tail],false,[]));
+    const adapter = [...ctx.ports.values()].find(p => p.spec.kind === 'ethernet');
+    if (!adapter) return {error:'% No wired adapter.'};
+    return outcomeOf(ctx.config(['dot1x','credentials',...tail],false,[['interface',adapter.id]]));
+  };
+}
+
+const posture:CommandHandler = (ctx,args) => {
+  const adapter = [...ctx.ports.values()].find(p => p.spec.kind === 'ethernet');
+  if (!adapter) return {error:'% No wired adapter.'};
+  return outcomeOf(ctx.config(args.state ? ['dot1x','posture',args.state] : ['dot1x','credentials'],
+    !args.state,[['interface',adapter.id]]));
+};
+
+const admission:CommandHandler = ctx => {
+  const ports = ctx.processState('eth-switch')?.state.dot1x as AdmissionView[] | undefined;
+  if (ports?.length) return {output:table([['Port','Identity','State','VLAN','Drops','Reason'],
+    ...ports.map(r => [r.port,r.user ?? '-',r.state,String(r.vlan ?? '-'),String(r.drops),r.reason])])};
+  const adapters = ctx.processState('host')?.state.dot1x as
+    {port:string;state:string;user:string;compliant:boolean}[] | undefined;
+  if (adapters?.length) return {output:table([['Adapter','Identity','Posture','State'],
+    ...adapters.map(r => [r.port,r.user,r.compliant ? 'compliant' : 'noncompliant',r.state])])};
+  return {output:'No wired authentication sessions.'};
+};
+
 export const aaaHandlers: Readonly<Record<string, CommandHandler>> = {
+  [H.dotEnable]: (ctx,_args,no) => outcomeOf(ctx.config(['dot1x','system-auth-control'],no,[])),
+  [H.dotMethod]: (ctx,_args,no) => outcomeOf(ctx.config(['aaa','authentication','dot1x','default','group','radius'],no,[])),
+  [H.dotAuto]: (ctx,_args,no) => outcomeOf(ctx.config(['authentication','port-control','auto'],no)),
+  [H.dotGuest]: (ctx,args,no) => outcomeOf(ctx.config(['dot1x','guest-vlan',...(no ? [] : [args.vlan!])],no)),
+  [H.dotReauth]: (ctx,args,no) => outcomeOf(ctx.config(['dot1x','timeout','reauth-period',...(no ? [] : [args.seconds!])],no)),
+  [H.dotUser]: deviceAccount(false),
+  [H.dotLogin]: deviceAccount(true),
+  [H.dotPosture]: posture,
+  [H.dotLogoff]: posture,
+  [H.dotShow]: admission,
   [H.aaaEnable]: (ctx, _args, no) => outcomeOf(ctx.config(['aaa', 'new-model'], no, [])),
   [H.aaaRemote]: peer,
   [H.aaaTimeout]: (ctx, args, no) => outcomeOf(ctx.config(['radius-server', 'timeout', ...(no ? [] : [args['seconds']!])], no, [])),

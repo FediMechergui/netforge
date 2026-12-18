@@ -247,6 +247,7 @@ import {
 } from './l2/storm-control.js';
 import type { StormControlConfig, StormControlPortConfig, StormWindowState } from './l2/storm-control.js';
 import { interfaceOfContext, isControllerModel, isMembershipLine, readAllSwitchports, readSwitchport, readVoiceVlan } from './l2/switchport-config.js';
+import { WiredAuthenticator } from './dot1x.js';
 import { readSpanPlan, spanCause, spanDestinationDetail } from './l2/span.js';
 import type { SpanPlan, SpanSession } from './l2/span.js';
 import { discoveryAnswerOnly, phoneLearnedVoiceVlan } from './cdp.js';
@@ -456,6 +457,10 @@ class EthSwitch implements Process {
   private access: AccessLayerConfig | undefined;
   private accessFrom: ConfigAst | undefined;
   private readonly ndInspector = new NdInspector();
+  private readonly admission = new WiredAuthenticator((ctx,port) => {
+    this.ndInspector.flush(port);
+    this.flushDynamic(ctx,r => r.port === port,'802.1X access changed');
+  });
   private ndExpiryAt: SimTime | undefined;
   private readonly ipv6GuardCounters = new Map<string, { kind: 'ra' | 'dhcp'; port: PortId; inspected: number; dropped: number; lastReason?: string }>();
   /** @since P3c [S16] The storm-control window of each (port, class), by row key; reset when the row is (re)written. */
@@ -466,7 +471,8 @@ class EthSwitch implements Process {
     this.emit(ctx, `ageing sweep armed every ${CAM_SWEEP_INTERVAL_NS / SEC} s, entries age out after ${this.ageingNs / SEC} s`, {
       sweepNs: CAM_SWEEP_INTERVAL_NS, ageingNs: this.ageingNs,
     });
-    return [{ type: 'timer', key: CAM_SWEEP_TIMER, delay: CAM_SWEEP_INTERVAL_NS, periodic: true }];
+    return [{ type: 'timer', key: CAM_SWEEP_TIMER, delay: CAM_SWEEP_INTERVAL_NS, periodic: true },
+      ...(isVlanAware(ctx.model) ? this.admission.configure(ctx) : [])];
   }
 
   onPdu(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
@@ -662,6 +668,7 @@ class EthSwitch implements Process {
 
   onTimer(ctx: ProcessCtx, key: string): Action[] {
     this.capture(ctx);
+    if (key.startsWith('dot1x:')) return this.admission.tick(ctx,key.slice(6));
     if (key === 'nd-binding-expiry') { this.ndExpiryAt = undefined; this.ndInspector.expire(ctx.now); return this.ndTimer(ctx); }
     if (key.startsWith(ERRDISABLE_TIMER_PREFIX)) return this.onRecoveryTimer(ctx, key.slice(ERRDISABLE_TIMER_PREFIX.length));
     if (key !== CAM_SWEEP_TIMER) return [];
@@ -685,13 +692,13 @@ class EthSwitch implements Process {
     if (delta && isMembershipLine(delta.line)) { const port = interfaceOfContext(delta.context); if (port) this.ndInspector.flush(port); }
     const expiry = this.ndTimer(ctx);
     if (delta === undefined || !isVlanAware(ctx.model)) return expiry;
-    return [...expiry, ...this.onConfigVlanAware(ctx, delta)];
+    return [...expiry, ...this.onConfigVlanAware(ctx, delta), ...this.admission.configure(ctx,delta)];
   }
 
   onLinkChange(ctx: ProcessCtx, port: PortId, up: boolean): Action[] {
     this.capture(ctx);
     if (!up) this.ndInspector.flush(port);
-    if (isVlanAware(ctx.model)) return [...this.ndTimer(ctx), ...this.onLinkChangeVlanAware(ctx, port, up)];
+    if (isVlanAware(ctx.model)) return [...this.ndTimer(ctx), ...this.onLinkChangeVlanAware(ctx, port, up), ...this.admission.link(ctx,port,up)];
     if (up) return [];
     const rows = ctx.tables.cam.find((r) => r.port === port);
     for (const row of rows) {
@@ -707,6 +714,7 @@ class EthSwitch implements Process {
   onEvent(ctx: ProcessCtx, ev: ProcessEvent): Action[] {
     this.capture(ctx);
     if (!isVlanAware(ctx.model)) return [];
+    if (ev.kind === 'sock.datagram') return this.admission.reply(ctx,ev);
     if (ev.kind === 'l2.changed') {
       const port = ev.port;
       const vlan = ev.vlan;
@@ -774,6 +782,7 @@ class EthSwitch implements Process {
         learned: this.learned,
         moved: this.moved,
         aged: this.aged,
+        ...this.admission.snapshot(),
         ...(this.ndInspector.active ? { ndInspection: this.ndInspector.snapshot() } : {}),
         ...(this.ipv6GuardCounters.size ? { ipv6Guards: [...this.ipv6GuardCounters.values()].map(row => ({ ...row })) } : {}),
       },
@@ -963,7 +972,9 @@ class EthSwitch implements Process {
 
   /** The switchport configuration of `port` from the per-frame cache (default or controller when absent). */
   private switchportOf(ctx: ProcessCtx, w: VlanWorld, port: PortId): SwitchportConfig {
-    return w.switchports.get(port) ?? readSwitchport(ctx.config, port, ctx.model);
+    const config = w.switchports.get(port) ?? readSwitchport(ctx.config, port, ctx.model);
+    const guest = this.admission.guestVlan(port);
+    return guest === undefined ? config : {...config,accessVlan:guest};
   }
 
   /** The membership view of logical port `port` (§3.0 step 4: `operOf` for a port, the common member mode for a bundle). */
@@ -1001,13 +1012,14 @@ class EthSwitch implements Process {
    * port (`fromDistribution`).
    */
   private isVlanCandidate(ctx: ProcessCtx, w: VlanWorld, view: PortView, vlan: number, stpRuns: boolean, fromDistribution: boolean, flow?:PrivateVlanFlow): boolean {
+    if (!this.admission.permits(view.id,vlan)) return false;
     if (!isEgressCandidate(ctx, view, 'ethernet')) return false;
     if (w.spanDestinations !== undefined && w.spanDestinations.has(view.id)) return false; // P3c [S34] a SPAN destination carries copies only
     const member = w.etherchannel?.get(view.id);
     if (member !== undefined && NON_INDIVIDUAL_MEMBER.includes(member.state)) return false;
     const l2=this.l2View(ctx,w,view.id,view), wire=flow?privateEgress(w.privateVlans,l2.config,l2.oper,flow):vlan;
     if (wire===undefined||carries(l2,wire,w.exists)===undefined) return false;
-    if (stpRuns && w.stp?.get(stpKey(vlan, view.id))?.state !== 'forwarding') return false;
+    if (stpRuns && w.stp?.get(stpKey(this.admission.spanningTreeVlan(view.id,vlan), view.id))?.state !== 'forwarding') return false;
     if (this.isDistributionPort(ctx, w, view)) {
       if (fromDistribution) return false;
       if (this.activeDistributionPort(ctx, w) !== view.id) return false;
@@ -1065,6 +1077,11 @@ class EthSwitch implements Process {
       return [{ type: 'drop', pdu, reason: 'other', detail: DETAIL_NO_ETHERNET, port }];
     }
     const access = this.accessLayer(ctx);
+    if (pdu.layers[1]?.proto === 'eapol') return this.admission.receive(ctx,pdu,port);
+    if (this.admission.controls(port) && (pdu.meta.rspan || classifyControl(pdu) === undefined)) {
+      const denied = this.admission.ingress(port,pdu);
+      if (denied) return [denied];
+    }
     const transport = pdu.meta.rspan;
     if (transport && (frameVlanTag(pdu) !== transport.vlan || !this.isRemoteSpanVlan(ctx, transport.vlan))) {
       return [{ type: 'drop', pdu, port, reason: 'vlan-filtered', detail: `RSPAN VLAN ${transport.vlan} is unavailable on this switch` }];
@@ -1155,7 +1172,7 @@ class EthSwitch implements Process {
     // 6. spanning-tree gate
     let learnOnly = false;
     if (stpRuns) {
-      const state = w.stp?.get(stpKey(vlan, logical))?.state;
+      const state = w.stp?.get(stpKey(this.admission.spanningTreeVlan(logical,vlan), logical))?.state;
       if (state === 'learning') {
         learnOnly = true;
       } else if (state !== 'forwarding') {

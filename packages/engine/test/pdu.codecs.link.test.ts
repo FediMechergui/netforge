@@ -526,7 +526,7 @@ describe('eapol codec', () => {
     const start = eapolCodec.encode({ packetType: 1 }, new Uint8Array(0));
     expect(Array.from(start)).toEqual([2, 1, 0, 0]);
     expect(eapolCodec.decode(start, 0, start.length).fields).toEqual({ version: 2, packetType: 1 });
-    expect(eapolCodec.summarize({ packetType: 1 })).toBe('EAPOL packet type 1');
+    expect(eapolCodec.summarize({ packetType: 1 })).toBe('EAPOL Start');
   });
 
   it('decode errors: truncation, descriptor type, unknown key information', () => {

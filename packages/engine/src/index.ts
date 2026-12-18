@@ -255,6 +255,7 @@ export * from './protocols/syslog-server.js';
 // protocols — P3 W3 svc [S13]: the remote terminal server and client (telnet, simulated SSH)
 export * from './protocols/vty.js';
 export type { AaaView, AaaSession, AaaSource, AaaRole } from './protocols/aaa.js';
+export type { AdmissionView } from './protocols/dot1x.js';
 export type { LoginGuardView } from './protocols/login-guard.js';
 export * from './protocols/vty-client.js';
 // protocols — P3 W2 http (ARCHITECTURE-P3 D21): the RESTCONF device API daemon (reconciled at W8)

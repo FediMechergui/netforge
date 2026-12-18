@@ -51,6 +51,8 @@ The example seed is repeatable and refuses production mode. It does not reset ex
 
 ## Verify course grading
 
+Run `node apps/platform/scripts/verify-course-grades.mjs def-nac` after building the grader. Expect 0 before configuration, 100 with all three port policies and 80 after removing guest access from the visitor port. The grader rechecks access after a posture change and a directory outage in separate simulations. Use `apps/web/test/browser/def-nac.mjs` against the school URL to check the console, keyboard filter, downloaded evidence and return to service. The lab uses disposable simulated identities. Keep real school credentials out of the simulator.
+
 After building the grader, run `node apps/platform/scripts/verify-course-grades.mjs encor-wireless`. Expect 15 points for the existing central path, 100 after the branch fix and 40 if both WLANs switch locally. The school grader repeats a controller link failure and recovery on isolated copies. Run `apps/web/test/browser/encor-wireless.mjs` against the school web URL to exercise the switch console, WLAN editor and AP overview.
 
 To check the overlay and campus fabric models, run `node apps/platform/scripts/verify-course-grades.mjs encor-overlay-model encor-fabric-model` after the build steps below. Each lab starts at 0 and awards 100 for a complete report. Using the original tenant ID or blaming a group denial on transport reduces the corresponding grade to 80. The browser walkthrough in `apps/web/test/browser/encor-overlay.mjs` reopens and exports both reports, then checks that students can correct an answer and regain credit.

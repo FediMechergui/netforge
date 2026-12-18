@@ -167,7 +167,8 @@ export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.fr
     'to P1.'),
   eapol: table('eapol', 'P0.5', [
     f('version', 'uint', 'EAPOL version.', u(8, { default: 2 })),
-    f('packetType', 'uint', '3 = key.', u(8, { default: 3 })),
+    f('packetType', 'uint', '0 = EAP, 1 = Start, 2 = Logoff, 3 = key.', u(8, { default: 3 })),
+    f('eap', 'bytes', 'EAP packet inside a type 0 frame.'),
     f('keyType', 'string', "'pairwise' | 'group'.", { default: 'pairwise' }),
     f('handshakeStep', 'uint', '1..4 (simulated 4-way handshake).', u(8, REQ)),
     f('replayCounter', 'uint', 'Replay counter (number).', u(53)),

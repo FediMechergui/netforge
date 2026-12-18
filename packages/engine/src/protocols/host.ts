@@ -22,13 +22,14 @@
  * ipv4 answers each offer or withdrawal with the ProcessEvent `ext.ipv4.route` (protocols/ipv4.ts
  * `RouteDecisionEvent`); this daemon logs the outcome, after the RIB write.
  *
- * The daemon never receives frames, never emits `setPortL3` (that is ipv4's job) and keeps no state beyond the
- * configured gateway.
+ * The optional wired supplicant receives EAPOL on Ethernet adapters. Its timers
+ * and public session state are separate from the configured gateway.
  *
- * StateView: `{ process: 'host', state: { defaultGateway: string | null } }`.
+ * StateView: `{ process: 'host', state: { defaultGateway: string | null, dot1x?: ... } }`.
  * Debug category: `ip routing`.
  */
 import { isIpv4 } from '../contracts/addr.js';
+import { WiredSupplicant } from './dot1x-supplicant.js';
 import type { Ipv4Address } from '../contracts/addr.js';
 import type { ConfigDelta } from '../contracts/config.js';
 import type { PortId } from '../contracts/ids.js';
@@ -69,6 +70,7 @@ function isRouteDecision(ev: ProcessEvent): ev is ProcessEvent & RouteDecisionEv
 
 /** The host daemon (`Process` with name `'host'`), one instance per device. */
 export function createHost(): Process {
+  const supplicant = new WiredSupplicant();
   const debugRing: DebugEvent[] = [];
   let defaultGateway: Ipv4Address | null = null;
   /** The candidate currently offered to ipv4 (null when none). */
@@ -161,15 +163,22 @@ export function createHost(): Process {
   return {
     name: 'host',
 
-    onPdu(_ctx: ProcessCtx, _pdu: Pdu, _port: PortId): Action[] {
-      return [];
+    onPdu(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
+      return supplicant.receive(ctx,pdu,port);
     },
 
-    onTimer(_ctx: ProcessCtx, _key: string): Action[] {
-      return [];
+    onLinkChange(ctx,port,up) {
+      return supplicant.sync(ctx,port,up);
+    },
+
+    onTimer(ctx: ProcessCtx, key: string): Action[] {
+      return key.startsWith('dot1x:') ? supplicant.tick(ctx,key.slice(6)) : [];
     },
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
+      const port = delta.context[0]?.[1];
+      if (port && delta.line[0] === 'dot1x') return supplicant.sync(ctx,port);
+      if (delta.op === 'unset' && delta.line[0] === 'interface' && delta.line[1]) return supplicant.sync(ctx,delta.line[1]);
       if (delta.context.length === 0 && delta.line.length === 2 && delta.line[0] === 'ip' && delta.line[1] === 'routing') return onRoutingLine(ctx);
       if (!isOurs(delta)) return [];
       if (delta.op === 'unset') return clearGateway(ctx);
@@ -187,7 +196,8 @@ export function createHost(): Process {
     },
 
     stateSnapshot(): StateView {
-      return { process: 'host', state: { defaultGateway } };
+      const dot1x = supplicant.snapshot();
+      return { process: 'host', state: { defaultGateway, ...(dot1x.length && {dot1x}) } };
     },
 
     debugEvents(): readonly DebugEvent[] {

@@ -30,6 +30,7 @@ node apps/web/test/browser/def-zones.mjs
 node apps/web/test/browser/def-application-policy.mjs
 node apps/web/test/browser/def-ips.mjs
 node apps/web/test/browser/def-aaa.mjs
+node apps/web/test/browser/def-nac.mjs
 node apps/web/test/browser/enarsi-policy.mjs
 node apps/web/test/browser/encor-ospf.mjs
 node apps/web/test/browser/path-control.mjs

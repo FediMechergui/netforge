@@ -2,5 +2,5 @@
 import { protoDisplayFields } from './kit.js';
 
 export const EAPOL_DISPLAY_FIELDS = protoDisplayFields({
-  help: { eapol: 'EAP over LAN key exchange.' },
+  help: { eapol: 'EAP over LAN admission and wireless key exchange.' },
 });
