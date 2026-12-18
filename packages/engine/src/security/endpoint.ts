@@ -7,6 +7,7 @@ import { formatHits, logReceipt, readSavedSearch, searchObservations } from './l
 import { controlReview, observationPath, reportPath } from './control-review.js';
 import { availabilityPath, availabilityReport } from './availability-report.js';
 import { providerPath, providerReport } from './provider-report.js';
+import { overlayPath, overlayReport } from './overlay-report.js';
 import { incidentDesk } from './incident-desk.js';
 import type { EndpointIncident } from '../contracts/security.js';
 
@@ -154,8 +155,14 @@ export class SecurityEndpoint {
   provider(actor: string, args: readonly string[]): EndpointResult<string> {
     return this.comparison(actor, args, 'provider', providerPath, providerReport);
   }
+  overlay(actor: string, args: readonly string[]): EndpointResult<string> {
+    return this.comparison(actor, args, 'overlay', overlayPath('overlay'), overlayReport('overlay'));
+  }
+  fabric(actor: string, args: readonly string[]): EndpointResult<string> {
+    return this.comparison(actor, args, 'fabric', overlayPath('fabric'), overlayReport('fabric'));
+  }
   private comparison(actor: string, args: readonly string[], tool: string, path: string,
-                     compare: typeof availabilityReport | typeof providerReport): EndpointResult<string> {
+                     compare: typeof availabilityReport | typeof providerReport | ReturnType<typeof overlayReport>): EndpointResult<string> {
     const denied = (why: string) => this.deny<string>(actor, tool, path, why);
     const file = this.read(actor, path);
     if (!file.ok) return denied(file.reason);

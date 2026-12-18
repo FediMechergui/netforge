@@ -28,7 +28,7 @@ export type ScenarioCategory = 'template' | 'ccna1-lab' | 'ccna2-lab' | 'ccna3-l
  * were not approved in P3a.) 'wan' [S22], 'yang' [S28] and 'sdn' [C26] @since P3c (appended; ARCHITECTURE-P3C §2.10):
  * W0 adds the names with stub views; each concept item writes its view.
  */
-export type ConceptToolId = 'subnetting' | 'ipv6' | 'queueing' | 'data-formats' | 'wildcard' | 'wan' | 'yang' | 'sdn' | 'availability' | 'provider';
+export type ConceptToolId = 'subnetting' | 'ipv6' | 'queueing' | 'data-formats' | 'wildcard' | 'wan' | 'yang' | 'sdn' | 'availability' | 'provider' | 'overlay' | 'fabric';
 /** §12.1 subset shipped in P1. */
 export type LabType = 'guided' | 'build' | 'troubleshoot' | 'concept';
 

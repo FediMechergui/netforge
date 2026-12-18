@@ -23,10 +23,12 @@ const module = await build({
       "export { ASSURANCE_ACTIVITY } from './src/sim/scenarios/encor-assurance.ts';",
       "export { SECURITY_ACTIVITY } from './src/sim/scenarios/encor-security.ts';",
       "export { recordProvider } from './test/fixtures/provider.ts';",
+      "export { recordOverlay } from './test/fixtures/overlay.ts';",
       "export { recordAvailability } from './test/fixtures/availability.ts';",
       "export { AAA_LOGINS } from './test/fixtures/aaa.ts';",
       "export { SECURE_ACCESS_LOGINS } from './src/sim/scenarios/ccna3/hardening.ts';",
       "export { MONITORING_LAB_ACTIONS } from './src/sim/scenarios/ccna3/mgmt.ts';",
+      "export { reviewCases } from './src/security/retest-cases.ts';",
       "export { default as reviews } from './test/fixtures/control-reviews.json';",
       "export { default as shifts } from './test/fixtures/soc-shifts.json';",
       "export { CASE_RESPONSES, ASSESSMENT_REPORTS } from './test/fixtures/report-responses.ts';",
@@ -38,7 +40,37 @@ const engine = await import('data:text/javascript;base64,' + Buffer.from(module.
 const { digest } = JSON.parse(await readFile(new URL('../dist/engine-build.json', import.meta.url), 'utf8'));
 assert.equal(await registerCurrentImage(), digest, 'Rebuild the platform and Compose grader together');
 
-function solve(sim, name, solution, steps) {
+// Independent regressions for each report type. Keep the original author and
+// approved scope. The assessor must reject a plausible but unsupported answer
+// even when the journal and the report itself are valid.
+const p4Mistakes = {
+  ...Object.fromEntries(Object.keys(engine.CASE_RESPONSES).map(name => [name, {missed: ['evidence'] }])),
+  ...Object.fromEntries(engine.shifts.map(({lab}) => [lab, {missed: ['decision', 'handoff']}])),
+  ...Object.fromEntries(engine.reviews.map(({id}) => [id, {missed: ['service', 'handoff']}])),
+  'eth-scope': { amendment: {exception: 'accept-verbal-permission'}, missed: ['exception'] },
+  'eth-recon': { amendment: {discrepancy: 'new-asset'}, missed: ['discrepancy'] },
+  'eth-report': { amendment: {disposition: 'fully-verified'}, missed: ['disposition'] },
+  'sec-access-matrix': { missed: ['attribute-denied'] },
+  'sec-host-baseline': { missed: ['contain-indicator'] },
+  'def-endpoint': { missed: ['contain-indicator'] },
+  'soc-linux-processes': { missed: ['remove-persistence'] },
+  'soc-windows-events': { missed: ['remove-persistence'] },
+  'soc-session-reconstruction': {
+    page: '/incident CASE-417: approved test request; source 10.0.0.2', missed: ['reconstruct-session'],
+  },
+  'soc-flow-baseline': {
+    page: '/baseline CASE-OPS-71: approved inventory heartbeat; workstation PC1', missed: ['enable-fixture-service'],
+  },
+  'soc-ipfix-template': {
+    page: '/inventory CASE-OPS-72: approved inventory heartbeat; workstation PC1', missed: ['inspect-template'],
+  },
+  'soc-router-export': { missed: ['configure-exporter', 'verify-transport'] },
+  'soc-evidence': { missed: ['archive'] },
+  'soc-log-query': { missed: ['report'] },
+  'soc-correlate': { missed: ['timeline'] },
+};
+
+function solve(sim, name, solution, steps, mistake) {
   function id(label) {
     const device = sim.devices().find(item => item.spec.name === label);
     assert.ok(device, 'Unknown device ' + label);
@@ -60,6 +92,11 @@ function solve(sim, name, solution, steps) {
     }
   }
   if (solution) {
+    if (mistake && name === 'soc-router-export') {
+      // Monitor only the request interface. The response should be absent at the collector.
+      assert.deepEqual(solution.R1.slice(-2), ['interface GigabitEthernet0/1', 'ip flow monitor LAB-MONITOR input']);
+      solution = { ...solution, R1: solution.R1.slice(0, -2) };
+    }
     for (const [label, lines] of Object.entries(solution)) configure(label, lines);
     const actions = steps ?? { 'def-aaa': engine.AAA_LOGINS, 'def-management': engine.SECURE_ACCESS_LOGINS,
       'def-sensors': engine.MONITORING_LAB_ACTIONS, 'encor-assurance': engine.ASSURANCE_ACTIVITY,
@@ -79,12 +116,13 @@ function solve(sim, name, solution, steps) {
 
   const response = engine.CASE_RESPONSES[name];
   if (response) {
-    const text = Object.entries(response).map(([key, value]) => key + ': ' + value).join('; ');
+    const report = mistake ? { ...response, evidence: 'the change request was approved' } : response;
+    const text = Object.entries(report).map(([key, value]) => key + ': ' + value).join('; ');
     return submit(['echo "' + text + '" > /home/analyst/answer.txt'], 'analyst', id('HOST'));
   }
   if (name === 'sec-host-baseline' || name === 'def-endpoint') {
     return submit(['policy protection on', 'policy allowlist add /opt/netforge/bin/web',
-      'policy allowlist on', 'scan'], 'admin', id('HOST'));
+      'policy allowlist on', ...(mistake ? [] : ['scan'])], 'admin', id('HOST'));
   }
   if (name === 'sec-access-matrix') {
     submit(['policy load /home/analyst/policy.json'], 'analyst', id('HOST'));
@@ -93,6 +131,7 @@ function solve(sim, name, solution, steps) {
       ['analyst', 'cat /srv/role.txt', true], ['guest', 'cat /srv/role.txt', false],
       ['analyst', 'cat /srv/attribute.txt', true], ['fieldtech', 'cat /srv/attribute.txt', false],
     ]) {
+      if (mistake && principal === 'fieldtech') continue; // Test positive access alone for the attribute policy.
       assert.equal(sim.securityCommand({ kind: 'endpoint-command', device: id('HOST'), principal, command }).ok, permitted);
     }
     return;
@@ -102,30 +141,30 @@ function solve(sim, name, solution, steps) {
     const host = id('HOST');
     const loader = sim.endpointState(host).processes.find(item => item.executable.includes('fixture-loader'));
     const path = windows ? 'C:\\NetForge\\bin\\fixture-beacon' : '/usr/local/bin/fixture-beacon';
-    return submit(['spawn ' + loader.pid + ' ' + path + ' --fixture', 'schedule remove fixture-beacon-task',
+    return submit(['spawn ' + loader.pid + ' ' + path + ' --fixture', ...(mistake ? [] : ['schedule remove fixture-beacon-task']),
       (windows ? 'taskkill /PID ' : 'kill ') + loader.pid], 'analyst', host);
   }
   if (['soc-session-reconstruction', 'soc-flow-baseline', 'soc-ipfix-template'].includes(name)) {
     const page = name === 'soc-session-reconstruction' ? '/incident CASE-417: approved test request; source 10.0.0.1'
       : '/baseline CASE-OPS-72: approved inventory heartbeat; workstation PC1';
-    return configure('R1', ['ip http server', 'ip http page ' + page]);
+    return configure('R1', ['ip http server', 'ip http page ' + (mistake?.page ?? page)]);
   }
   if (name === 'soc-evidence') {
     const log = '/records/incident.log', archive = '/exports/IR-19.evidence.json';
     submit(['sha256sum ' + log, 'evidence collect ' + log, 'evidence note ' + log + ' "IR-19 from service owner"',
       'evidence handoff ' + log + ' archivist']);
-    return submit(['evidence export ' + log + ' ' + archive, 'evidence verify ' + archive], 'archivist');
+    return submit(['evidence export ' + log + ' ' + archive, ...(mistake ? [] : ['evidence verify ' + archive])], 'archivist');
   }
   const log = '/logs/school.jsonl';
   if (name === 'soc-log-query') {
     const window = 'source=identity host=catalog-2 result=denied from=2026-02-03T09:00:00Z until=2026-02-03T09:05:00Z';
     return submit(['siem find ' + log + ' ' + window, 'siem save ' + log + ' /work/refusals.search ' + window,
-      'siem run /work/refusals.search', 'echo mira > /work/account', 'echo I-12,I-15 > /work/records']);
+      'siem run /work/refusals.search', 'echo mira > /work/account', (mistake ? 'echo I-12,I-14' : 'echo I-12,I-15') + ' > /work/records']);
   }
   if (name === 'soc-correlate') {
     return submit(['siem find ' + log + ' session=s-42', 'siem find ' + log + ' process=p-8d',
       'siem find ' + log + ' host=desk-7 peer=192.0.2.45', 'echo L-14,P-51,D-16,F-23 > /work/timeline',
-      'echo metadata-only > /work/conclusion']);
+      (mistake ? 'echo content-confirmed' : 'echo metadata-only') + ' > /work/conclusion']);
   }
   const shift = engine.shifts.find(row => row.lab === name);
   if (shift) {
@@ -138,7 +177,8 @@ function solve(sim, name, solution, steps) {
       'siem open ' + log + ' ' + shift.key + ' ' + shift.initial,
       review + ' 1 investigating high ' + shift.first + ' ' + shift.initial + ' "Reviewed the original evidence."',
       ...(shift.commands ?? []),
-      [review, 2, shift.decision, shift.confidence, shift.final, shift.ids, '"' + shift.note + '"'].join(' '),
+      mistake ? [review, 2, 'benign low unrelated', shift.ids, '"Routine activity on the network."'].join(' ')
+        : [review, 2, shift.decision, shift.confidence, shift.final, shift.ids, '"' + shift.note + '"'].join(' '),
       'siem report ' + log + ' ' + shift.key + ' 3',
     ], 'analyst', 'review', actor);
   }
@@ -146,11 +186,13 @@ function solve(sim, name, solution, steps) {
   const review = engine.reviews.find(row => row.id === name);
   if (assessment || review) {
     accept('reviewer');
+    // A blanket policy may remove the symptom while taking a required service offline.
+    const controls = review && mistake ? Object.keys(engine.reviewCases.find(row => row.id === name).controls).join(',') : review?.controls;
     const commands = assessment ? [
       ...assessment.sources.map(file => 'cat /records/' + file),
-      ...Object.entries(assessment.decisions).map(([field, value]) => 'echo ' + value + ' > /report/' + field),
-    ] : ['assess open', 'assess test ' + review.controls,
-      'assess save ' + review.controls + ' ' + review.labels + ' "' + review.reason + '" -', 'assess open'];
+      ...Object.entries({ ...assessment.decisions, ...mistake?.amendment }).map(([field, value]) => 'echo ' + value + ' > /report/' + field),
+    ] : ['assess open', 'assess test ' + controls,
+      'assess save ' + controls + ' ' + review.labels + ' "' + review.reason + '" -', 'assess open'];
     return submit(commands, 'analyst', 'review', 'reviewer');
   }
   throw new Error('Add a walkthrough for ' + name);
@@ -159,6 +201,38 @@ function solve(sim, name, solution, steps) {
 // Apply one plausible regression to each solution. Require exactly the intended
 // missed tasks and compare every task's points after the school replays the journal.
 const afterSolution = {
+  'def-pvlan': {
+    commands: { SW1: ['interface FastEthernet0/1', 'switchport private-vlan host-association 100 102', 'exit'] },
+    missed: ['attachments', 'lateral-isolation'],
+  },
+  'def-ipv6-guard': {
+    commands: { SW1: ['interface FastEthernet0/2', 'no ipv6 nd raguard', 'exit'] },
+    missed: ['guard-policy', 'rogue-traffic'],
+  },
+  'def-dynamic-acl': {
+    commands: { R1: ['interface GigabitEthernet0/1', 'no ip access-group OUTBOUND out', 'exit'] },
+    missed: ['acl-policy', 'outbound-session'],
+  },
+  'def-access-layer': {
+    commands: { SW1: ['interface GigabitEthernet0/1', 'storm-control broadcast level 5.00', 'exit'] },
+    missed: ['storm-threshold'],
+  },
+  'def-management': {
+    commands: { SW1: ['interface FastEthernet0/24', 'no shutdown', 'exit'] },
+    missed: ['unused-ports'],
+  },
+  'def-site-vpn': {
+    commands: { R2: ['interface Tunnel0', 'no tunnel protection ipsec profile SITE-VPN', 'exit'] },
+    missed: ['protect-tunnel', 'sa-established', 'only-esp'],
+  },
+  'def-sensors': {
+    commands: { SW1: ['monitor session 1 source interface FastEthernet0/1 rx'] },
+    missed: ['mirror'],
+  },
+  'def-rspan': {
+    commands: { EDGE: ['monitor session 1 source interface FastEthernet0/1 rx'] },
+    missed: ['source', 'evidence'],
+  },
   'encor-first-hop': {
     commands: { PC2: ['ip address 192.168.10.11 255.255.255.0 192.168.10.2'] },
     missed: ['virtual-gateway', 'survive-failure'],
@@ -221,6 +295,8 @@ const afterSolution = {
     missed: ['limit', 'boundary'] },
   'def-aaa': { commands: {EDGE: ['no aaa accounting exec default start-stop group radius']}, missed: ['audit'] },
   'encor-provider-labels': { missed: ['pop'] },
+  'encor-overlay-model': { missed: ['segment'] },
+  'encor-fabric-model': { missed: ['groups'] },
   'encor-availability-model': { missed: ['expiry'] },
   'def-ips': {
     commands: { EDGE: ['zone-pair security PUBLISH', 'sensor signature 10 block method GET path /imports tag any', 'exit'] },
@@ -264,25 +340,37 @@ const afterSolution = {
   },
 };
 
-async function verify(lab) {
-  const { solution, ...document } = engine.parseLabDocument(engine.labDocumentOf(lab));
+function start(document) {
   const sim = engine.createSimulation({ seed: document.meta.seed, traceCapacity: 4096, pduRegistryLimit: 4096 });
   sim.loadTopology(document.topology);
   for (const entry of document.faults ?? []) sim.injectFault(entry.at, entry.fault);
   sim.runToIdle();
+  return sim;
+}
+
+async function verify(lab) {
+  const { solution, ...document } = engine.parseLabDocument(engine.labDocumentOf(lab));
+  const original = start(document);
   const scores = [];
-  const partial = afterSolution[lab.name];
-  if (lab.category === 'ccnp-lab') assert.ok(partial, 'Missing wrong-answer walkthrough for ' + lab.name);
+  const mistake = p4Mistakes[lab.name];
+  const partial = mistake ?? afterSolution[lab.name];
+  assert.ok(partial, 'Missing wrong-answer walkthrough for ' + lab.name);
   const recovery = lab.name === 'encor-config-archive';
   const diagnostic = lab.name === 'enarsi-evidence';
-  const states = diagnostic ? ['initial', 'captured', 'solved', 'partial'] : recovery ? ['initial', 'unsaved', 'solved', 'partial'] : partial ? ['initial', 'solved', 'partial'] : ['initial', 'solved'];
+  const states = diagnostic ? ['initial', 'captured', 'solved', 'partial'] : recovery ? ['initial', 'unsaved', 'solved', 'partial'] : ['initial', 'solved', 'partial'];
   for (const state of states) {
+    // Use independent attempts where earlier correct evidence would survive in the workstation log.
+    const independent = state === 'partial' && mistake;
+    const sim = independent ? start(document) : original;
+    if (independent) solve(sim, lab.name, solution, undefined, mistake);
     if (state === 'unsaved') {
       assert.equal(solution.EDGE.at(-1), 'do write memory');
       solve(sim, lab.name, { EDGE: solution.EDGE.slice(0, -1) });
     }
     if (state === 'captured') solve(sim, lab.name, solution, engine.EVIDENCE_ACTIVITY.slice(0, 1));
-    if (lab.name === 'encor-provider-labels' && (state === 'solved' || state === 'partial')) {
+    if ((lab.name === 'encor-overlay-model' || lab.name === 'encor-fabric-model') && (state === 'solved' || state === 'partial')) {
+      engine.recordOverlay(lab.name === 'encor-overlay-model' ? 'overlay' : 'fabric', action => sim.securityCommand(action), state === 'partial');
+    } else if (lab.name === 'encor-provider-labels' && (state === 'solved' || state === 'partial')) {
       engine.recordProvider(action => sim.securityCommand(action), state === 'partial');
     } else if (lab.name === 'encor-availability-model' && (state === 'solved' || state === 'partial')) {
       engine.recordAvailability(action => sim.securityCommand(action), state === 'partial');

@@ -100,6 +100,22 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
     }],
   },
   {
+    id: 'encor-overlays', title: 'Overlays and campus fabrics',
+    summary: 'Trace a print job across a shared backbone and decide whether the mapping, transport or policy explains its fate.',
+    lessons: [
+      {
+        id: 'encor-overlay-model', title: 'Follow a tenant through an overlay',
+        outcome: 'Trace an EVPN route into VXLAN forwarding and distinguish a stale LISP locator from a failed underlay.',
+        theory: '', lab: 'encor-overlay-model', estimatedMinutes: 35, topic: 'Network overlays',
+      },
+      {
+        id: 'encor-fabric-model', title: 'Find the decision in a campus fabric',
+        outcome: 'Separate SD-Access registration, encapsulation, destination group policy and external handoff.',
+        theory: '', lab: 'encor-fabric-model', estimatedMinutes: 38, topic: 'Campus fabric',
+      },
+    ],
+  },
+  {
     id: 'encor-assurance-module', title: 'Network assurance',
     summary: 'Establish who supplied the clock before comparing flow and log observations.',
     lessons: [{

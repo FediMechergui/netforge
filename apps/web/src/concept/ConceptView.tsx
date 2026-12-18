@@ -33,6 +33,7 @@ const WanExplorer = lazy(() => import('./wan/WanExplorer').then((m) => ({ defaul
 const SdnExplorer = lazy(() => import('./sdn/SdnExplorer').then((m) => ({ default: m.SdnExplorer })));
 const AvailabilityTool = lazy(() => import('./availability/AvailabilityTool').then(m => ({default: m.AvailabilityTool})));
 const ProviderTool = lazy(() => import('./provider/ProviderTool').then(m => ({default: m.ProviderTool})));
+const OverlayTool = lazy(() => import('./overlay/OverlayTool').then(m => ({default: m.OverlayTool})));
 
 /** The concept tools, in display order, with what each one is for. */
 export const CONCEPT_TOOLS: readonly { readonly id: ConceptTool; readonly label: string; readonly hint: string }[] = Object.freeze([
@@ -47,6 +48,8 @@ export const CONCEPT_TOOLS: readonly { readonly id: ConceptTool; readonly label:
   { id: 'sdn', label: 'Controllers and SDN', hint: 'Sort jobs into planes, break an underlay under its overlay and watch an intent being delivered and checked.' },
   { id: 'availability', label: 'Availability', hint: 'Compare campus failures and record a decision with evidence from two timelines.' },
   { id: 'provider', label: 'MPLS', hint: 'Trace two customers across a provider with preinstalled label bindings.' },
+  { id: 'overlay', label: 'Overlays', hint: 'Compare EVPN, VXLAN and LISP forwarding decisions.' },
+  { id: 'fabric', label: 'SD-Access', hint: 'Trace registration, campus policy and the border handoff.' },
 ]);
 
 /** @since P3 How a registered tool is drawn: called at render time; null = not built in this build. */
@@ -68,6 +71,8 @@ export const CONCEPT_TOOL_VIEWS: Readonly<Record<ConceptTool, ConceptToolView>> 
   sdn: () => <SdnExplorer />,
   availability: () => <AvailabilityTool />,
   provider: () => <ProviderTool />,
+  overlay: () => <OverlayTool mode="overlay" />,
+  fabric: () => <OverlayTool mode="fabric" />,
 });
 
 /** @since P3 Whether this build has the tool (a registered view and a `CONCEPT_TOOLS` row to name it). */

@@ -1,6 +1,37 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-overlay-model': [
+    '## A print job crosses a shared network', '',
+    'Studio and Press each own a printer at 10.64.0.8. The printers even have the same MAC address. A routed underlay connects the sites. Only the tunnel endpoints need to understand the two tenants. Start by asking which information selects a tenant, which identifies a host and which gets a packet to the remote site.', '',
+    '## Learn a location with EVPN', '',
+    'In this bridged design each attachment belongs to one broadcast domain. An EVPN type 2 route advertises a MAC address and can include an IP address. Import policy puts the route into the appropriate tenant table. The west leaf uses that entry for known unicast. Its next hop identifies the remote VXLAN tunnel endpoint (VTEP).', '',
+    'For example, imagine a camera in segment 6005 at the east leaf. After a move, the west leaf imports the route with a north next hop. The camera can keep both its address and segment. Comparing the two installed routes reveals the change before any user traffic crosses the network.', '',
+    '## Read the outer and inner headers', '',
+    'Virtual Extensible LAN (VXLAN) places the Ethernet frame inside a UDP packet. The west leaf supplies its own outer source and the remote VTEP as outer destination. The model uses UDP destination 4789. A 24-bit VXLAN network identifier (VNI) selects the segment. In the camera example, the value remains 6005 across the move.', '',
+    'The underlay routes the outer IP packet. On arrival the receiving VTEP uses the VNI to find a local bridge domain. Imagine that only domain 6006 is installed. Even a matching MAC entry there is irrelevant to a frame arriving in 6005. Check the segment binding before blaming the printer.', '',
+    '## Move a host with LISP', '',
+    'The last two cases use native Locator/ID Separation Protocol (LISP) forwarding. The inner IP address identifies an endpoint (EID). The outer routing locator (RLOC) identifies a tunnel router. A Map-Request and Map-Reply can populate the ingress map cache. A valid cached entry can also be used directly. The LISP data packet in these cases uses UDP destination 4341.', '',
+    'Suppose a host moves while an old cache entry is still usable. The packet can arrive at the old site and fail there. Refreshing the mapping changes the outer destination. If a router has lost its route to the new locator, the packet instead stops in transit. An accurate map and a working underlay are separate requirements.', '',
+    '## Try it', '',
+    'For each reference path predict the effect of the proposed change. Run it, select the operation that proves your prediction and record its value with an explanation. For a failure, work backward from the last successful operation. The explorer uses supplied routes and host mappings for one packet. Flooding, BGP exchanges, cache timers and recovery signaling are outside this model.',
+  ].join('\n'),
+  'encor-fabric-model': [
+    '## Where did the print job stop?', '',
+    'The campus has a west fabric edge for users, an east edge for the printer, a control plane node and a border toward an external print service. The underlay connects these devices by IP. The lab follows one routed virtual network (VN) and a cold ingress cache. Begin with the destination edge, even though the job starts in the west.', '',
+    '## Learn first, then forward', '',
+    'The attachment edge learns a local endpoint and sends a LISP Map-Register to the control plane node. A west edge that needs the location can issue a Map-Request. The reply supplies a routing locator (RLOC) that the west edge can cache. The same locator can appear in both exchanges. Use the direction of the message to tell them apart.', '',
+    'For example, when a scanner joins the north edge, that edge registers its address with the north locator. The west edge subsequently asks where to send a job. Once it has a mapping, traffic can go straight across the underlay to the north edge. The control plane node has completed its part of this lookup.', '',
+    '## Follow the data plane', '',
+    'The fabric here uses LISP for location and VXLAN for user traffic. The ingress edge adds an outer destination, a routed VNI and the source security group tag (SGT). Transit looks up the outer address. At the receiving edge the VNI selects the virtual network context. The endpoint destination remains visible inside the tunnel throughout the trip.', '',
+    '## Read the policy in order', '',
+    'Separate VNs provide coarse segmentation. Within a VN a group policy can decide which services people may use. Read the policy from source group to destination group. If the table permits group 11 to reach 40, this tells you nothing about a new connection from 40 to 11. A packet can cross the underlay successfully and still fail the policy check at the destination edge.', '',
+    'This lab uses Editor (14), Visitor (27) and Printer (36). Both users have the same route. Compare their source tags in transit. Then inspect the decision made with the local destination group after decapsulation. The group assignments and policy are supplied.', '',
+    '## Recognize the border', '',
+    'For the known external prefix, the control node supplies the border locator. The border removes the fabric header, selects the VN routing table and hands native IP to its neighbor. Record the neighbor address separately from the border locator. The trace ends at that handoff.', '',
+    '## Diagnose the first failure', '',
+    'Compare the stopped job with the reference. A missing registration and an empty cache can stop the modeled flow before a tunnel exists. A missing transit route stops the encapsulated packet. A denied group pair stops it at the destination edge. This exercise uses one fabric site, no fallback for unknown internal endpoints and preinstalled policies. It omits provisioning, identity service sessions and external policy enforcement.',
+  ].join('\n'),
   'encor-provider-labels': [
     '## A shared backbone', '',
     'Amber and Teal each have a branch server at 10.70.0.7. Their west offices connect to different customer interfaces on PE-W. At the east edge, PE-E has a separate route to each branch. The two provider edge routers share a path through transit routers P1 and P2.', '',

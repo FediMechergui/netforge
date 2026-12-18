@@ -51,6 +51,8 @@ const CONCEPT_LINK_IDS: Readonly<Record<ConceptToolId, true>> = Object.freeze({
   sdn: true,
   availability: true,
   provider: true,
+  overlay: true,
+  fabric: true,
 });
 
 const CONCEPT_PREFIX = 'concept:';

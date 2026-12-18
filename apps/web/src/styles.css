@@ -276,21 +276,21 @@ input:focus-visible,
   overflow: hidden;
   background: var(--bg);
 }
-/* Both trace comparisons control their own playback. Restore the workspace panels on exit. */
-.app-concept:has(.ha, .mpls) .dock-toolbar [aria-label="Concept tool"] {
+/* Trace explorers control their own playback. Restore the workspace panels on exit. */
+.app-concept:has(.ha, .mpls, .ovl) .dock-toolbar [aria-label="Concept tool"] {
   min-width: 0;
   display: flex;
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.app-concept:has(.ha, .mpls) .dock-toolbar [aria-label="Concept tool"] .tab { flex: none; }
-.app.with-timeline:has(.ha, .mpls) .app-concept { grid-column: 1 / -1; }
-.app.with-timeline:has(.ha, .mpls) :is(.app-palette, .app-inspector),
-.app.with-timeline:not([data-review=true]):has(.ha, .mpls) .app-timeline { display: none; }
-.app.with-timeline:not([data-review=true]):has(.ha, .mpls) { --timeline-min-h: 0px; }
-.app-concept:has(.ha, .mpls) .dock-toolbar { padding: 5px 14px; flex-wrap: nowrap; }
-.app-concept:has(.ha, .mpls) .dock-toolbar .panel-title { display: none; }
-.app-concept:has(.ha, .mpls) .dock-toolbar > .btn { margin-left: auto; flex: none; }
+.app-concept:has(.ha, .mpls, .ovl) .dock-toolbar [aria-label="Concept tool"] .tab { flex: none; }
+.app.with-timeline:has(.ha, .mpls, .ovl) .app-concept { grid-column: 1 / -1; }
+.app.with-timeline:has(.ha, .mpls, .ovl) :is(.app-palette, .app-inspector),
+.app.with-timeline:not([data-review=true]):has(.ha, .mpls, .ovl) .app-timeline { display: none; }
+.app.with-timeline:not([data-review=true]):has(.ha, .mpls, .ovl) { --timeline-min-h: 0px; }
+.app-concept:has(.ha, .mpls, .ovl) .dock-toolbar { padding: 5px 14px; flex-wrap: nowrap; }
+.app-concept:has(.ha, .mpls, .ovl) .dock-toolbar .panel-title { display: none; }
+.app-concept:has(.ha, .mpls, .ovl) .dock-toolbar > .btn { margin-left: auto; flex: none; }
 .app-inspector {
   grid-area: inspector;
   position: relative;

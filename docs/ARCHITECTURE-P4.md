@@ -121,6 +121,21 @@ These are original lesson/outcome groupings. Each row is a required lesson with 
 - P4-E: all lesson/exercise rows authored and registered, every objective covered, solved/unsolved/wrong-answer acceptance and deterministic grading.
 - P4-F: six checks, slow/gate, built-browser walkthrough of each course, import/export/replay, keyboard/accessibility checks and classroom grading. Only this gate changes course status to available.
 
+## Implementation evidence
+
+### P4-E classroom grading checks — 2026-12-18
+
+Every published cybersecurity exercise has a deliberate mistake in `apps/platform/scripts/verify-course-grades.mjs`. The script lists the specific tasks that must lose points. It requires a score above zero and below the maximum, then compares every task with an independent replay in a disposable school grader. Where correct work would leave durable evidence on the workstation, the wrong answer starts from a fresh copy of the same lab.
+
+- Security Foundations checks for an unsupported claim that approval proves the fix worked, an untested access denial and a missed scan.
+- Security Operations checks for a retained scheduled job, a wrong page, incomplete flow monitoring, an unverified package, incorrect source records and a premature benign disposition. The last case still includes a saved handoff so that the content must stand up to review.
+- Network Defense checks the published policies with changes to port roles, bindings, rule order, visibility and tunnel protection. A guard is removed from the port that actually receives the unwanted advertisements. A one-direction mirror loses the reply.
+- Ethical Assessment checks scope, inventory reconciliation and retest dispositions. In the control review exercises, applying every available restriction interferes with a required service. The student must preserve that service as well as address the finding.
+
+These are simulator-only checks. Four required Network Defense exercises and the remaining P4 feature and release requirements are still open.
+
+### Platform foundations and early course checks
+
 P4-A has passed its foundation checks. Topology 1.5 persists bounded endpoint and range checkpoints, assigned identities, scope acceptance and finite pending actions. Prior schema fieldsets and export bytes remain frozen. Endpoint and range work share the simulation scheduler, power lifecycle and input journal; invalid checkpoints are refused before replacing a world. The endpoint desktop runs real permission-checked shell commands, lists processes/files/services/activity, and exposes protection, allowlist and host firewall policy controls. Changing policy, disabling users, quarantine and service changes retain their audit records. The classroom server enforces the published learner identity and device leases; saved work is verified by replay.
 
 The curriculum exposes Security Foundations as **in progress** with all twelve planned lessons and their twelve linked graded exercises. Forty stable objective records map every task, including a combined DAC/MAC/RBAC/ABAC access lab with model-specific grants and denials. The host-hardening exercise enables an application allowlist and endpoint protection, quarantines an authored inert indicator, and verifies that the approved service process and simulated listener remain. A new `endpoint(name)` helper makes endpoint snapshots available to the bounded, read-only lab expression grader; property access uses own data fields and shares the expression operation budget. This completes the authored foundations lesson inventory, not the SEC-01 endpoint feature unit, all other security course inventories, or any P4 release gate.

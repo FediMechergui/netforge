@@ -108,6 +108,18 @@ Every protocol lab must reject at least one plausible wrong answer that preserve
 
 ## Current implementation evidence
 
+### ENT-09 overlay and campus fabric models — 2026-12-18
+
+`encor-overlay-model` follows a known unicast frame at two sites with overlapping tenant addresses. A type 2 EVPN MAC/IP route supplies a remote VTEP. The attachment selects the local bridge domain. The VXLAN header carries its VNI and the underlay routes the outer packet. The receiving VTEP discards an unbound VNI even when another tenant has the same MAC and IP. The exercise uses globally assigned VNIs and the default VXLAN destination port. See [RFC 8365](https://www.rfc-editor.org/rfc/rfc8365.html) and [RFC 7348 §5](https://www.rfc-editor.org/rfc/rfc7348.html#section-5).
+
+Two native LISP cases distinguish a stale cache entry after mobility from a missing route to the correct locator. The first can reach the old site. The second stops in transit. The packet model uses [RFC 9300](https://www.rfc-editor.org/rfc/rfc9300.html) for the data header and [RFC 9301](https://www.rfc-editor.org/rfc/rfc9301.html) for registration and lookup.
+
+`encor-fabric-model` uses the [Cisco SD-Access design guide](https://www.cisco.com/c/en/us/td/docs/solutions/CVD/Campus/cisco-sda-design-guide.html) and [segmentation guide](https://community.cisco.com/t5/networking-knowledge-base/sd-access-segmentation-design-guide/ta-p/4935734). A destination edge registers a host. The ingress learns a locator and carries the packet in VXLAN with a routed VNI and source group tag. Policy is checked against the local destination group at the receiving edge. A separate case follows a known external prefix through the border and stops at native IP handoff. An empty cache with no registration or fallback fails before encapsulation.
+
+Each model uses supplied route and policy tables for one packet at a time. There are no BGP sessions, flooding, LISP timers, controller provisioning or live identity service calls in these labs. Five independent changes per model expose a reference path, an animated changed path, keyboard step selection, packet fields and a narrated outcome. With reduced motion, a change starts paused. The PLANNING workstation records separate reports for each lab. Grading recomputes the selected observation, checks its operation and value, and requires a matching explanation. A stale save is refused. Editing the report file invalidates its credit. The export includes both paths for each saved decision.
+
+Run `node apps/web/test/browser/encor-overlay.mjs` against a production build for the complete browser walkthrough. The engine checks cover the two successful paths, segment isolation, motion with a stale locator, transport loss, warm and cold caches, a denied group, external handoff, invalid answers, replay and topology reload. Wireless and other ENT-09 work remains open.
+
 ### P5-E classroom grading checks — 2026-12-18
 
 The school verification script requires an explicit wrong-answer case for each CCNP lab. The script starts with an untouched lab, enters the solution, then changes a decision or part of the configuration. It checks the exact list of tasks that should lose credit and requires partial credit. Each submission runs through a disposable grader that replays the journal and returns a score for every task.

@@ -23,7 +23,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Course, DefaultsProfile, Lesson, ScenarioMeta, SimSnapshot } from '@netforge/engine';
 import { COURSES, courseById, lessonById, lessonsOf } from '@netforge/engine/curriculum';
 import { defaultSeed, engine } from '../bridge/client';
-import { loadLab } from '../labs/LabPanel';
+import { labExplorer, loadLab } from '../labs/LabPanel';
 import { showDockTab } from '../shared/openDeviceSurface';
 import { useStore } from '../store/store';
 import type { WorkspaceView } from '../store/types';
@@ -190,7 +190,7 @@ export function LearnShell() {
       if (result.ok) {
         setLab?.({ active: meta, browserOpen: false });
         showDockTab('labs');
-        if (meta.concept === 'availability' || meta.concept === 'provider') setView?.('concept', meta.concept);
+        if (labExplorer(meta.concept)) setView?.('concept', meta.concept);
         else setView?.('topology');
       }
       setMessage(result.ok ? null : result.message);

@@ -32,6 +32,21 @@ function recovery(task: string, text: string, ...requires: string[]): EncorObjec
 
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   ...([
+    ['overlay', 'mapping', 'Use an EVPN MAC/IP route to locate a moved host.', 'provider.service'],
+    ['overlay', 'segment', 'Read the VNI selected by an ingress attachment.', 'overlay.mapping'],
+    ['overlay', 'isolation', 'Diagnose a missing egress segment with overlapping tenant addresses.', 'overlay.segment'],
+    ['overlay', 'mobility', 'Compare a stale LISP cache entry with a refreshed locator.', 'overlay.mapping'],
+    ['overlay', 'underlay', 'Locate a transit failure after a successful mapping.', 'overlay.mobility'],
+    ['fabric', 'registration', 'Trace an endpoint registration from the attachment edge to the control node.', 'overlay.mobility'],
+    ['fabric', 'transport', 'Distinguish fabric VXLAN encapsulation from LISP mapping.', 'fabric.registration'],
+    ['fabric', 'groups', 'Explain destination enforcement using a carried source tag and a local group.', 'fabric.transport'],
+    ['fabric', 'border', 'Identify the native IP handoff for a known external prefix.', 'fabric.transport'],
+    ['fabric', 'outage', 'Diagnose a cold lookup with no registration or fallback.', 'fabric.registration'],
+  ] as const).map(([mode, task, text, predecessor]): EncorObjective => ({
+    id: 'P5.ENCOR.' + mode + '.' + task, text, course: 'encor', lesson: 'encor-' + mode + '-model',
+    lab: 'encor-' + mode + '-model', task, prerequisites: ['P5.ENCOR.' + predecessor], fidelity: 'conceptual',
+  })),
+  ...([
     ['push', 'Derive the ingress stack from a customer route and a shared transport path.', 'campus.transport'],
     ['swap', 'Follow a changed next-hop label while preserving the VPN label.', 'provider.push'],
     ['pop', 'Compare penultimate hop popping with egress removal of the tunnel label.', 'provider.swap'],

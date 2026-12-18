@@ -60,6 +60,7 @@ import { EVIDENCE_ACTIVITY } from '../src/sim/scenarios/enarsi-evidence.js';
 import { ASSURANCE_ACTIVITY } from '../src/sim/scenarios/encor-assurance.js';
 import { SECURITY_ACTIVITY } from '../src/sim/scenarios/encor-security.js';
 import { recordProvider } from './fixtures/provider.js';
+import { recordOverlay } from './fixtures/overlay.js';
 import { recordAvailability } from './fixtures/availability.js';
 import { AAA_LOGINS } from './fixtures/aaa.js';
 import type { DeviceId, LinkId, SessionId } from '../src/contracts/ids.js';
@@ -522,6 +523,8 @@ export function replayAdvancedCase(sc: ScenarioInfo): void {
     expect(result.lines.filter(line => !line.ok), name).toEqual([]);
   }
   if (sc.name === 'encor-provider-labels') recordProvider(a => record(() => sim.securityCommand(a)));
+  if (sc.name === 'encor-overlay-model' || sc.name === 'encor-fabric-model')
+    recordOverlay(sc.name === 'encor-overlay-model' ? 'overlay' : 'fabric', a => record(() => sim.securityCommand(a)));
   if (sc.name === 'encor-availability-model') recordAvailability(a => record(() => sim.securityCommand(a)));
   if (sc.name === 'def-aaa') {
     sim.runToIdle();
