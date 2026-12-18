@@ -38,11 +38,15 @@ export async function registerCurrentImage():Promise<string>{
   return identity.digest;
 }
 /** Recover containers whose dispatcher disappeared. Only labelled, expired, digest-pinned grading jobs qualify. */
-export async function reapExpiredGradingContainers(now=Date.now()):Promise<number>{
+export async function reapExpiredGradingContainers(scope?:{now:number;ids:ReadonlySet<string>}):Promise<number>{
+  // A simulated deadline can only apply to an explicit set of owned jobs.
+  const now=scope?.now??Date.now();
+  if(!Number.isSafeInteger(now))throw new Error('Invalid grading deadline.');
   const output=await dockerCommand(['ps','-a','--no-trunc','--filter','label=netforge.grading=true','--format','{{json .}}'],256*1024);
   let removed=0;
   for(const line of output.split('\n').filter(Boolean)){
     const container=JSON.parse(line) as {ID:string;Image:string;Labels:string};
+    if(scope&&!scope.ids.has(container.ID))continue;
     const expires=container.Labels.split(',').find(label=>label.startsWith('netforge.expires='))?.slice('netforge.expires='.length);
     if(!/^[0-9a-f]{64}$/.test(container.ID)||!/^netforge-grader:[0-9a-f]{64}$/.test(container.Image)||!expires||!/^\d{13}$/.test(expires)||Number(expires)>now)continue;
     await dockerCommand(['container','rm','-f',container.ID]);removed++;

@@ -81,8 +81,14 @@ describe('disposable Docker grading boundary',()=>{
   it('reaps an abandoned expired grader while leaving an unexpired job running',async()=>{
     const owned:string[]=[];
     try{
-      for(const expires of [Date.now()-1000,Date.now()+60_000])owned.push(await dockerCommand(['run','-d','--label','netforge.grading=true','--label',`netforge.expires=${expires}`,...GRADER_RESOURCES,'--entrypoint=node',`netforge-grader:${probeBuild}`,'--eval','setInterval(()=>{},1000)']));
-      expect(await reapExpiredGradingContainers()).toBeGreaterThanOrEqual(1);
+      // Keep both jobs in the future for the running school dispatcher. Advance
+      // the clock only for these two probes, never for another learner's job.
+      const now=Date.now()+5*60_000;
+      for(const expires of [now,now+60_000])owned.push(await dockerCommand(['run','-d','--label','netforge.grading=true','--label',`netforge.expires=${expires}`,...GRADER_RESOURCES,'--entrypoint=node',`netforge-grader:${probeBuild}`,'--eval','setInterval(()=>{},1000)']));
+      const ids=new Set(owned);
+      expect(await reapExpiredGradingContainers({now:now-1,ids})).toBe(0);
+      expect(await reapExpiredGradingContainers({now,ids:new Set(owned.slice(1))})).toBe(0);
+      expect(await reapExpiredGradingContainers({now,ids})).toBe(1);
       expect(await dockerCommand(['ps','-q','--no-trunc','--filter',`id=${owned[0]}`])).toBe('');
       expect(await dockerCommand(['ps','-q','--no-trunc','--filter',`id=${owned[1]}`])).toBe(owned[1]);
     }finally{for(const id of owned)if(/^[0-9a-f]{64}$/.test(id))await dockerCommand(['container','rm','-f',id]).catch(()=>{});}
