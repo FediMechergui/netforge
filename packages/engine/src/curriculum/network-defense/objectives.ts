@@ -11,6 +11,16 @@ export interface NetworkDefenseObjective {
 
 export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
   ...([
+    ['mode', 'Activate inline prevention on an inspected direction while retaining its application policy.'],
+    ['prevention', 'Prove a marked request was stopped by the intended signature before reaching the service.'],
+    ['review', 'Retain an alert while delivering an approved review request.'],
+    ['routine', 'Remove false positives for routine and unmarked visits.'],
+    ['scope', 'Keep an exact signature local to one resource.'],
+  ] as const).map(([task, text]): NetworkDefenseObjective => ({
+    id: 'P4.ND.ips.' + task, text, task, course: 'network-security', lab: 'def-ips',
+    lesson: 'network-defense-ips', prerequisites: task === 'mode' ? ['P4.ND.application.profile'] : ['P4.ND.ips.mode'], fidelity: 'simulated',
+  })),
+  ...([
     ['profile', 'Attach an application policy while preserving zone inspection.'],
     ['read', 'Confirm the published catalog and a child page return the correct content.'],
     ['drafts', 'Order the draft exception before the wider catalog permission.'],

@@ -5,7 +5,7 @@ import { choiceArg, intArg, NFOS_ONLY, restArg, wordArg } from './core-exec.js';
 export const ZONE_HANDLERS = {
   zoneDefine: 'zone.define', zoneDescribe: 'zone.describe', zoneMember: 'zone.member', zonePair: 'zone.pair',
   zoneClass: 'zone.class', zoneMatch: 'zone.match', zonePolicy: 'zone.policy', zoneRule: 'zone.rule',
-  appProfile: 'zone.app-profile', appRule: 'zone.app-rule', appApply: 'zone.app-apply', appShow: 'zone.app-show',
+  sensor: 'zone.sensor', appProfile: 'zone.app-profile', appRule: 'zone.app-rule', appApply: 'zone.app-apply', appShow: 'zone.app-show',
   zoneAction: 'zone.action', zoneApply: 'zone.apply', zoneShow: 'zone.show',
 } as const;
 const H = ZONE_HANDLERS;
@@ -17,6 +17,14 @@ const classes = ['class-map', 'type', 'inspect'];
 const policy = ['policy-map', 'type', 'inspect'];
 const app = {...config, objectives: ['P4.ND.application.profile']} as const;
 const appReport = {...show, handler: H.appShow, objectives: ['P4.ND.application.profile']} as const;
+const signatureId = intArg('Numeric priority, lowest first', 1, 65535);
+const sensor = {...config, mode: 'config-sec-zone-pair', handler: H.sensor, objectives: ['P4.ND.ips.mode']} as const;
+const signaturePath = ['sensor', 'signature', '<seq>', '<action>', 'method', '<method>', 'path', '<path>', 'tag', '<tag>'];
+const signatureArgs = {
+  seq: signatureId, action: choiceArg('Action in inline mode', ['alert', 'block']),
+  method: choiceArg('Request method', ['GET', 'POST', 'any']),
+  path: wordArg('Exact path or any', {maxLength: 128}), tag: wordArg('Exact X-Lab-Tag value or any', {maxLength: 32}),
+};
 const reports = ['show', ...policy, 'zone-pair'];
 export const ZONE_GRAMMAR = Object.freeze<CommandSpec[]>([
   {...config, path: ['zone', 'security', '<name>'], args: {name}, handler: H.zoneDefine,
@@ -54,6 +62,16 @@ export const ZONE_GRAMMAR = Object.freeze<CommandSpec[]>([
       : action === 'pass' ? 'Forward in this direction without creating state'
       : action === 'drop' ? 'Deny matching packets' : 'Deny matching packets and record a log message',
   })),
+  {...sensor, path: ['sensor', 'mode', '<mode>'], args: {mode: choiceArg('Observe or prevent matches', ['monitor', 'inline'])},
+    noArgsOptional: true, fixedArgs: {part: 'mode'}, help: 'Monitor or prevent simulated HTTP requests on this zone pair'},
+  {...sensor, path: ['sensor', 'signature', '<seq>'], args: {seq: signatureId},
+    help: 'Review a signature or remove it with no sensor signature'},
+  {...sensor, path: signaturePath, args: signatureArgs, help: 'Match method, exact path and an inert training label'},
+  {...sensor, path: [...signaturePath, 'threshold', '<count>', 'seconds', '<seconds>'],
+    args: {...signatureArgs, count: intArg('Unique requests per client and server', 2, 32), seconds: intArg('Rolling interval', 1, 300)},
+    help: 'Require repeated matching requests in a time window'},
+  {...show, path: ['show', 'zone-pair', 'security', 'alerts'], fixedArgs: {view: 'alerts'},
+    objectives: ['P4.ND.ips.mode'], help: 'List configured sensor signatures and recent alerts'},
   {...app, path: ['application-policy', '<name>'], args: {name}, handler: H.appProfile, entersMode: 'config-app-policy',
     help: 'Define an ordered policy for simulated HTTP requests'},
   {...app, mode: 'config-app-policy', path: ['rule', '<seq>', '<action>', 'application', '<app>', 'host', '<host>', 'path', '<path>'],

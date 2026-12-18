@@ -574,6 +574,8 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
     {section: {mode: 'config-sec-zone-pair', separator: true}, ...CRYPTO_SECTION}),
   rule('service-policy type inspect <name>', ['zone-pair security'], 3, 'single'),
   rule('service-policy type application <name>', ['zone-pair security'], 3, 'single'),
+  rule('sensor mode <mode>', ['zone-pair security'], 2, 'single'),
+  rule('sensor signature <seq> <rest>', ['zone-pair security'], 3, 'single'),
   rule('application-policy <name>', G, 2, 'single', {section: {mode: 'config-app-policy', separator: true}, ...QOS_PMAP_SECTION}),
   rule('rule <seq> <rest>', ['application-policy'], 2, 'single'),
   rule('class-map type inspect <mode> <name>', G, 5, 'single', {section: {mode: 'config-cmap-inspect', separator: true}, ...QOS_CMAP_SECTION}),

@@ -1,4 +1,5 @@
 import type { ConfigNode } from '../contracts/config.js';
+import { signature, MAX_SIGNATURES } from './sensor-policy.js';
 import { parseWebRule } from './web-policy.js';
 import { ZONE_PROTOCOLS, type ZoneClass, type ZoneConfig, type ZoneRule } from '../contracts/zones.js';
 
@@ -22,7 +23,13 @@ export function readZones(root: ConfigNode): ZoneConfig {
     if (key === 'zone-pair' && a === 'security' && b && c === 'source' && d && args[4] === 'destination' && f) {
       const policy = children.find(n => n.key === 'service-policy' && n.args[0] === 'type' && n.args[1] === 'inspect')?.args[2];
       const profile = children.find(n => n.key === 'service-policy' && n.args[0] === 'type' && n.args[1] === 'application')?.args[2];
-      config.pairs.push({name: b, source: d, destination: f, ...(policy ? {policy} : {}), ...(profile ? {profile} : {})});
+      const mode = children.find(n => n.key === 'sensor' && n.args[0] === 'mode')?.args[1];
+      const signatures = children.flatMap(n => {
+        const row = n.key === 'sensor' && n.args[0] === 'signature' ? signature(n.args.slice(1)) : undefined;
+        return row ? [row] : [];
+      }).sort((x, y) => x.seq - y.seq).slice(0, MAX_SIGNATURES);
+      config.pairs.push({name: b, source: d, destination: f, ...(policy ? {policy} : {}), ...(profile ? {profile} : {}),
+        ...(mode === 'inline' || mode === 'monitor' ? {sensor: mode} : {}), ...(signatures.length ? {signatures} : {})});
     }
     if (a !== 'type' || b !== 'inspect' || !c) continue;
     if (key === 'class-map' && d && (c === 'match-any' || c === 'match-all')) {

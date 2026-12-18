@@ -2,6 +2,7 @@ import type { CliMode, CommandCtx, CommandHandler } from '../../contracts/cli.js
 import { SEC } from '../../contracts/time.js';
 import type { ZoneState } from '../../contracts/zones.js';
 import { parseWebRule, PROFILE_MAX_RULES, ruleTokens } from '../../core/web-policy.js';
+import { signature, signatureTokens, MAX_SIGNATURES } from '../../core/sensor-policy.js';
 import { readZones } from '../../core/zone-policy.js';
 import { ZONE_HANDLERS as H } from '../grammar/zones.js';
 import { enterMode, outcomeOf, selectedInterface } from './common.js';
@@ -115,8 +116,27 @@ const appRule: CommandHandler = (ctx, args, no) => {
 const appApply: CommandHandler = (ctx, args, no) => {
   const cfg = readZones(ctx.running.root);
   if (no && args.name && cfg.pairs.find(p => p.name === ctx.context[0]?.[2])?.profile !== args.name) return {};
+  if (no && cfg.pairs.find(p => p.name === ctx.context[0]?.[2])?.sensor) return fail('Disable the sensor before removing its application policy.');
   if (!no && !cfg.profiles?.some(p => p.name === args.name)) return fail('Define this application policy first.');
   return outcomeOf(ctx.config(['service-policy', 'type', 'application', ...(no ? [] : [args.name!])], no));
+};
+
+const sensor: CommandHandler = (ctx, args, no) => {
+  const current = readZones(ctx.running.root).pairs.find(p => p.name === ctx.context[0]?.[2]);
+  if (!current) return fail('Select an existing zone pair.');
+  if (args.part === 'mode') {
+    if (no && args.mode && args.mode !== current.sensor) return {};
+    if (!no && (!current.policy || !current.profile)) return fail('Attach inspection and application policies before enabling a sensor.');
+    return outcomeOf(ctx.config(['sensor', 'mode', ...(no ? [] : [args.mode!])], no));
+  }
+  const prior = current.signatures?.find(r => r.seq === Number(args.seq));
+  if (no) return prior ? outcomeOf(ctx.config(['sensor', 'signature', String(prior.seq)], true)) : {};
+  if (!args.action) return prior ? {output: signatureTokens(prior).join(' ')} : fail('Provide signature conditions and an action.');
+  if (!prior && (current.signatures?.length ?? 0) >= MAX_SIGNATURES) return fail('Sensor signature limit reached.');
+  const rule = signature([args.seq!, args.action, 'method', args.method!, 'path', args.path!, 'tag', args.tag!,
+    ...(args.count ? ['threshold', args.count, 'seconds', args.seconds!] : [])]);
+  if (!rule) return fail('Check the signature path, training label and window bounds.');
+  return outcomeOf(ctx.config(signatureTokens(rule), false));
 };
 
 const appShow: CommandHandler = (ctx, args) => {
@@ -146,7 +166,21 @@ const show: CommandHandler = (ctx, args) => {
   const cfg = readZones(ctx.running.root);
   const state = ctx.processState('ipv4')?.state.zones as ZoneState | undefined;
   const lines = ['IPv4 transit firewall'];
-  if (args.view === 'zones') {
+  if (args.view === 'alerts') {
+    for (const p of cfg.pairs) {
+      if (!p.sensor && !p.signatures) continue;
+      lines.push(p.name + '  sensor ' + (p.sensor ?? 'disabled'));
+      for (const rule of p.signatures ?? []) lines.push('  ' + signatureTokens(rule).join(' '));
+    }
+    const hits = state?.recent.filter(e => e.sensor) ?? [];
+    if (!hits.length) lines.push('No matching requests in recent history.');
+    for (const e of hits) {
+      const hit = e.sensor!;
+      const window = hit.seconds ? '  ' + hit.count + ' in ' + hit.seconds + 's' : '';
+      lines.push((e.time / SEC).toFixed(3) + 's  ' + e.pair + '  #' + hit.seq + '  ' + hit.action + ' (' + hit.mode
+        + ')  ' + e.src + ' -> ' + e.dst + '  ' + e.application!.method + ' ' + e.application!.path + window);
+    }
+  } else if (args.view === 'zones') {
     for (const zone of cfg.zones) {
       const ports = cfg.members.filter(m => m.zone === zone).map(m => m.port);
       lines.push(`Zone ${zone}  ${ports.join(', ') || 'no members'}`);
@@ -179,7 +213,7 @@ const show: CommandHandler = (ctx, args) => {
 };
 
 export const zoneHandlers: Record<string, CommandHandler> = {
-  [H.appProfile]: profile, [H.appRule]: appRule, [H.appApply]: appApply, [H.appShow]: appShow,
+  [H.sensor]: sensor, [H.appProfile]: profile, [H.appRule]: appRule, [H.appApply]: appApply, [H.appShow]: appShow,
   [H.zoneDefine]: define, [H.zoneDescribe]: (ctx, args, no) => outcomeOf(ctx.config(['description', ...(no ? [] : [args.text!])], no)),
   [H.zoneMember]: member, [H.zonePair]: pair, [H.zoneClass]: classify, [H.zoneMatch]: match,
   [H.zonePolicy]: policy, [H.zoneRule]: rule, [H.zoneAction]: action, [H.zoneApply]: apply, [H.zoneShow]: show,

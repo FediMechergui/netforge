@@ -221,7 +221,19 @@ The Control review pane uses the same sandboxed endpoint commands as the classro
 
 The catalog test parses the P4 and P5 inventory rows and compares them with published lesson links. Each graded task must resolve to a course objective. The school importer now accepts the IPv6 guard and dynamic ACL documents using the simulated process name in the expression view. The guard probe waits five simulated seconds for address configuration. The private VLAN checks now require the intended port associations and unresolved neighbor addresses on isolated client pairs, alongside successful service and same-community traffic.
 
-Current objective totals are 40 in Security Foundations, 57 in Security Operations, 49 in Network Defense and 60 in Ethical Assessment. Six Network Defense exercise IDs and the remaining feature and release tests are pending.
+Current objective totals are 40 in Security Foundations, 57 in Security Operations, 54 in Network Defense and 60 in Ethical Assessment. Five Network Defense exercise IDs and the remaining feature and release tests are pending.
+
+## SEC-06 request monitoring and inline prevention — 2026-12-18
+
+The exercise `def-ips` starts with a simulated stock service and an observation rule that matches every visit to the queue. Students narrow the match to an inert training label, add a separate review alert, enable prevention and test six transactions. The five tasks check attachment, prevention, alerting, ordinary traffic and path scope.
+
+Each signature belongs to a directed zone pair. The simulated firewall first validates the session and applies the application policy. On a permitted, complete cleartext HTTP request, signatures compare the method, exact path and a single X-Lab-Tag training label. Only the explicit wildcard `any` skips one of those comparisons. Each field is case-sensitive. The lowest numbered eligible match wins. The label is a classroom input and provides no identity guarantee. The exercise never uses real attack data.
+
+In `sensor mode monitor` a matching block rule records an alert and leaves the request intact. In `sensor mode inline` a block records a drop, the signature number and zone pair. A matching alert still permits delivery. The Processes inspector and `show zone-pair security alerts` expose the result, mode, request and matched signature in the last 48 firewall decisions. A repeated TCP segment shares the recorded disposition. This model requires the simulated zone firewall and its HTTP profile. Inspection on a dedicated passive mirror port and the full SEC-06 sensor inventory remain open.
+
+A zone pair supports up to 64 signatures. A threshold counts 2 to 32 matching requests in a rolling interval of 1 to 300 simulated seconds per direction, signature, source and destination. The left endpoint is excluded. The simulated firewall holds at most 512 active counting keys and remembers the most recent 1024 client segments to suppress duplicate counts. Changes to the effective zone configuration reset these runtime records. Startup configuration retains the rules.
+
+The grader sends a fresh request in an isolated simulation for each case. A blocked case requires a permission at the application stage, a logged signature denial, an operational server with an unchanged request count and no response. A review case needs a logged alert and a successful response with the original page content. The other controls require successful delivery without a sensor finding.
 
 ## SEC-06 application identification and URL filtering — 2026-12-18
 

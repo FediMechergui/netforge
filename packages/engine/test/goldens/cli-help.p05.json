@@ -250,6 +250,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -583,6 +584,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -898,6 +900,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -1213,6 +1216,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -1506,6 +1510,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -2985,6 +2990,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -3394,6 +3400,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -3803,6 +3810,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -4212,6 +4220,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -4919,6 +4928,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -5213,6 +5223,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -6043,6 +6054,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [
@@ -6352,6 +6364,7 @@
       "end",
       "exit",
       "no",
+      "sensor",
       "service-policy"
     ],
     "config-app-policy": [

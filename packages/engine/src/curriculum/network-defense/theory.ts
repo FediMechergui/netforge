@@ -1,6 +1,31 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
+  'network-defense-ips': [
+    '## A warning and a reply',
+    '',
+    'The stock team sees warnings whenever someone opens the import queue. Before changing policy, ask two separate questions. Did a signature match the request? Did the server receive it? A warning can appear alongside a successful reply.',
+    '',
+    'In this exercise a sensor observes simulated HTTP requests after the application policy allows them. In monitor mode a matching request continues even when the signature says block. In inline mode a block stops the request at EDGE. An alert still allows delivery. The signatures use harmless classroom labels in the X-Lab-Tag header. A caller can supply a label, so it cannot establish identity or trust.',
+    '',
+    '## Start with controls',
+    '',
+    'On DESK issue `rest GET http://10.7.2.20/imports -H "Accept: text/plain"`. Look for Import queue. Add `-H "X-Lab-Tag: drill"` and repeat. Use `show zone-pair security alerts` on EDGE. The broad starting rule matches both requests. Enabling inline mode right now would interrupt ordinary work.',
+    '',
+    '## Match the smallest useful pattern',
+    '',
+    'Enter `zone-pair security PUBLISH`. A signature combines a method, an exact path and a label. Use `sensor signature 10 block method GET path /imports tag drill` to replace the broad rule. A lower number is evaluated first. An exact sensor path excludes /imports/help even though a page policy can admit a whole subtree.',
+    '',
+    'Add a separate alert for the review label. Use `sensor mode inline` only after checking the expected matches. From DESK, repeat the drill, review and ordinary requests. In Processes choose Alerts and compare the signature number, mode, disposition and address pair. Expand a blocked request to see repeated transmissions. A repeated segment belongs to the original request.',
+    '',
+    '## Try a frequency rule',
+    '',
+    'In a practice copy, add `sensor signature 30 alert method GET path /status tag any threshold 3 seconds 60`. Open /status three times from the same client within one minute of simulation time. The third distinct request raises an alert. A different client counts separately and a request exactly 60 seconds old leaves the window. Use `no sensor signature 30` to remove the rule before grading.',
+    '',
+    '## Explain the result',
+    '',
+    'A timeout alone could mean a stopped web server or a broken route. The strongest evidence combines a signature at EDGE, a missing request at STOCK and a successful control on the same path. The grader checks all three in a separate copy of the network.',
+  ].join('\n'),
   'network-defense-application-policy': [
     '## One port, several decisions',
     '',

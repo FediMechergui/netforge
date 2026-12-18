@@ -30,7 +30,29 @@ export interface WebDecision {
   path: string;
   action: 'permit' | 'deny';
 }
-export interface ZonePair { name: string; source: string; destination: string; policy?: string; profile?: string }
+/** NFOS lab sensors evaluate only complete simulated HTTP requests. */
+export interface SensorRule {
+  seq: number;
+  action: 'alert' | 'block';
+  method: 'GET' | 'POST' | 'any';
+  path: string;
+  tag: string;
+  threshold?: {count: number; seconds: number};
+}
+export type SensorMode = 'monitor' | 'inline';
+export interface SensorFinding {
+  seq: number;
+  mode: SensorMode;
+  action: SensorRule['action'];
+  requested: SensorRule['action'];
+  count: number;
+  seconds?: number;
+}
+export interface ZonePair {
+  name: string; source: string; destination: string; policy?: string; profile?: string;
+  sensor?: SensorMode;
+  signatures?: SensorRule[];
+}
 export interface ZoneConfig {
   zones: string[];
   members: {port: PortId; zone: string}[];
@@ -75,6 +97,7 @@ export interface ZoneEvent {
   reason: string;
   logged: boolean;
   application?: WebDecision;
+  sensor?: SensorFinding;
   /** Correlate observations of one client segment even when later packets reuse its port. */
   segment?: {opened: number; srcPort: number; dstPort: number; sequence: number};
 }

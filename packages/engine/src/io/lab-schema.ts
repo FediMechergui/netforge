@@ -785,12 +785,17 @@ function buildLabSchemas() {
     settleMs: atLeastZero().max(300_000).optional(),
     ...notes,
   });
+  const sensorTag = line.min(1).max(32).regex(/^[A-Za-z0-9_-]+$/).optional();
   const webRequest = obj({
     kind: z.literal('webRequest'),
     from: device, server: device, firewall: device,
     method: z.enum(['GET', 'POST']),
     path: line.min(1).max(256).regex(/^\/[A-Za-z0-9._~/-]*$/),
     yang: z.boolean().optional(),
+    sensor: z.union([
+      obj({tag: sensorTag, decision: z.literal('clear')}),
+      obj({tag: sensorTag, decision: z.enum(['alert', 'block']), sequence: integer(1, 65535)}),
+    ]).optional(),
     application: z.enum(['web-read', 'web-change', 'restconf']),
     profile: line.min(1).max(64).regex(/^[A-Za-z0-9_.-]+$/),
     sequence: z.union([integer(1, 65535), z.literal('implicit')]),

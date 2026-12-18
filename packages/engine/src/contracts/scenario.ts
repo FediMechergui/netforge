@@ -503,6 +503,7 @@ export type LabAssertion = (
       method: 'GET' | 'POST';
       path: string;
       yang?: boolean;
+      sensor?: {tag?: string} & ({decision: 'clear'} | {decision: 'alert' | 'block'; sequence: number});
       application: 'web-read' | 'web-change' | 'restconf';
       profile: string;
       sequence: number | 'implicit';

@@ -22,6 +22,19 @@ describe('Zone firewall in Processes', () => {
     expect(html(empty)).toContain('No active sessions');
     expect(html(empty)).toContain('No matching decisions');
   });
+  it('distinguishes monitored replies from inline drops, even when the application policy permits both', () => {
+    expect(html(empty)).not.toContain('Alerts');
+    const page = html({...empty, recent: (['alert', 'block'] as const).map((action, i) => ({
+      src: '10.7.1.10', dst: '10.7.2.20', source: 'STAFF', destination: 'SERVICES', pair: 'OUTBOUND',
+      rule: 'WEB', service: 'TCP 80', time: (i + 1) * 1e9, action: action === 'alert' ? 'inspect' : 'drop',
+      logged: true, reason: 'Match',
+      sensor: {mode: action === 'alert' ? 'monitor' : 'inline', seq: 10, requested: 'block', action, count: 3, seconds: 60},
+      application: {profile: 'PAGES', seq: 5, application: 'web-read', method: 'GET', host: '10.7.2.20', path: '/imports', action: 'permit'},
+    }))});
+    for (const text of ['Alerts', 'Alert · web-read', 'Blocked · web-read', 'Signature 10 · monitor · forwarded',
+      'Signature 10 · inline · blocked', 'Threshold reached · 3 in 60 s']) expect(page).toContain(text);
+    expect(page).not.toContain('Allowed · web-read');
+  });
   it('shows the application rule and URL on the matching request, including the implicit denial label', () => {
     expect(html(empty)).not.toContain('Applications');
     const page = html({...empty, recent: [{

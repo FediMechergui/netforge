@@ -63,6 +63,8 @@ The walkthrough checks every published cybersecurity and CCNP lesson lab. It gra
 
 The OSPF walkthroughs each grade a third submission with a deliberate mistake. `encor-ospf-areas` retains extra routes into the branch. `enarsi-ospf-summary` pins the summary metric so that it cannot follow the surviving link. In `enarsi-ospf-auth`, delaying acceptance of key 20 until the changeover loses the staging and clock skew tasks for a score of 55. In `enarsi-ospf-nssa`, restoring forwarding address suppression after solving the lab loses only the translation task for a score of 75. Each check requires the expected tasks to lose credit while the others still pass.
 
+Run `node apps/platform/scripts/verify-course-grades.mjs def-ips` to check the sensor lab. The starting monitor earns 0 points. The tuned inline policy earns 100. A rule that blocks every visitor to the queue earns 65 because it interrupts reviews and routine work. The grader generates inert HTTP training labels only inside the simulated network.
+
 Run `node apps/platform/scripts/verify-course-grades.mjs def-application-policy` to verify the two-server publishing exercise. Expect 0 points on entry, 100 after the repair and 80 after moving the draft denial below the broader permission. The test requires a running origin for every denial. The simulated HTTP client never uses the school network to retrieve a lab page.
 
 Run `node apps/platform/scripts/verify-course-grades.mjs def-zones` for the staff portal exercise. Expect 0 points on the original topology, 100 after applying the policy and 65 after replacing inspection with stateless forwarding. Probe results belong to grading copies. To see sessions on the live EDGE router, ping WEB from DESK and open Processes before the echo entry expires.

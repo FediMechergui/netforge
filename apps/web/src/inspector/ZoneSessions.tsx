@@ -6,10 +6,10 @@ import './zone-sessions.css';
 const label: Record<ZoneEvent['action'], string> = {
   pass: 'Passed', inspect: 'Inspected', return: 'Reply', drop: 'Blocked',
 };
-const filters = ['All', 'Replies', 'Blocked', 'Applications'] as const;
+const filters = ['All', 'Replies', 'Blocked', 'Applications', 'Alerts'] as const;
 const seconds = (ns: number) => (ns / 1e9).toFixed(2) + ' s';
 
-/** Group retransmissions only in the application view. The raw history stays available under All. */
+/** Group retransmissions in the application and alert views. The raw history stays available under All. */
 function requestRows(events: ZoneEvent[], group: boolean) {
   const rows: {event: ZoneEvent; times: number[]}[] = [];
   const segments = new Map<string, number[]>();
@@ -18,7 +18,7 @@ function requestRows(events: ZoneEvent[], group: boolean) {
     const s = event.segment, app = event.application;
     if (group && s && app) {
       const key = JSON.stringify([event.pair, event.src, event.dst, s.opened, s.srcPort, s.dstPort, s.sequence,
-        app.profile, app.seq, app.action, app.application, app.method, app.host, app.path]);
+        app.profile, app.seq, app.action, app.application, app.method, app.host, app.path, event.sensor]);
       const previous = segments.get(key);
       if (previous) {
         previous.push(event.time);
@@ -39,13 +39,16 @@ function Firewall({ state }: { state: ZoneState }) {
   const pairName = state.pairs.some(row => row.name === pair) ? pair : '';
   const sessions = state.sessions.filter(s => !pairName || pairName === s.pair);
   const hasRequests = state.profiles?.length || state.recent.some(e => e.application);
-  const visibleFilter = filter === 'Applications' && !hasRequests ? 'All' : filter;
+  const hasSensor = state.pairs.some(p => p.sensor) || state.recent.some(e => e.sensor);
+  const available = filters.filter(f => (f !== 'Applications' || hasRequests) && (f !== 'Alerts' || hasSensor));
+  const visibleFilter = available.includes(filter) ? filter : 'All';
   const events = state.recent.filter(e => {
     if (pairName && pairName !== e.pair) return false;
     switch (visibleFilter) {
       case 'Replies': return e.action === 'return';
       case 'Blocked': return e.action === 'drop';
       case 'Applications': return e.application !== undefined;
+      case 'Alerts': return !!e.sensor;
       case 'All': return true;
     }
   }).reverse();
@@ -86,20 +89,26 @@ function Firewall({ state }: { state: ZoneState }) {
       <p className="dim">{counts.closed} closed · {counts.expired} expired · {counts.revoked} revoked</p>
       <h4>Recent decisions</h4>
       <div className="zf-filter" role="group" aria-label="Filter firewall decisions">
-        {filters.filter(f => f !== 'Applications' || hasRequests).map(f => <button key={f} type="button" aria-pressed={visibleFilter === f} onClick={() => setFilter(f)}>{f}</button>)}
+        {available.map(f => <button key={f} type="button" aria-pressed={visibleFilter === f} onClick={() => setFilter(f)}>{f}</button>)}
       </div>
       {events.length === 0 ? <p className="dim">No matching decisions.</p> : (
         <ol className="zf-rows" aria-label="Firewall decisions" tabIndex={0}>
-          {requestRows(events, visibleFilter === 'Applications').map(({event: e, times}, i) => (
+          {requestRows(events, visibleFilter === 'Applications' || visibleFilter === 'Alerts').map(({event: e, times}, i) => (
             <li key={e.time + '-' + i} data-action={e.action}>
               <div className="zf-header">
-                <strong>{e.application?.action === 'permit' ? 'Allowed' : label[e.action]} · {e.application?.application ?? e.service}</strong>
+                <strong>{e.sensor?.action === 'alert' ? 'Alert' : e.action === 'inspect' && e.application ? 'Allowed' : label[e.action]} · {e.application?.application ?? e.service}</strong>
                 <span className="dim">{seconds(e.time)}</span>
               </div>
               {e.application ? (
                 <>
                   <div>{e.application.method ? e.application.method + ' ' + e.application.host + e.application.path : 'Unsupported request'}</div>
                   <div>{e.application.profile} · {e.application.seq === 'implicit' ? 'Implicit denial' : 'Rule ' + e.application.seq}{e.logged && ' · logged'}</div>
+                  {e.sensor && (
+                    <div className="zf-finding">
+                      Signature {e.sensor.seq} · {e.sensor.mode} · {e.sensor.action === 'block' ? 'blocked' : 'forwarded'}
+                      {e.sensor.seconds && <div>Threshold reached · {e.sensor.count} in {e.sensor.seconds} s</div>}
+                    </div>
+                  )}
                   <div className="dim">{e.src} → {e.dst} · {e.pair}</div>
                   {times.length > 1 && (
                     <details className="zf-repeats">

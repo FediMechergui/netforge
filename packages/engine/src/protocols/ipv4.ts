@@ -1626,7 +1626,7 @@ export function createIpv4(): Process {
         const denied = drop(ctx, pdu, 'zone-deny', detail, port);
         if (denied.type === 'drop') {
           denied.rule = { kind: 'zone', text: detail, iface: port, list: z.pair, key: z.rule,
-            ...(z.application ? {key: z.application.profile, seq: z.application.seq} : {}) };
+            ...(z.sensor ? {key: 'Sensor', seq: z.sensor.seq} : z.application ? {key: z.application.profile, seq: z.application.seq} : {}) };
         }
         if (!z.logged) return [denied];
         return [denied, {type: 'log', severity: 6, facility: 'ZBF', message: detail + ' ' + describe(ip)}];

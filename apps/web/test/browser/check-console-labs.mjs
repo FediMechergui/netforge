@@ -47,7 +47,21 @@ export async function checkConsoleLabs(labs) {
         }
         const host = lab.hosts?.includes(name);
         const lines = host ? commands : ['enable', 'configure terminal', ...commands, 'end'];
-        for (const command of lines) await send(command);
+        for (const command of lines) {
+          await send(command);
+          if (!lab.waitForPrompt || host) continue;
+          // Keep long policy edits in step with the worker, including on a cold public site.
+          // A command echo alone appears before the router has finished processing the line.
+          await page.waitForFunction(({ panel, line, device }) => {
+            const screen = panel.innerText.replace(/\s/g, '');
+            const end = screen.lastIndexOf(line);
+            if (end < 0) return false;
+            const suffix = screen.slice(end + line.length);
+            // Leaving configuration can print a system message before the next prompt.
+            return suffix.includes(device) && suffix.endsWith('#');
+          }, {panel: await terminal.elementHandle(), line: command.replace(/\s/g, ''), device: name}, {timeout: 90_000})
+            .catch(async () => { throw new Error(`${name} did not return a prompt after ${command}: ${await terminal.innerText()}`); });
+        }
         if (lab.settleBeforeConfirmation) {
           const barrier = host ? 'ipconfig' : 'show clock';
           await send(barrier);

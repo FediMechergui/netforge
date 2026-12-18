@@ -4,7 +4,8 @@ import type { Action, PacketTuple, ProcessCtx } from '../contracts/process.js';
 import { SEC } from '../contracts/time.js';
 import type { ZoneClass, ZoneConfig, ZoneEvent, ZonePermit, ZoneProtocol, ZoneSession, ZoneState } from '../contracts/zones.js';
 import { evaluateAcl, readAcls, tupleOf, type AclList } from '../core/acl.js';
-import { inspectRequest } from './web-inspection.js';
+import { inspectWebMessage } from './web-inspection.js';
+import { RequestSensor } from './request-sensor.js';
 import { readZones } from '../core/zone-policy.js';
 
 export const ZONE_TIMER = 'zone:expire';
@@ -108,6 +109,7 @@ export class ZoneFirewall {
   private fingerprint = '';
   private readonly sessions = new Map<string, ZoneSession>();
   private readonly recent: ZoneEvent[] = [];
+  private readonly sensor = new RequestSensor();
   private counters = emptyCounts();
   private timerAt = Infinity;
 
@@ -120,6 +122,7 @@ export class ZoneFirewall {
     this.fingerprint = fingerprint;
     this.counters.revoked += this.sessions.size;
     this.sessions.clear();
+    this.sensor.clear();
     this.config = Object.values(config).some(rows => rows.length > 0) ? config : undefined;
     this.members = new Map(config.members.map(m => [m.port, m.zone]));
     this.lists = lists;
@@ -188,6 +191,7 @@ export class ZoneFirewall {
       event.pair = pair.name;
       const policy = config.policies.find(p => p.name === pair.policy);
       if (!policy) return deny('No inspection policy attached');
+      if (pair.sensor && !pair.profile && t.proto === 6) return deny('A request sensor needs an application policy');
       const rule = policy.rules.find(r => r.name === 'class-default' || this.matches(config.classes.find(c => c.name === r.name), t))!;
       event.rule = rule.name;
       event.logged = rule.log;
@@ -213,9 +217,11 @@ export class ZoneFirewall {
     // Never treat replies or transport-only packets as web requests. The profile applies to
     // client TCP data regardless of port, after a valid transport state transition.
     if (!back && session.protocol === 'tcp' && (config.profiles || config.pairs.some(p => p.profile))) {
-      const name = config.pairs.find(p => p.name === session.pair)?.profile;
-      const decision = name && inspectRequest(pdu, name, config.profiles?.find(p => p.name === name));
-      if (decision) {
+      const pair = config.pairs.find(p => p.name === session.pair);
+      const name = pair?.profile;
+      const message = name && inspectWebMessage(pdu, name, config.profiles?.find(p => p.name === name));
+      if (message && pair) {
+        const {decision} = message;
         event.application = decision;
         const sequence = pdu.get('tcp.seq');
         if (typeof sequence === 'number') {
@@ -227,6 +233,14 @@ export class ZoneFirewall {
             ? 'Incomplete or unrecognized request on ' + decision.profile
             : `Denied by ${decision.profile} rule ${decision.seq} (${decision.application} ${decision.host}${decision.path})`);
         }
+        if (pair.sensor && event.segment) {
+          const finding = this.sensor.check(pair, decision, message.headers, ctx.now, t.src, t.dst, JSON.stringify(event.segment));
+          if (finding) {
+            event.logged = true;
+            event.sensor = finding;
+            if (finding.action === 'block') return deny('Blocked by inline sensor #' + finding.seq + ' on ' + pair.name);
+          }
+        }
         session.application = decision;
       }
     }
@@ -234,6 +248,7 @@ export class ZoneFirewall {
     event.action = back ? 'return' : 'inspect';
     event.reason = outcome === 'close' ? 'Session closed' : back ? 'Matched return traffic' : existing ? 'Session continued' : 'Session opened';
     if (event.application) event.reason = 'Permitted by ' + event.application.profile + ' rule ' + event.application.seq;
+    if (event.sensor) event.reason = 'Sensor #' + event.sensor.seq + ' raised an alert in ' + event.sensor.mode + ' mode';
     if (outcome === 'close') return {event, key};
     if (back) session.returned++;
     else session.sent++;
@@ -254,7 +269,10 @@ export class ZoneFirewall {
       return [];
     }
     this.sessions.set(key, session);
-    return this.arm(event.time, session.expires);
+    const actions = this.arm(event.time, session.expires);
+    if (event.sensor) actions.push({type: 'log', severity: 5, facility: 'ZBF',
+      message: event.reason + ' on ' + event.pair + ' ' + event.src + ' -> ' + event.dst});
+    return actions;
   }
 
   private arm(now: number, at: number): Action[] {

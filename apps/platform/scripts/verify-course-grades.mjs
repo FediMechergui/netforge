@@ -153,6 +153,10 @@ function solve(sim, name, solution, steps) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'def-ips': {
+    commands: { EDGE: ['zone-pair security PUBLISH', 'sensor signature 10 block method GET path /imports tag any', 'exit'] },
+    missed: ['review', 'routine'],
+  },
   'def-application-policy': {
     commands: { EDGE: ['application-policy STAFF-WEB', 'no rule 10', 'rule 25 deny application any host 10.0.2.20 path /catalog/drafts', 'exit'] },
     missed: ['drafts'],

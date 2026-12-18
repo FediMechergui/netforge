@@ -392,6 +392,7 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
   },
   webRequest: {
     kind: 'webRequest', from: 'PC1', server: 'R1', firewall: 'R2', path: '/catalog', method: 'GET', yang: false, profile: 'PORTAL',
+    sensor: {decision: 'alert', sequence: 12, tag: 'review'},
     application: 'web-read', sequence: 20, expect: 'permit', responseContains: 'Catalog', feedback: 'f', misconception: 'm',
   },
   captureStream: {

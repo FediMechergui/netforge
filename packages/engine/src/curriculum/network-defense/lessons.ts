@@ -59,6 +59,12 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
         outcome: 'Combine application, host and path checks on a zone pair. Verify the matched rule and the response at each endpoint.',
         theory: '', lab: 'def-application-policy', estimatedMinutes: 28, topic: 'Stateful access control',
       },
+      {
+        id: 'network-defense-ips',
+        title: 'Tune a sensor for the import queue',
+        outcome: 'Compare alerts with prevention and narrow an overbroad signature using a marked request and four legitimate controls.',
+        theory: '', lab: 'def-ips', estimatedMinutes: 26, topic: 'Stateful access control',
+      },
     ],
   },
   {

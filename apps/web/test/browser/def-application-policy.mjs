@@ -67,7 +67,7 @@ async function verifyInspector(page) {
 }
 
 await checkConsoleLabs([{
-  course: 'P4 · defense', title: 'Publish a catalog without exposing drafts',
+  waitForPrompt: true, course: 'P4 · defense', title: 'Publish a catalog without exposing drafts',
   commands: { EDGE: [
     'application-policy STAFF-WEB',
     'rule 20 permit application web-read host 10.0.2.20 path /catalog',

@@ -22,9 +22,15 @@ export function checkWebRequest(sim: Simulation, host: CloneHost, a: Assertion):
     if (before?.enabled !== true || typeof before.requests !== 'number') return fail('Enable the simulated HTTP service on ' + a.server + '.');
     if (!source.stateSnapshots().some(p => p.process === 'http-client')) return fail('The chosen workstation has no HTTP client.');
     const start = clone.now;
+    const headers: [string, string][] = [];
+    if (a.yang) headers.push(['Accept', 'application/yang-data+json']);
+    if (a.sensor?.tag) {
+      if (!/^[A-Za-z0-9_-]{1,32}$/.test(a.sensor.tag)) return fail('Use a short training label.');
+      headers.push(['X-Lab-Tag', a.sensor.tag]);
+    }
     const ticket = clone.hostRequest(source.id, {
       app: 'http.request', method: a.method, url: 'http://' + dst + a.path,
-      ...(a.yang ? {headers: [['Accept', 'application/yang-data+json']] as const} : {}),
+      ...(headers.length ? {headers} : {}),
     });
     const run = clone.runFor(6 * SEC, {maxEvents: 100_000});
     if (run.stopped === 'maxEvents') return fail('HTTP check exceeded its event limit.');
@@ -36,8 +42,19 @@ export function checkWebRequest(sim: Simulation, host: CloneHost, a: Assertion):
     const decision = event?.application;
     const label = a.method + ' ' + dst + a.path;
     if (!event || !decision) return fail('No new application decision for ' + label + ' at ' + a.firewall + '. Check the zone pair and web service.');
+    if (a.sensor) {
+      if (state?.pairs.find(p => p.name === event.pair)?.sensor !== 'inline') {
+        return fail('Enable inline inspection on ' + event.pair + ' to test the tuned rules.');
+      }
+      const rule = event.sensor;
+      if (a.sensor.decision === 'clear' ? !!rule
+        : !rule || !event.logged || rule.seq !== a.sensor.sequence || rule.action !== a.sensor.decision || rule.mode !== 'inline') {
+        return fail(label + (rule ? ' matched signature #' + rule.seq + ' (' + rule.action + ' in ' + rule.mode + ' mode).' : ' needs a matching inline signature.'));
+      }
+    }
+    const block = a.sensor?.decision === 'block';
     if (decision.profile !== a.profile || decision.seq !== a.sequence || decision.application !== a.application
-      || decision.action !== a.expect || event.action !== (a.expect === 'deny' ? 'drop' : 'inspect')) {
+      || decision.action !== (block ? 'permit' : a.expect) || event.action !== (a.expect === 'deny' ? 'drop' : 'inspect')) {
       return fail(label + ' matched ' + decision.profile + ' #' + decision.seq + ' (' + decision.application + ', ' + decision.action + ').');
     }
     const calls = source.stateSnapshots().find(p => p.process === 'http-client')?.state.requests as Record<string, Response> | undefined;
@@ -52,6 +69,7 @@ export function checkWebRequest(sim: Simulation, host: CloneHost, a: Assertion):
     } else if (requests !== before.requests || response.status !== undefined || !event.logged) {
       return fail(label + ' must be logged and blocked at ' + a.firewall + ' before it reaches ' + a.server + '.');
     }
+    if (event.sensor) return {pass: true, detail: label + ' matched signature #' + event.sensor.seq + ' (' + event.sensor.action + ').'};
     return {pass: true, detail: label + ' matched ' + decision.profile + ' #' + decision.seq + ' (' + decision.application + ', ' + decision.action + ').'};
   }, {isolated: true});
 }
