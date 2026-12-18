@@ -282,7 +282,7 @@ describe('inventory and status tables', () => {
     // item 21b, the W2 subset of item 21's priv-exec show list) `class-map`, `clock` and `policy-map`, and (W3 item 30e)
     // item 21's final list, and (W6a integration, item 40h: ruling R56) the bare `show controllers` form
     // The advanced router also exposes configuration archives, key chains, packet traces and route maps.
-    expect(tokens(r1, 'show ')).toEqual(['access-lists', 'application-policy', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version', 'zone', 'zone-pair']);
+    expect(tokens(r1, 'show ')).toEqual(['aaa', 'access-lists', 'application-policy', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version', 'zone', 'zone-pair']);
     expect(ok(r1, 'show interfaces serial0/0/0').args.iface).toBe('Serial0/0/0');
   });
 

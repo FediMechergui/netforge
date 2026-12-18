@@ -40,6 +40,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -105,6 +106,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -132,6 +134,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -356,6 +359,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -420,6 +424,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -447,6 +452,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -690,6 +696,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -755,6 +762,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -782,6 +790,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -1006,6 +1015,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -1071,6 +1081,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -1098,6 +1109,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -1322,6 +1334,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -1387,6 +1400,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -1414,6 +1428,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -1613,6 +1628,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "archive",
       "arp",
@@ -1669,6 +1685,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "archive",
       "arp",
@@ -1696,6 +1713,7 @@
       "no",
       "ntp",
       "port-channel",
+      "radius-server",
       "restconf",
       "service",
       "snmp-server",
@@ -1827,6 +1845,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "archive",
       "arp",
@@ -1883,6 +1902,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "archive",
       "arp",
@@ -1910,6 +1930,7 @@
       "no",
       "ntp",
       "port-channel",
+      "radius-server",
       "restconf",
       "service",
       "snmp-server",
@@ -2041,6 +2062,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "archive",
       "arp",
@@ -2097,6 +2119,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "archive",
       "arp",
@@ -2124,6 +2147,7 @@
       "no",
       "ntp",
       "port-channel",
+      "radius-server",
       "restconf",
       "service",
       "snmp-server",
@@ -2255,6 +2279,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "archive",
       "arp",
@@ -2311,6 +2336,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "archive",
       "arp",
@@ -2338,6 +2364,7 @@
       "no",
       "ntp",
       "port-channel",
+      "radius-server",
       "restconf",
       "service",
       "snmp-server",
@@ -2469,6 +2496,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "archive",
       "arp",
@@ -2525,6 +2553,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "archive",
       "arp",
@@ -2552,6 +2581,7 @@
       "no",
       "ntp",
       "port-channel",
+      "radius-server",
       "restconf",
       "service",
       "snmp-server",
@@ -2686,6 +2716,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -2766,6 +2797,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -2797,6 +2829,7 @@
       "ntp",
       "policy-map",
       "port-channel",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -3096,6 +3129,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -3176,6 +3210,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -3207,6 +3242,7 @@
       "ntp",
       "policy-map",
       "port-channel",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -3506,6 +3542,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -3586,6 +3623,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -3617,6 +3655,7 @@
       "ntp",
       "policy-map",
       "port-channel",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -3916,6 +3955,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "archive",
@@ -3996,6 +4036,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "archive",
@@ -4027,6 +4068,7 @@
       "ntp",
       "policy-map",
       "port-channel",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -4734,6 +4776,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "arp",
@@ -4793,6 +4836,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "banner",
@@ -4817,6 +4861,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -5029,6 +5074,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "arp",
@@ -5088,6 +5134,7 @@
       "udp"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "banner",
@@ -5112,6 +5159,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -5831,6 +5879,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "arp",
@@ -5889,6 +5938,7 @@
       "wireless"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "banner",
@@ -5911,6 +5961,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",
@@ -6141,6 +6192,7 @@
       "write"
     ],
     "priv-exec show": [
+      "aaa",
       "access-lists",
       "application-policy",
       "arp",
@@ -6199,6 +6251,7 @@
       "wireless"
     ],
     "config": [
+      "aaa",
       "access-list",
       "application-policy",
       "banner",
@@ -6221,6 +6274,7 @@
       "no",
       "ntp",
       "policy-map",
+      "radius-server",
       "restconf",
       "route-map",
       "router",

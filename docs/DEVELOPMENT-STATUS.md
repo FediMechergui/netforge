@@ -16,6 +16,12 @@ The isolated school grader scored the starting lab 0, the working policy 100 and
 
 The release checks passed 299 focused simulator and terminal tests, 87 web tests and 30 platform tests. All 78 advanced labs passed exact replay, with 79 checks including the inventory test. Type checks passed for the engine, web client, web tests and platform.
 
+The complete [school grading walkthrough](SELF-HOSTING.md#verify-course-grading) matched the simulator on all 78 advanced exercises. The 172 isolated submissions covered every initial state and solution plus 16 additional states across 14 exercises. Each comparison required replayed inputs, the same total and the same result and points for each task. No student records were used.
+
+The separate CLI regression run passed 260 checks across 13 files. The command help comparison covered 56 device models. Eighteen gained `aaa`, `radius-server` and `show aaa`, with no previous entries removed.
+
+The public build from [6c407b5](https://github.com/FediMechergui/netforge/commit/6c407b58b2740acdf287bfe99eae31e7c449cd55) passed the [deployment checks](DEPLOYMENT-RENDER.md#verify-a-release) on [Netlify](https://netforge-learning.netlify.app/) and [Render](https://netforge-learning.onrender.com/). Both entry points referenced the expected build. All 49 JavaScript and CSS files and the favicon matched by SHA-256. The browser completed `def-aaa` on each site and verified that the public classroom guide made no school API requests.
+
 ## Availability and graceful restart — 2026-12-18
 
 The catalog contains 138 lesson labs. The 77 advanced exercises include 68 of the 106 required IDs. The remaining 38 include five Network Defense, 18 Enterprise Core and 15 Advanced Routing and Services exercises. The 307 task-mapped objectives cover every registered advanced lab task. P4 and P5 release gates remain open.

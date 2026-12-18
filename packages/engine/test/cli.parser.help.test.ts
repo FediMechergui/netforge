@@ -38,6 +38,16 @@ const tokens = (c: CliCompletion): string[] => c.items.map((i) => i.token);
 const literals = (c: CliCompletion): string[] => c.items.filter((i) => !i.isArg).map((i) => i.token);
 
 describe('help lists', () => {
+  it('shows both remote AAA roles and the optional recovery method on a network device', () => {
+    expect(tokens(help(GRAMMAR, conf, 'radius-server '))).toEqual(['client', 'host', 'timeout']);
+    expect(tokens(help(GRAMMAR, conf, 'aaa '))).toEqual(['accounting', 'authentication', 'new-model']);
+    const methods = help(GRAMMAR, conf, 'aaa authentication login default group radius ');
+    expect(methods.cr).toBe(true);
+    expect(tokens(methods)).toEqual(['local']);
+    expect(tokens(help(GRAMMAR, user, 'show aaa '))).toEqual(['accounting', 'history', 'servers', 'sessions']);
+    expect(tokens(help(GRAMMAR, pc, 'show '))).not.toContain('aaa');
+  });
+
   it("'' at user-exec lists the user commands sorted, with help text", () => {
     const h = help(GRAMMAR, user, '');
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:62): the [S13] `ssh` and `telnet` jobs
@@ -62,7 +72,7 @@ describe('help lists', () => {
     // `access-list`, its routed Ethernet port `encapsulation` and `standby`
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:61 and :60): the router's config and routed Ethernet lists of the W2 fold
     const t = tokens(help(GRAMMAR, conf, ''));
-    expect(t).toEqual(['access-list', 'application-policy', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'key', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'restconf', 'route-map', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username', 'zone', 'zone-pair']);
+    expect(t).toEqual(['aaa', 'access-list', 'application-policy', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'key', 'line', 'lldp', 'logging', 'no', 'ntp', 'policy-map', 'radius-server', 'restconf', 'route-map', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username', 'zone', 'zone-pair']);
     const tIf = tokens(help(GRAMMAR, confIf, ''));
     expect(tIf).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
   });
@@ -78,7 +88,7 @@ describe('help lists', () => {
     // ARCHITECTURE-P3 §9.2 W2 item 21b (the W2 subset of item 21's show list): `class-map`, `clock` and `policy-map`
     // ARCHITECTURE-P3 §9.2 W3 item 30e: item 21's final router show list (the W3 shows join)
     // ARCHITECTURE-P3 §9.2 W6 item 40h (ruling R56): the bare `show controllers` form is listed
-    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['access-lists', 'application-policy', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version', 'zone', 'zone-pair']);
+    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['aaa', 'access-lists', 'application-policy', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version', 'zone', 'zone-pair']);
     expect(tokens(help(GRAMMAR, sw, 'show '))).toContain('mac');
     // ARCHITECTURE-P3 §9.2 ruling R58 (d) (W6b cli, item 40n): the bare `show controllers` is listed only on models with
     // the routing capability and on the Internet cloud, so the layer-2 switch does not offer it (it still runs there,
