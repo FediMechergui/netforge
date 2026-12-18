@@ -49,6 +49,7 @@ const CONCEPT_LINK_IDS: Readonly<Record<ConceptToolId, true>> = Object.freeze({
   wan: true,
   yang: true,
   sdn: true,
+  availability: true,
 });
 
 const CONCEPT_PREFIX = 'concept:';

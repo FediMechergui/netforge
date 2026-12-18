@@ -190,7 +190,8 @@ export function LearnShell() {
       if (result.ok) {
         setLab?.({ active: meta, browserOpen: false });
         showDockTab('labs');
-        setView?.('topology');
+        if (meta.concept === 'availability') setView?.('concept', meta.concept);
+        else setView?.('topology');
       }
       setMessage(result.ok ? null : result.message);
       setBusy(false);

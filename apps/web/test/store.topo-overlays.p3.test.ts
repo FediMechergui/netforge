@@ -301,11 +301,11 @@ describe('the [S2] routingUi slice', () => {
 describe('concept-view routing by ConceptToolId (D24)', () => {
   // ARCHITECTURE-P3C §2.10 (W0): [S22] 'wan', [S28] 'yang' and [C26] 'sdn' join the contract as stub entries; W1b
   // web-concept (a) and (b) build all three, as lazy chunks
-  const ALL: readonly ConceptToolId[] = ['subnetting', 'ipv6', 'queueing', 'data-formats', 'wildcard', 'wan', 'yang', 'sdn'];
+  const ALL: readonly ConceptToolId[] = ['subnetting', 'ipv6', 'queueing', 'data-formats', 'wildcard', 'wan', 'yang', 'sdn', 'availability'];
 
   it('has one registry entry per ConceptToolId; every tool is built (the P3 tools since W3)', () => {
     expect(Object.keys(CONCEPT_TOOL_VIEWS).sort()).toEqual([...ALL].sort());
-    expect(ALL.filter((t) => isConceptToolBuilt(t))).toEqual(['subnetting', 'ipv6', 'queueing', 'data-formats', 'wildcard', 'wan', 'yang', 'sdn']);
+    expect(ALL.filter((t) => isConceptToolBuilt(t))).toEqual(ALL);
     expect(CONCEPT_TOOLS.every((t) => CONCEPT_TOOL_VIEWS[t.id] !== null)).toBe(true);
   });
 
@@ -328,6 +328,6 @@ describe('concept-view routing by ConceptToolId (D24)', () => {
     const entries = conceptMenuEntries();
     expect(entries.slice(0, CONCEPT_MENU.length)).toEqual([...CONCEPT_MENU]);
     for (const e of entries) expect(isConceptToolBuilt(e.tool), e.tool).toBe(true);
-    expect(entries.map((e) => e.tool)).toEqual(['subnetting', 'ipv6', 'queueing', 'data-formats', 'wildcard', 'wan', 'yang', 'sdn']);
+    expect(entries.map((e) => e.tool)).toEqual(ALL);
   });
 });

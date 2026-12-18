@@ -4,7 +4,7 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
   {
     id: 'encor-high-availability',
     title: 'High availability',
-    summary: 'Use gateway redundancy and verify recovery against actual service traffic.',
+    summary: 'Verify gateway recovery with service traffic and compare chassis and routing failures in a timed model.',
     lessons: [
       {
         id: 'encor-first-hop',
@@ -23,6 +23,11 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
         lab: 'encor-hsrp-interface-tracking',
         estimatedMinutes: 20,
         topic: 'High availability',
+      },
+      {
+        id: 'encor-availability-model', title: 'When does the service survive?',
+        outcome: 'Explain stack and virtual chassis failures, forwarding continuity and the limits of graceful restart using paired timelines.',
+        theory: '', lab: 'encor-availability-model', estimatedMinutes: 32, topic: 'High availability',
       },
     ],
   },

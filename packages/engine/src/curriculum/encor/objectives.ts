@@ -31,6 +31,16 @@ function recovery(task: string, text: string, ...requires: string[]): EncorObjec
 }
 
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
+  ...([
+    ['stack', 'Relate a change of active stack member to the physical access links that remain.'],
+    ['split', 'Identify a dual-active interval and explain how independent detection restores one owner.'],
+    ['forward', 'Explain the different roles of a retained forwarding entry and a helping neighbor.'],
+    ['change', 'Demonstrate when an affected topology change ends graceful restart assistance.'],
+    ['expiry', 'Use the grace deadline to distinguish a successful restart from a withdrawal.'],
+  ] as const).map(([task, text]): EncorObjective => ({
+    id: 'P5.ENCOR.availability.' + task, text, course: 'encor', lesson: 'encor-availability-model',
+    lab: 'encor-availability-model', task, prerequisites: ['P5.ENCOR.first-hop.interface-tracking'], fidelity: 'conceptual',
+  })),
   { id: 'P5.ENCOR.tracking.join', text: 'Join the user-facing gateway group before tracking service availability.', course: 'encor',
     lesson: 'encor-hsrp-interface-tracking', lab: 'encor-hsrp-interface-tracking', task: 'join-group', prerequisites: ['P5.ENCOR.first-hop.membership'], fidelity: 'simulated' },
   { id: 'P5.ENCOR.tracking.preference', text: 'Establish normal gateway ownership before the tracked link changes state.', course: 'encor',

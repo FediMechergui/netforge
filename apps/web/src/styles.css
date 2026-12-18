@@ -292,7 +292,8 @@ input:focus-visible,
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
-.app-status {
+.app-status,
+.app > .statusbar {
   grid-area: status;
 }
 

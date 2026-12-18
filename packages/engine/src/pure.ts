@@ -13,6 +13,7 @@
 // ── address helpers ─────────────────────────────────────────────────────────
 export * from './contracts/addr.js';
 export * from './core/addr6.js';
+export * from './core/availability.js';
 
 // ── display filters (NetScope) ──────────────────────────────────────────────
 export * from './capture/filter/lexer.js';

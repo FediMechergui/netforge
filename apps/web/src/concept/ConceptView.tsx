@@ -31,6 +31,7 @@ const YangBrowser = lazy(() => import('./yang/YangBrowser').then((m) => ({ defau
 // P3c [S22] [C26] (W1b web-concept (a)): the WAN and VPN explorer and the controller explorer, lazy chunks
 const WanExplorer = lazy(() => import('./wan/WanExplorer').then((m) => ({ default: m.WanExplorer })));
 const SdnExplorer = lazy(() => import('./sdn/SdnExplorer').then((m) => ({ default: m.SdnExplorer })));
+const AvailabilityTool = lazy(() => import('./availability/AvailabilityTool').then(m => ({default: m.AvailabilityTool})));
 
 /** The concept tools, in display order, with what each one is for. */
 export const CONCEPT_TOOLS: readonly { readonly id: ConceptTool; readonly label: string; readonly hint: string }[] = Object.freeze([
@@ -43,6 +44,7 @@ export const CONCEPT_TOOLS: readonly { readonly id: ConceptTool; readonly label:
   { id: 'wan', label: 'WAN and VPN', hint: 'Compare WAN kinds, see the bytes each VPN adds and follow a label stack across a provider core.' },
   { id: 'yang', label: 'YANG browser', hint: 'Walk the data model a device serves: each node, its RESTCONF address and the CLI lines behind it.' },
   { id: 'sdn', label: 'Controllers and SDN', hint: 'Sort jobs into planes, break an underlay under its overlay and watch an intent being delivered and checked.' },
+  { id: 'availability', label: 'Availability', hint: 'Compare campus failures and record a decision with evidence from two timelines.' },
 ]);
 
 /** @since P3 How a registered tool is drawn: called at render time; null = not built in this build. */
@@ -62,6 +64,7 @@ export const CONCEPT_TOOL_VIEWS: Readonly<Record<ConceptTool, ConceptToolView>> 
   wan: () => <WanExplorer />,
   yang: () => <YangBrowser />,
   sdn: () => <SdnExplorer />,
+  availability: () => <AvailabilityTool />,
 });
 
 /** @since P3 Whether this build has the tool (a registered view and a `CONCEPT_TOOLS` row to name it). */

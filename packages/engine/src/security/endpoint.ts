@@ -5,6 +5,7 @@ import {endpointPermission,endpointRemoteMatches,validEndpointRemote} from './en
 import { custodyHolder, evidenceDigest, evidencePacket, retainedCustody, verifyEvidence } from './evidence.js';
 import { formatHits, logReceipt, readSavedSearch, searchObservations } from './log-search.js';
 import { controlReview, observationPath, reportPath } from './control-review.js';
+import { availabilityPath, availabilityReport } from './availability-report.js';
 import { incidentDesk } from './incident-desk.js';
 import type { EndpointIncident } from '../contracts/security.js';
 
@@ -145,6 +146,22 @@ export class SecurityEndpoint {
     if (!saved.ok) return denied(saved.reason);
     this.event(actor, 'evidence.seal', destination.value, 'allowed', packet.manifestSha256);
     return done(destination.value, 'Exported ' + destination.value + ' with ' + custody.length + ' custody entries.');
+  }
+  availability(actor: string, args: readonly string[]): EndpointResult<string> {
+    const denied = (why: string) => this.deny<string>(actor, 'availability', availabilityPath, why);
+    const file = this.read(actor, availabilityPath);
+    if (!file.ok) return denied(file.reason);
+    try {
+      const result = availabilityReport(file.value, actor, this.at, this.events, args);
+      if (result.write) {
+        const changed = this.write(actor, availabilityPath, result.write);
+        if (!changed.ok) return denied(changed.reason);
+      }
+      this.event(actor, result.action, availabilityPath, 'allowed', result.receipt);
+      return success(JSON.stringify(result.view));
+    } catch (error) {
+      return denied(error instanceof Error ? error.message : 'The comparison could not be recorded.');
+    }
   }
   assess(actor: string, args: readonly string[]): EndpointResult<string> {
     const denied = (why: string) => this.deny<string>(actor, 'assess', observationPath, why);

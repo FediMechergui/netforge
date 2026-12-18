@@ -96,6 +96,7 @@ const CONCEPT_TOOLS: Record<ConceptToolId, true> = {
   wan: true,
   yang: true,
   sdn: true,
+  availability: true,
 };
 
 const NEIGHBOR_PROTOCOLS: Record<NeighborProtocol, true> = { ospf: true, cdp: true, lldp: true, ppp: true, eigrp: true, ospfv3: true };

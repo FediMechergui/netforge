@@ -21,6 +21,7 @@ const module = await build({
       "export { SEC } from './src/contracts/time.ts';",
       "export { EVIDENCE_ACTIVITY } from './src/sim/scenarios/enarsi-evidence.ts';",
       "export { ASSURANCE_ACTIVITY } from './src/sim/scenarios/encor-assurance.ts';",
+      "export { recordAvailability } from './test/fixtures/availability.ts';",
       "export { SECURE_ACCESS_LOGINS } from './src/sim/scenarios/ccna3/hardening.ts';",
       "export { MONITORING_LAB_ACTIONS } from './src/sim/scenarios/ccna3/mgmt.ts';",
       "export { default as reviews } from './test/fixtures/control-reviews.json';",
@@ -153,6 +154,7 @@ function solve(sim, name, solution, steps) {
 // These edits leave the normal traffic path working. Each should lose only the
 // points tied to the missing behavior, even when the school replays the journal.
 const afterSolution = {
+  'encor-availability-model': { missed: ['expiry'] },
   'def-ips': {
     commands: { EDGE: ['zone-pair security PUBLISH', 'sensor signature 10 block method GET path /imports tag any', 'exit'] },
     missed: ['review', 'routine'],
@@ -212,11 +214,13 @@ async function verify(lab) {
       solve(sim, lab.name, { EDGE: solution.EDGE.slice(0, -1) });
     }
     if (state === 'captured') solve(sim, lab.name, solution, engine.EVIDENCE_ACTIVITY.slice(0, 1));
-    if (state === 'solved') {
+    if (lab.name === 'encor-availability-model' && (state === 'solved' || state === 'partial')) {
+      engine.recordAvailability(action => sim.securityCommand(action), state === 'partial');
+    } else if (state === 'solved') {
       if (diagnostic) solve(sim, lab.name, {}, engine.EVIDENCE_ACTIVITY.slice(1));
       else solve(sim, lab.name, recovery ? { EDGE: solution.EDGE.slice(-1) } : solution);
     }
-    if (state === 'partial') solve(sim, lab.name, partial.commands);
+    if (state === 'partial' && partial.commands) solve(sim, lab.name, partial.commands);
     const topology = sim.exportTopology();
     const evidence = { topology, journal: sim.journal(), at: sim.position() };
     const local = engine.evaluateLab(sim, lab);

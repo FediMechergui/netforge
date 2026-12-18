@@ -58,6 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { assert, expect } from 'vitest';
 import { EVIDENCE_ACTIVITY } from '../src/sim/scenarios/enarsi-evidence.js';
 import { ASSURANCE_ACTIVITY } from '../src/sim/scenarios/encor-assurance.js';
+import { recordAvailability } from './fixtures/availability.js';
 import type { DeviceId, LinkId, SessionId } from '../src/contracts/ids.js';
 import type { JournalOp, SimJournal } from '../src/contracts/journal.js';
 import type { ScenarioInfo } from '../src/contracts/scenario.js';
@@ -517,6 +518,7 @@ export function replayAdvancedCase(sc: ScenarioInfo): void {
     const result = record(() => sim.configure(idOf(sim, name), lines));
     expect(result.lines.filter(line => !line.ok), name).toEqual([]);
   }
+  if (sc.name === 'encor-availability-model') recordAvailability(a => record(() => sim.securityCommand(a)));
   if (sc.name === 'encor-assurance' || sc.name === 'enarsi-evidence') {
     sim.runToIdle();
     for (const { from, lines } of sc.name === 'encor-assurance' ? ASSURANCE_ACTIVITY : EVIDENCE_ACTIVITY) {

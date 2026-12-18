@@ -47,6 +47,7 @@ export type { PolicyBinding } from './protocols/path-policy.js';
 export * from './core/acl6.js';
 export * from './core/acl-placement.js';
 export * from './core/addr6.js';
+export * from './core/availability.js';
 export * from './core/lpm.js';
 export * from './core/lpm6.js';
 export * from './core/prng.js';

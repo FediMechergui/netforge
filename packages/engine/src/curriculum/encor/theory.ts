@@ -1,6 +1,21 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-availability-model': [
+    '## Two questions during an outage', '',
+    'A campus operator sees a standby take command. A receptionist still cannot reach the booking service. Both observations can be true. Start by identifying who owns the logical device. Then follow the actual client link and each forwarding entry needed for the service.', '',
+    '## Switch stacks and virtual pairs', '',
+    'In a switch stack, several members share a management identity. One member coordinates control, and a synchronized standby can take its place. Each cable still ends on a physical port. A client attached only to the failed member loses access. A correctly bundled connection across two members can retain a usable link. Compare both designs after the standby takes over and again when the old member rejoins.', '',
+    'In a virtual switching system (VSS), a pair of chassis can present a single switch to the rest of the network. If every peer link fails while both boxes are alive, the standby may take over while the original active chassis is still serving traffic. An independent detection path lets the pair identify this dual-active condition and isolate one owner. Recovery includes synchronization before returning the isolated ports to service.', '',
+    '## Forwarding while routing restarts', '',
+    'Nonstop forwarding (NSF) can retain working forwarding entries during a control-plane restart. It still needs a usable next hop. In an OSPF graceful restart, a willing neighbor temporarily preserves an adjacency while the restarting router rebuilds routing state. One mechanism concerns local delivery and the other concerns the view held by a neighbor.', '',
+    'The comparison assumes an eligible helper, a planned restart and strict handling of a relevant topology change. A withdrawal affecting the route can end help early. A deadline also limits assistance. A stale forwarding entry cannot guarantee continued delivery after the next hop disappears.', '',
+    '## Worked example', '',
+    'A restart begins at 3 s. The helper offers 8 seconds, so the deadline is 11 s. A 5-second restart finishes at 8 s with three seconds to spare. A 10-second restart finishes at 13 s, two seconds after the deadline. Inspect a moment inside that gap to see a difference that disappears once both routers recover.', '',
+    '## Try the comparison', '',
+    'Open the lab to record your work. Play each pair of timelines, pause and compare both designs at the same second. Choose the outcome for the original design and explain the cause. Save a moment that shows the difference. A healthy opening frame cannot explain a later failure.', '',
+    'This is a conceptual model. Times are chosen for teaching. They are independent of the topology clock and do not predict hardware convergence times.',
+  ].join('\n'),
   'encor-config-archive': [
     '## The route that survived a restore', '',
     'A warehouse router reaches an order server through a /24 route. A maintenance change adds a /32 for one server via a temporary next hop. The next hop disappears when the contractor leaves. The /24 still looks healthy, yet orders stop arriving. Which route wins for that one address?', '',
