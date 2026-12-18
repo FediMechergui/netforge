@@ -6,6 +6,16 @@ Updated 2026-12-18. This file records implementation and verification against th
 
 The product owner requested completion of all planned features, courses and labs, including the platform, cybersecurity and CCNP phases on 2026-11-23. The existing TypeScript engine and React client remain the implementation foundation. Protocol and security exercises stay inside the simulated network. Security Foundations has twelve registered lessons and graded labs with forty task-mapped objectives. Security Operations has eighteen lessons and 57 task-mapped objectives. Remaining P4/P5 feature units, courses, labs and release gates are still open.
 
+## Branch wireless and controller loss — 2026-12-18
+
+The catalog has 144 lesson labs, including 61 CCNA and 83 advanced exercises. The published inventory covers 74 of the 106 required advanced labs. Cybersecurity covers 52 of 56 and CCNP covers 22 of 50. The remaining 32 comprise four Network Defense, 13 Enterprise Core and 15 Advanced Routing and Services labs. The 338 advanced objectives cover all 335 advanced tasks. These counts measure course coverage. The simulator feature units and release gates remain open.
+
+In [the Enterprise Core wireless lab](ARCHITECTURE-P5.md#ent-09-branch-wireless--2026-12-18), students use the switch console and WLAN editor to keep a branch service reachable through controller loss. The AP overview identifies the active profile, switching mode and VLAN for each radio. The tests cover profile removal during an outage, controller restart, AP cold boot, disabled CAPWAP and a pruned data VLAN. The CCNA controller lesson now explains when client data crosses the controller.
+
+The production preview and the school browser both went from 15 to 100, dropped to 40 when both WLANs were switched locally and returned to 100 after correction. The isolated school grader reproduced the initial, solved and wrong-answer results. All 84 advanced replay checks, 30 platform grading and evidence checks, nine branch wireless tests and 40 controller interface tests passed.
+
+The full web suite passed 1,888 tests across 164 files. The school catalog check opened all 144 lesson labs and checked every starting score against its published scale. After the CCNA lesson update, all 78 focused curriculum, catalog and wireless checks passed, along with exact replay for `ccna2-wlc-wlan`.
+
 ## Network overlays and campus fabrics — 2026-12-18
 
 The catalog has 143 lesson labs, including 61 CCNA and 82 advanced exercises. The published inventory covers 73 of 106 required advanced labs. Cybersecurity covers 52 of 56 and CCNP covers 21 of 50. The remaining 33 comprise four Network Defense, 14 Enterprise Core and 15 Advanced Routing and Services labs. All 333 advanced objectives link to published tasks and cover all 330 advanced tasks. P4 and P5 feature and release checks remain open.
@@ -242,7 +252,7 @@ P3b, P4 and P5 have requirements in `netforge-spec.md` and the deferred lists of
 
 ## Cybersecurity and CCNP course coverage
 
-The catalog includes 82 exercises across these six courses, in addition to 61 CCNA labs. The advanced courses have 333 task-mapped objectives. Nine exercises supplement the required inventory. Every published advanced lab task has an objective link. The course release gates also require behavior, content and assessment evidence. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
+The catalog includes 83 exercises across these six courses, in addition to 61 CCNA labs. The advanced courses have 338 task-mapped objectives. Nine exercises supplement the required inventory. Every published advanced lab task has an objective link. The course release gates also require behavior, content and assessment evidence. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
 
 | Course | Published exercises | Registered roadmap IDs / planned |
 |---|---:|---:|
@@ -250,7 +260,7 @@ The catalog includes 82 exercises across these six courses, in addition to 61 CC
 | Security Operations | 18 | 16 / 16 |
 | Network Defense | 13 | 12 / 16 |
 | Ethical Assessment | 12 | 12 / 12 |
-| Enterprise Core | 15 | 12 / 26 |
+| Enterprise Core | 16 | 13 / 26 |
 | Advanced Routing and Services | 12 | 9 / 24 |
 
 ## Delivery sequence
@@ -270,8 +280,8 @@ The catalog includes 82 exercises across these six courses, in addition to 61 CC
 | P4 learning tools | NetFlow/IPFIX, RSPAN, SIEM, triage, endpoint controls, range scoring, crypto/PKI, evidence and incident-response workflow | Endpoint controls, router IPFIX sampling and collection, RSPAN, saved searches, a seven-source timeline, passive record rules, case queue and incident reports are implemented. The zone firewall evaluates simulated HTTP signatures with monitor and inline actions. Continuous ingestion and other feature and release checks remain open. |
 | P4 courses | Security foundations/Junior Analyst, security operations, network defense and ethical assessment: objective maps, lessons, graded exercises, solutions and negative tests | Security Foundations has 12 lessons and labs, Security Operations has 18, Network Defense has 13 and Ethical Assessment has 12. The remaining inventories and P4 exit gate are open. |
 | P5 routing | Route policy, redistribution, BGP, advanced OSPF/EIGRP, IPv6 variants, PBR, IP SLA, tracking, VRF | HSRP interface tracking, EIGRP variance, branch stub boundaries, interface summaries, classic metric offsets, recursive static route selection, IPv4 prefix lists, OSPFv2 area summaries, type 3 filtering, stub areas, timed HMAC key chains, static route redistribution, NSSA translation, IPv4 ingress PBR, ICMP echo monitoring and tracked static routes are implemented. Other routing inventory remains pending. |
-| P5 enterprise | Multicast/RPF, redundancy, advanced VPN, DMVPN, campus and conceptual overlays, QoS, NAT64/DNS64, NETCONF, controller automation | The conceptual availability, MPLS, VXLAN/EVPN, LISP and SD-Access models, HSRP tracking, control-plane input policing, authenticated NTP, timestamped IPFIX collection, USB archives and timed configuration replacement are implemented. Other enterprise feature units remain pending. |
-| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has fifteen lessons and labs with 70 task-mapped objectives. Advanced Routing and Services has twelve lessons and labs with 47 task-mapped objectives covering recursive route selection and withdrawal, DUAL recovery, variance, stub boundaries, summarization, selective metric offsets, OSPFv2 area policy, key rollover, NSSA translation, delayed path restoration and packet tracing. The remaining inventories and P5 exit gate are open. |
+| P5 enterprise | Multicast/RPF, redundancy, advanced VPN, DMVPN, campus and conceptual overlays, QoS, NAT64/DNS64, NETCONF, controller automation | Local and central WLAN switching with controller recovery, the conceptual availability, MPLS, VXLAN/EVPN, LISP and SD-Access models, HSRP tracking, control-plane input policing, authenticated NTP, timestamped IPFIX collection, USB archives and timed configuration replacement are implemented. Other enterprise feature units remain pending. |
+| P5 courses | ENCOR/ENARSI objective maps, lessons, configuration and troubleshooting labs, visualizers, solutions, negative tests and scale gates | Enterprise Core has sixteen lessons and labs with 75 task-mapped objectives. Advanced Routing and Services has twelve lessons and labs with 47 task-mapped objectives covering recursive route selection and withdrawal, DUAL recovery, variance, stub boundaries, summarization, selective metric offsets, OSPFv2 area policy, key rollover, NSSA translation, delayed path restoration and packet tracing. The remaining inventories and P5 exit gate are open. |
 
 P6 ecosystem work (marketplace, SDK, imports, mobile and deeper internationalization) is tracked separately from the clarified scope through CCNP. Explicitly conceptual topics in the specification remain conceptual; they must have complete interactive teaching tools, not unsupported emulation claims.
 
@@ -373,7 +383,7 @@ Earlier milestone evidence follows; the verification above supersedes older pend
 - TFTP/SPAN UI: production and test TypeScript passed; all 104 tests across ten files passed across the initial run and the SPAN fixture fix (`.p3c-w3c-services-web-tests.log`, `.p3c-w3c-span-fix.log`). The added integration case uses actual console commands and a live destination port, checking canonical interface names across the engine/UI boundary. History review disables file mutation, and world changes discard old drafts and pending results.
 - Browser baseline reached CCNA 3 lesson 19, opened its lab and confirmed the unsolved 0/100 grade. Its only resource error was a missing favicon; a local SVG favicon is now declared and awaits verification in the next build. Full browser gate and gate project remain pending.
 - Netlify hosts the [public simulator](https://netforge-learning.netlify.app). Production deploy `6b0d7da8e317f5d9e307bd9b` served commit `6cc0ee8`. Browser checks completed all three assessment cases, DUAL recovery, router flow export and remote sensor capture on the public site. Each scored 100/100. The school API, database and collaboration services run on Docker Compose.
-- The Render static-site Blueprint uses the `p3c` branch, installs dependencies from the lockfile and publishes the web workspace with an SPA rewrite. The file passes Render’s published JSON schema. Creating a service requires an authenticated Render workspace. The school dispatcher uses the Docker socket to isolate grading jobs. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+- The [Render simulator](https://netforge-learning.onrender.com/) follows the `p3c` branch. The static-site Blueprint installs dependencies from the lockfile and publishes the web workspace with an SPA rewrite. The [release checks](DEPLOYMENT-RENDER.md) verify the public build and the classroom guide on both hosts. The school dispatcher uses the Docker socket to isolate grading jobs locally.
 
 ## Platform decision
 

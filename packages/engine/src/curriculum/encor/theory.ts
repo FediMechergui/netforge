@@ -1,6 +1,21 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENCOR_THEORY: LessonTheoryMap = {
+  'encor-wireless': [
+    '## Why would a local printer need a remote controller?', '',
+    'Follow a single packet from a wireless laptop to a wired printer on the same IP subnet. The laptop resolves the printer address and sends a frame to its access point (AP). The AP now has a forwarding decision. A client address alone cannot tell you where the frame first enters the wired VLAN.', '',
+    '## Separate control from data', '',
+    'A lightweight AP discovers and joins a wireless LAN controller (WLC). Control and Provisioning of Wireless Access Points (CAPWAP) carries the WLAN definitions, client reports and periodic control messages. Both WLANs in this exercise use that relationship. A successful join proves management reachability. Look separately at how each client frame travels.', '',
+    'With central switching the AP wraps client data in CAPWAP. The outer packet goes to the controller. The controller removes the tunnel header and bridges the inner frame onto the VLAN selected by the WLAN interface. In the return direction the controller looks up the client and sends data through the tunnel to the AP.', '',
+    'With FlexConnect local switching the AP bridges the data onto its own wired uplink. The controller can still learn about the client. Seeing that client in a controller table does not prove that the controller handled a print job.', '',
+    '## Read the branch trunk', '',
+    'In this exercise management traffic leaves the AP untagged. SW1 assigns those frames to native VLAN 99. A locally switched frame for the STAFF interface carries an 802.1Q tag for VLAN 20. A trunk allowing only 99 can support a healthy join and a working central tunnel while silently dropping local data. A matching client subnet does nothing to fix that trunk.', '',
+    'Inspect the echo request itself. A broadcast address lookup can reach many ports. In a known unicast flow the important observation is where the VLAN tag first appears and which device removes a tunnel header. Compare that observation with the return traffic.', '',
+    '## Disconnect and recover', '',
+    'Losing the controller link interrupts central forwarding. The AP detects the missing control echoes after a delay. In the simulation it retains the active local profile in memory and withdraws central service. Existing branch clients can keep printing because authentication uses a local personal key and the destination remains at the branch.', '',
+    'A remote authentication service, lease renewal or gateway on the far side of the failed link would add separate dependencies. This exercise uses static addresses, one WLAN per radio and a wired echo responder. A cold AP boot clears its in-memory profiles.', '',
+    'When the AP rejoins, the controller sends current profiles. If a WLAN was removed while disconnected, its cached service must disappear. Verify both pings and their paths after recovery. Explain why enabling local switching on both networks would keep printing available yet fail the OfficeNet policy.',
+  ].join('\n'),
   'encor-overlay-model': [
     '## A print job crosses a shared network', '',
     'Studio and Press each own a printer at 10.64.0.8. The printers even have the same MAC address. A routed underlay connects the sites. Only the tunnel endpoints need to understand the two tenants. Start by asking which information selects a tenant, which identifies a host and which gets a packet to the remote site.', '',

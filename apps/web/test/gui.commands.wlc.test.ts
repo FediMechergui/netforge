@@ -205,6 +205,15 @@ describe('wlan lines', () => {
     expect(Object.keys(out.fieldErrors)).toEqual(['iface']);
   });
 
+  it('changes switching on an existing WLAN without resending its personal key', () => {
+    const central = wlanFormsFrom(RUNNING).find(w => w.id === '1')!;
+    const local = wlanFormsFrom(RUNNING.replace(' interface STAFF-IF', ' interface STAFF-IF\n flexconnect local-switching')).find(w => w.id === '1')!;
+    expect(local).toEqual({...central, local:true});
+    expect(wlanCommands(local, central).commands).toEqual(['wlan 1 STAFF LabNet', ' flexconnect local-switching']);
+    expect(wlanCommands(central, local).commands).toEqual(['wlan 1 STAFF LabNet', ' no flexconnect local-switching']);
+    expect(isEmptyPlan(wlanCommands(local,local))).toBe(true);
+  });
+
   it('edits in place: shut first, open drops the stored passphrase, back to every radio is `no radio`, offer last', () => {
     const stored: WlanForm = { ...STAFF, passphrase: '', hasPassphrase: true, radio: '5' };
     expect(isEmptyPlan(wlanCommands(stored, stored))).toBe(true);

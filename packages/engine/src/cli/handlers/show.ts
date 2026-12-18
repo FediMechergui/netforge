@@ -821,6 +821,8 @@ export const MSG_CONTROLLER_NO_WLAN = 'none, the controller serves no WLAN on th
 
 /** @since P2 (wireless) The WLAN a controller pushed to one radio, as the CAPWAP daemon's state view reports it. */
 interface PushedWlan {
+  readonly local?: boolean;
+  readonly standalone?: boolean;
   readonly id: number;
   readonly ssid: string;
   readonly security: string;
@@ -859,7 +861,8 @@ function controllerProfileOf(ctx: CommandCtx, port: PortId): PushedProfile | und
   const security = fieldOf(w, 'security');
   if (typeof id !== 'number' || typeof ssid !== 'string' || typeof security !== 'string') return controller === undefined ? {} : { controller };
   const vlan = fieldOf(w, 'vlan');
-  const wlan: PushedWlan = typeof vlan === 'number' ? { id, ssid, security, vlan } : { id, ssid, security };
+  const wlan: PushedWlan = { id, ssid, security, ...(typeof vlan === 'number' && {vlan}),
+    local: fieldOf(w, 'switching') === 'local', standalone: state?.['standalone'] === true };
   return controller === undefined ? { wlan } : { controller, wlan };
 }
 
@@ -869,6 +872,7 @@ function pushedNetworkLine(profile: PushedProfile): string {
   if (w === undefined) return `  Network: ${MSG_CONTROLLER_NO_WLAN}`;
   const from = profile.controller === undefined ? 'the controller' : `controller ${profile.controller}`;
   const vlan = w.vlan === undefined ? '' : `, VLAN ${w.vlan}`;
+  if (w.local) return `  Network: "${w.ssid}", security ${w.security} (WLAN ${w.id}${vlan}, FlexConnect local switching, ${w.standalone ? 'standalone' : 'connected'})`;
   return `  Network: "${w.ssid}", security ${w.security} (WLAN ${w.id} from ${from}${vlan})`;
 }
 

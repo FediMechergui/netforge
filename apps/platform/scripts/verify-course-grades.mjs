@@ -297,6 +297,10 @@ const afterSolution = {
   'encor-provider-labels': { missed: ['pop'] },
   'encor-overlay-model': { missed: ['segment'] },
   'encor-fabric-model': { missed: ['groups'] },
+  'encor-wireless': {
+    commands: { WLC1: ['wlan 2 OFFICE OfficeNet', 'flexconnect local-switching', 'exit'] },
+    missed: ['central', 'standalone', 'restore'],
+  },
   'encor-availability-model': { missed: ['expiry'] },
   'def-ips': {
     commands: { EDGE: ['zone-pair security PUBLISH', 'sensor signature 10 block method GET path /imports tag any', 'exit'] },

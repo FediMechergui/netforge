@@ -8,6 +8,7 @@ import { encorAssurance } from './encor-assurance.js';
 import { encorSecurity } from './encor-security.js';
 import { encorProvider } from './encor-provider.js';
 import { encorOverlay, encorFabric } from './encor-overlay.js';
+import { encorWireless } from './encor-wireless.js';
 import { encorAvailability } from './encor-availability.js';
 import { encorPbr } from './path-control.js';
 import { encorOspfAreas } from './encor-ospf.js';
@@ -109,5 +110,5 @@ export const encorCampusStp: ScenarioInfo = {
 };
 
 export const ENCOR_LABS: readonly ScenarioInfo[] = [
-  encorFirstHop, encorHsrpInterfaceTracking, encorAvailability, encorCampusEtherchannel, encorCampusStp, encorCampusSwitching, encorCampusDesign, encorOspfAreas, encorPbr, encorProvider, encorOverlay, encorFabric, encorAssurance, encorSecurity, encorConfigArchive,
+  encorFirstHop, encorHsrpInterfaceTracking, encorAvailability, encorCampusEtherchannel, encorCampusStp, encorCampusSwitching, encorCampusDesign, encorOspfAreas, encorPbr, encorProvider, encorOverlay, encorFabric, encorWireless, encorAssurance, encorSecurity, encorConfigArchive,
 ];

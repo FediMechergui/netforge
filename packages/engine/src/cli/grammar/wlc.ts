@@ -38,6 +38,7 @@ export const WLC_HANDLERS = {
   wlanPassphrase: 'wlan.passphrase',
   wlanInterface: 'wlan.interface',
   wlanRadio: 'wlan.radio',
+  wlanLocalSwitching: 'wlan.local-switching',
   wlanShutdown: 'wlan.shutdown',
   configCapwapEnable: 'config.capwap-enable',
   configCapwapController: 'config.capwap-controller',
@@ -219,6 +220,13 @@ export const WLC_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>(
     args: { band: choiceArg('2.4, 5 or all', L.radios) },
     handler: H.wlanRadio,
     noArgsOptional: true,
+  },
+  {
+    ...WLAN_LINE,
+    path: ['flexconnect', 'local-switching'],
+    help: 'Bridge this WLAN to its mapped VLAN at the AP and retain it during controller loss',
+    handler: H.wlanLocalSwitching,
+    objectives: ['P5.ENCOR.wireless.local'],
   },
   {
     ...WLAN_LINE,

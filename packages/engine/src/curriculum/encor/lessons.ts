@@ -116,6 +116,15 @@ export const ENCOR_MODULES: readonly CourseModule[] = [
     ],
   },
   {
+    id: 'encor-wireless-module', title: 'Enterprise wireless',
+    summary: 'Test which traffic stays at the branch when an access point loses its controller.',
+    lessons: [{
+      id: 'encor-wireless', title: 'Keep a branch printing through controller loss',
+      outcome: 'Trace local and central forwarding on one AP, test standalone service and verify recovery.',
+      theory: '', lab: 'encor-wireless', estimatedMinutes: 35, topic: 'Enterprise wireless',
+    }],
+  },
+  {
     id: 'encor-assurance-module', title: 'Network assurance',
     summary: 'Establish who supplied the clock before comparing flow and log observations.',
     lessons: [{

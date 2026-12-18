@@ -602,6 +602,8 @@ export type WlanRadio = 'all' | '2.4' | '5';
  * the stored one.
  */
 export interface WlanForm {
+  /** Omitted for the default central data path. */
+  local?: boolean;
   id: string;
   profile: string;
   ssid: string;
@@ -704,6 +706,7 @@ export function wlanFormsFrom(runningConfig: string): readonly WlanForm[] {
       hasPassphrase: hasConfigLine(lines, ['passphrase']),
       iface: configValue(lines, ['interface']) ?? wlcManagementInterface(),
       radio: toWlanRadio(configValue(lines, ['radio'])),
+      ...(hasConfigLine(lines, ['flexconnect', 'local-switching']) && {local:true}),
       enabled: !hasConfigLine(lines, ['shutdown']),
     }));
   return Object.freeze(forms.sort((a, b) => Number(a.id) - Number(b.id)));

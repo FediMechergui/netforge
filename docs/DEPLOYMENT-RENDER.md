@@ -37,6 +37,7 @@ node apps/web/test/browser/encor-assurance.mjs
 node apps/web/test/browser/encor-security.mjs
 node apps/web/test/browser/encor-provider.mjs
 node apps/web/test/browser/encor-overlay.mjs
+node apps/web/test/browser/encor-wireless.mjs
 node apps/web/test/browser/encor-config-archive.mjs
 node apps/web/test/browser/encor-availability.mjs
 node apps/web/test/browser/enarsi-evidence.mjs

@@ -51,6 +51,8 @@ The example seed is repeatable and refuses production mode. It does not reset ex
 
 ## Verify course grading
 
+After building the grader, run `node apps/platform/scripts/verify-course-grades.mjs encor-wireless`. Expect 15 points for the existing central path, 100 after the branch fix and 40 if both WLANs switch locally. The school grader repeats a controller link failure and recovery on isolated copies. Run `apps/web/test/browser/encor-wireless.mjs` against the school web URL to exercise the switch console, WLAN editor and AP overview.
+
 To check the overlay and campus fabric models, run `node apps/platform/scripts/verify-course-grades.mjs encor-overlay-model encor-fabric-model` after the build steps below. Each lab starts at 0 and awards 100 for a complete report. Using the original tenant ID or blaming a group denial on transport reduces the corresponding grade to 80. The browser walkthrough in `apps/web/test/browser/encor-overlay.mjs` reopens and exports both reports, then checks that students can correct an answer and regain credit.
 
 For the MPLS model, run `node apps/platform/scripts/verify-course-grades.mjs encor-provider-labels` after the build steps below. The initial score is 0, the completed report scores 100 and removing the VPN label too early scores 80. Include `encor-availability-model` as a second argument to check the availability model too.

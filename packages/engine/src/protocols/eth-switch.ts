@@ -156,6 +156,7 @@ import { NdInspector, readNdInspection } from './l2/nd-inspection.js';
 import { MAC_BROADCAST } from '../contracts/addr.js';
 import type { MacAddress } from '../contracts/addr.js';
 import { BRIDGED_ROLES, KIND_ENCAP, ROLE_TRAITS, defaultRoleFor, isVlanAware } from '../contracts/catalog.js';
+import { formatVlanList } from '../core/vlan-list.js';
 import type { PortEncap, PortRole } from '../contracts/catalog.js';
 import type { ConfigAst, ConfigDelta } from '../contracts/config.js';
 import type { PduId, PortId } from '../contracts/ids.js';
@@ -372,6 +373,8 @@ interface CopyTarget {
  * @since P2 Per-frame view of the VLAN-aware device: the tables the path reads (absent when the model does not declare
  * them), the switchport configurations of every configured port (one parse per frame) and the existence predicate.
  */
+type BranchPorts = Pick<VlanWorld, 'exists' | 'switchports'>;
+
 interface VlanWorld {
   readonly privateVlans: PrivateVlanPlan;
   readonly exists: VlanExistsFn;
@@ -468,7 +471,8 @@ class EthSwitch implements Process {
 
   onPdu(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
     this.capture(ctx);
-    if (isVlanAware(ctx.model)) return this.onPduVlanAware(ctx, pdu, port);
+    const branch = this.branchPorts(ctx);
+    if (branch || isVlanAware(ctx.model)) return this.onPduVlanAware(ctx, pdu, port, branch);
     const ingress = ctx.ports.get(port);
     if (ingress !== undefined && !ROLE_TRAITS[roleOf(ctx, ingress)].bridged) {
       this.emit(ctx, `dropped pdu ${pdu.id} from ${port}: ${DETAIL_NOT_BRIDGED}`, { port, pdu: pdu.id });
@@ -560,7 +564,8 @@ class EthSwitch implements Process {
    */
   onEgress(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
     this.capture(ctx);
-    if (isVlanAware(ctx.model)) return this.onEgressVlanAware(ctx, pdu, port);
+    const branch = this.branchPorts(ctx);
+    if (branch || isVlanAware(ctx.model)) return this.onEgressVlanAware(ctx, pdu, port, branch);
     const eth = pdu.layer('ethernet');
     if (eth === undefined) {
       this.emit(ctx, `dropped pdu ${pdu.id} sent on ${port}: ${DETAIL_NO_ETHERNET}`, { port, pdu: pdu.id });
@@ -916,13 +921,37 @@ class EthSwitch implements Process {
 
   // ═══════════════════════════════ VLAN-aware path (ARCHITECTURE-P2 §3.0) ═══════════════════════════════
 
+  /** A managed local BSS is an access port. The AP keeps its management SVI
+   * untagged and carries just the active local VLANs on its wired uplink.
+   * Ordinary autonomous and central-only APs keep the original bridge path. */
+  private branchPorts(ctx: ProcessCtx): BranchPorts | undefined {
+    if (!ctx.model.capabilities?.includes('lightweight-ap') || !ctx.radioSettings) return;
+    const switchports = new Map<PortId, SwitchportConfig>();
+    const vlans = new Set([1]);
+    for (const p of ctx.ports.values()) {
+      if (p.spec.kind !== 'wlan') continue;
+      const bss = ctx.radioSettings(p.id)?.bss?.find(b => b.index === 0);
+      if (bss?.switching !== 'local' || bss.wlanId === undefined || !bss.vlan) continue;
+      vlans.add(bss.vlan);
+      switchports.set(p.id, {mode:'access', accessVlan:bss.vlan, nativeVlan:1, allowed:'1-4094', negotiate:false});
+    }
+    if (switchports.size === 0) return;
+    const allowed = formatVlanList(vlans);
+    for (const p of ctx.ports.values()) {
+      if (p.spec.kind === 'ethernet' && roleOf(ctx, p) === 'switched') {
+        switchports.set(p.id, {mode:'trunk', accessVlan:1, nativeVlan:1, allowed, negotiate:false});
+      }
+    }
+    return { switchports, exists:vlan => vlans.has(vlan) };
+  }
+
   /** The per-frame world of a VLAN-aware device. */
-  private world(ctx: ProcessCtx): VlanWorld {
+  private world(ctx: ProcessCtx, branch?: BranchPorts): VlanWorld {
     const access = this.accessLayer(ctx), span = access.span;
     return {
       privateVlans: access.privateVlans,
-      exists: vlanExistsIn(ctx.tables.get<VlanRow>('vlans')),
-      switchports: readAllSwitchports(ctx.config, ctx.model),
+      exists: branch?.exists ?? vlanExistsIn(ctx.tables.get<VlanRow>('vlans')),
+      switchports: branch?.switchports ?? readAllSwitchports(ctx.config, ctx.model),
       etherchannel: ctx.tables.get<EtherchannelRow>('etherchannel'),
       dtp: ctx.tables.get<DtpRow>('dtp'),
       stpBridge: ctx.tables.get<StpBridgeRow>('stp-bridge'),
@@ -1022,7 +1051,7 @@ class EthSwitch implements Process {
   }
 
   /** §3.0 steps 1–12 for a frame arriving on physical port `port` of a VLAN-aware device. */
-  private onPduVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
+  private onPduVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId, branch?: BranchPorts): Action[] {
     const ingress = ctx.ports.get(port);
     if (ingress !== undefined && !ROLE_TRAITS[roleOf(ctx, ingress)].bridged) {
       this.emit(ctx, `dropped pdu ${pdu.id} from ${port}: ${DETAIL_NOT_BRIDGED}`, { port, pdu: pdu.id });
@@ -1042,11 +1071,11 @@ class EthSwitch implements Process {
     }
     // 1a. P3c [S34] SPAN (one property test when no session is active)
     if (access.span.active && !pdu.meta.mirror) return this.spanIngress(ctx, pdu, port, ingress, eth, access);
-    return this.bridgeVlanAware(ctx, pdu, port, ingress, eth, access);
+    return this.bridgeVlanAware(ctx, pdu, port, ingress, eth, access, branch);
   }
 
   /** §3.0 steps 1b–12 for an Ethernet frame arriving on bridged physical port `port` of a VLAN-aware device. */
-  private bridgeVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId, ingress: PortView | undefined, eth: LayerView, access: AccessLayerConfig): Action[] {
+  private bridgeVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId, ingress: PortView | undefined, eth: LayerView, access: AccessLayerConfig, branch?: BranchPorts): Action[] {
     // 1b. P3c [S16] storm control at ingress, on the arrival port (one Map lookup when the port has no level line)
     const storm = access.storm.get(port);
     if (storm !== undefined) {
@@ -1054,7 +1083,7 @@ class EthSwitch implements Process {
       if (stopped !== undefined) return stopped;
     }
 
-    const w = this.world(ctx);
+    const w = this.world(ctx, branch);
 
     // 2. physical control dispatch (before member translation)
     const cls = pdu.meta.rspan ? undefined : classifyControl(pdu);
@@ -1278,12 +1307,12 @@ class EthSwitch implements Process {
   }
 
   /** §3.0 `onEgress` on a VLAN-aware device. Physical transmission owns TX mirroring. */
-  private onEgressVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
-    return this.egressVlanAware(ctx, pdu, port);
+  private onEgressVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId, branch?: BranchPorts): Action[] {
+    return this.egressVlanAware(ctx, pdu, port, branch);
   }
 
   /** §3.0 `onEgress(ctx, pdu, 'Vlan<V>')`: the frame leaves the SVI untagged, confined to V, every copy normalised. */
-  private egressVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
+  private egressVlanAware(ctx: ProcessCtx, pdu: Pdu, port: PortId, branch?: BranchPorts): Action[] {
     const eth = pdu.layer('ethernet');
     if (eth === undefined) {
       this.emit(ctx, `dropped pdu ${pdu.id} sent on ${port}: ${DETAIL_NO_ETHERNET}`, { port, pdu: pdu.id });
@@ -1298,7 +1327,7 @@ class EthSwitch implements Process {
       return [{ type: 'drop', pdu, port, reason: 'vlan-filtered', detail: 'An RSPAN VLAN has no routed data path' }];
     }
     this.snoopSviEgress(ctx, pdu, port, vlan);
-    const w = this.world(ctx);
+    const w = this.world(ctx, branch);
     const source=privateSviFlow(w.privateVlans,vlan);
     if('error' in source)return [{type:'drop',pdu,reason:'vlan-filtered',detail:`Private VLAN: ${source.error}`,port}];
     const flow=source.flow;

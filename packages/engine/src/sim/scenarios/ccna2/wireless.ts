@@ -134,7 +134,7 @@ export const ccna2WlcWlan: ScenarioInfo = {
     `- **Client.** On LAPTOP1, join \`${WLC_LAB_SSID}\` with the passphrase and ask the wireless adapter for an address (\`ip address dhcp Wlan0\`). It should lease an address in \`192.168.20.0/24\`; ping \`${WLC_LAB_CLIENT_GATEWAY}\`.`,
     '- Open one of the laptop\'s echo requests in the provenance view: LAP1 wraps it in the tunnel to the controller, and WLC1 unwraps it and tags it with VLAN 20.',
     '',
-    '*A WLAN reaches a VLAN only through its controller interface: left on `management`, the laptop would land in the access point VLAN.*',
+    '*Keep Central switching for this lab. Map the WLAN to the staff interface. Leaving it on `management` puts the laptop in the access point VLAN.*',
   ].join('\n'),
   build: () =>
     topology(
@@ -154,7 +154,7 @@ export const ccna2WlcWlan: ScenarioInfo = {
         link('l_r1_sw1_aps', 'r1', 'GigabitEthernet0/1', 'sw1', 'FastEthernet0/4'),
       ],
       ['Give the controller its management interface', 'Create the staff controller interface', 'Create the WLAN on it', 'Connect a laptop through the access point'],
-      'A lightweight access point forwards nothing on its own: it joins a controller over CAPWAP, takes its WLANs from it and tunnels its clients\' traffic to it, and the controller bridges each WLAN into the VLAN of its controller interface.',
+      'In this centrally switched WLAN, the lightweight access point joins over CAPWAP and tunnels client frames to the controller. The controller bridges the frames into the selected interface VLAN.',
       { profile: 'P2' },
     ),
   tasks: [

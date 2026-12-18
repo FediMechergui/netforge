@@ -38,10 +38,10 @@
  *  • a profile arrives by action, not by config line, so every handler first re-reads the settings: when the BSS
  *    members changed (SSID, security, passphrase, key tag, switching, WLAN id) the air has already restarted the BSS,
  *    and the daemon forgets every client (no deauthentication: the medium tore the associations down);
- *  • on every grant change of a CENTRAL BSS — a client authorized, or a reported client forgotten (disassociated,
+ *  • on every grant change of a controller-managed BSS — a client authorized, or a reported client forgotten (disassociated,
  *    deauthenticated, lost or aged out, key failure, settings change, carrier loss) — the daemon sends capwap-wtp the
  *    `wlan.grant` event (§2.5), `add` BEFORE the medium `authorize` so the controller's `wlan-clients` row exists before
- *    the station's first frame can reach the controller; only when capwap-wtp runs on the device. Local BSSs never send
+ *    the station's first frame can reach the controller; only when capwap-wtp runs on the device. Autonomous BSSs never send
  *    it, so P1 wireless traces are unchanged;
  *  • an 802.11 data frame of a central BSS (handed over unchanged by the air, `frameArrival.central`) goes to
  *    capwap-wtp with `deliver`: the pipeline's demux reaches this daemon's key-less dot11 selector first (the
@@ -113,7 +113,7 @@ interface ApClient {
   eapolTimeouts: number;
   replay: number;
   last?: { layers: LayerSpec[]; tag: string };
-  /** @since P2 (wireless) An `add` grant was reported to capwap-wtp (a central BSS): forgetting it reports `del`. */
+  /** @since P2 (wireless) An `add` grant was reported to capwap-wtp (a managed BSS): forgetting it reports `del`. */
   reported?: { bssid: MacAddress; wlanId: number };
 }
 
@@ -130,7 +130,7 @@ interface ApPort {
   keyTag?: number;
   /** @since P2 (wireless) BSS index 0 is centrally switched (a controller profile). */
   central: boolean;
-  /** @since P2 (wireless) Controller WLAN id of a central BSS (reported with every grant). */
+  /** @since P2 (wireless) Controller WLAN id of a managed BSS (reported with every grant). */
   wlanId?: number;
 }
 
@@ -335,9 +335,9 @@ class WlanAp implements Process {
           .map((c) => (c.aid === undefined ? { station: c.mac, state: ROW_STATE[c.state] } : { station: c.mac, state: ROW_STATE[c.state], aid: c.aid })),
       };
       if (ap.ssid !== undefined) entry.ssid = ap.ssid;
-      // P2 (wireless): only a centrally switched radio shows it (a local radio's entry keeps its P0.5 keys)
-      if (ap.central) {
-        entry.switching = 'central';
+      // Autonomous radios keep their historical shape.
+      if (ap.central || ap.wlanId !== undefined) {
+        entry.switching = ap.central ? 'central' : 'local';
         if (ap.wlanId !== undefined) entry.wlanId = ap.wlanId;
       }
       radios.push(entry);
@@ -380,7 +380,7 @@ class WlanAp implements Process {
   /**
    * @since P2 (wireless) Re-read the settings before handling anything: a controller profile arrives by action (no
    * config line), and the air restarts the BSS when its members change. On such a change every client is forgotten
-   * without a deauthentication (the medium already tore the associations down); a reported client of a central BSS is
+   * without a deauthentication (the medium already tore the associations down); a reported client of a managed BSS is
    * reported `del`. With local lines only nothing can change here (config changes go through `onConfig`), so this is a
    * no-op for every P0.5/P1 radio.
    */
@@ -411,14 +411,13 @@ class WlanAp implements Process {
   private grant(ctx: ProcessCtx, ap: ApPort, client: ApClient, op: 'add' | 'del'): Action[] {
     if (!this.hasWtp(ctx)) return [];
     if (op === 'add') {
-      if (!ap.central) return [];
+      if (!ap.central && ap.wlanId === undefined) return [];
       const reported = { bssid: this.bssid(ctx, ap.port), wlanId: ap.wlanId ?? 0 };
       client.reported = reported;
       const ev: WlanGrantEvent = { kind: 'wlan.grant', op: 'add', port: ap.port, station: client.mac, bssid: reported.bssid, wlanId: reported.wlanId, state: 'associated' };
       return [{ type: 'event', to: CAPWAP_WTP_PROCESS, ev }];
     }
-    // `reported` is set only for a client of a central BSS, so the del follows the add even when the BSS has just
-    // stopped being central (a profile cleared or replaced)
+    // A managed client reports its departure even after the profile has been replaced.
     const reported = client.reported;
     if (reported === undefined) return [];
     delete client.reported;
@@ -489,7 +488,7 @@ class WlanAp implements Process {
 
   /**
    * Forget a client: cancel its timer, drop its row and (when the medium holds a grant and `release`) issue `assoc none`.
-   * P2: a client reported to the controller is reported `del` (central BSS only, `grant`).
+   * P2: a client reported to the controller is reported `del` (managed BSS only, `grant`).
    */
   private forget(ctx: ProcessCtx, ap: ApPort, mac: MacAddress, release: boolean): Action[] {
     const client = ap.clients.get(mac);
@@ -634,7 +633,7 @@ class WlanAp implements Process {
     client.granted = true;
     if (ap.security === 'open') {
       client.state = 'authorized';
-      // P2 (§3.12 step 5): a central BSS reports the grant to the controller before the medium opens the station
+      // P2 (§3.12 step 5): a managed BSS reports the grant to the controller before the medium opens the station
       actions.push(...this.grant(ctx, ap, client, 'add'));
       actions.push(this.medium(ap, { op: 'authorize', station }));
       this.writeRow(ctx, ap, client, station);
@@ -677,7 +676,7 @@ class WlanAp implements Process {
       delete client.last;
       this.emit(ctx, `${ap.port}: key handshake with ${station} complete, traffic allowed`, { port: ap.port, station });
       this.writeRow(ctx, ap, client, station);
-      // P2 (§3.12 step 5): a central BSS reports the grant to the controller before the medium opens the station
+      // P2 (§3.12 step 5): a managed BSS reports the grant to the controller before the medium opens the station
       return [{ type: 'cancelTimer', key: eapolKey(ap.port, station) }, ...this.grant(ctx, ap, client, 'add'), this.medium(ap, { op: 'authorize', station })];
     }
     return [];

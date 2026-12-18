@@ -1264,11 +1264,11 @@ export function createAirMedium(host: MediumHost): AirMedium {
           id: bss.id, ap: bss.ap, bssid: bss.bssid, ssid: bss.ssid, band: bss.band, channel: bss.channel, widthMhz: bss.widthMhz,
           security: bss.security, up: bss.up, loaded: loaded(bss), contention: bss.up ? contentionOf(bss).map((b) => b.id) : [], busyUntil: bss.busyUntil,
         };
-        // P2 (wireless, §2.12): present only for a centrally switched BSS (index 0 is the default and never written)
-        if (bss.switching === 'central') {
+        // Only managed networks expose a switching assignment.
+        if (bss.switching === 'central' || bss.wlanId !== undefined) {
           if (bss.wlanId !== undefined) snap.wlanId = bss.wlanId;
           if (bss.vlan !== undefined) snap.vlan = bss.vlan;
-          snap.switching = 'central';
+          snap.switching = bss.switching;
         }
         into.bss.push(snap);
       }

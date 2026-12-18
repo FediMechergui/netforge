@@ -27,7 +27,8 @@
  *   run         Echo Request (13) every 30 s (`echo`, PERIODIC, `meta.background`); three unanswered echoes → back to
  *               discovery. The requests of join, configure and data-check are re-sent by the NON-periodic `join` timer
  *               (3 s, 3 tries in all), after which the AP goes back to discovery.
- * Leaving run (echo loss, a failed join, `no capwap enable`) clears every radio profile this daemon pushed.
+ * Echo loss retains active local profiles in memory. Disabling CAPWAP clears all profiles.
+ * A local WLAN uses the NF prefix `local:`. A rejoining AP lists retained ids in `held:` on the change-state request.
  *
  * Run (§3.12 steps 4–8):
  *   • IEEE 802.11 WLAN Configuration Request (3398913) `wlans = '<id>:<ssid>:<security>:<vlan>:<keyTag>'` (an empty SSID
@@ -35,7 +36,7 @@
  *     3 the 6 GHz radio) → Response (3398914, result 0, or 1 for an entry that does not parse). Each radio (a
  *     `wireless-bss` wlan port, in port order) serves the lowest-numbered WLAN that selects its band — one WLAN per radio
  *     (several WLANs per radio are not built) — through `Action radio-profile {port, bss: [{index: 0, ssid, security,
- *     keyTag, vlan, switching: 'central', wlanId}], controller: <controller name>}` (an empty list when no WLAN selects
+ *     keyTag, vlan, switching: 'central' | 'local', wlanId}], controller: <controller name>}` (an empty list when no WLAN selects
  *     it), issued only when a radio's assignment changes;
  *   • `wlan.grant` events from wlan-ap (§2.5) → one WTP Event Request (9) each, `stations = '<add|del>:<station>:<bssid>:
  *     <wlanId>'` (the NF vendor element), answered by 10;
@@ -188,6 +189,8 @@ export function capwapControlAction(ctx: ProcessCtx, o: CapwapControlOptions): A
 
 /** One WLAN as a controller pushes it (§3.12 step 3): never a passphrase, only the key tag. */
 export interface CapwapWlan {
+  /** A local profile is carried with an explicit prefix. Central wire entries remain byte-identical. */
+  readonly local?: true;
   readonly id: number;
   readonly ssid: string;
   readonly security: WifiSecurity;
@@ -199,7 +202,7 @@ const SECURITIES: readonly WifiSecurity[] = Object.freeze(['open', 'wpa2-psk', '
 
 /** `<id>:<ssid>:<security>:<vlan>:<keyTag>` (§2.3 `capwap.wlans`). */
 export function formatCapwapWlan(w: CapwapWlan): string {
-  return `${w.id}:${w.ssid}:${w.security}:${w.vlan}:${w.keyTag >>> 0}`;
+  return (w.local ? 'local:' : '') + `${w.id}:${w.ssid}:${w.security}:${w.vlan}:${w.keyTag >>> 0}`;
 }
 
 /** The removal of WLAN `id`: an entry with an empty SSID (NF convention for RFC 5416 Delete WLAN). */
@@ -212,6 +215,8 @@ export function formatCapwapWlanRemoval(id: number): string {
  * empty SSID; undefined when the entry does not parse.
  */
 export function parseCapwapWlan(text: string): CapwapWlan | { readonly remove: number } | undefined {
+  const local = text.startsWith('local:');
+  if (local) text = text.slice(6);
   const parts = text.split(':');
   if (parts.length < 5) return undefined;
   const id = Number(parts[0]);
@@ -220,11 +225,12 @@ export function parseCapwapWlan(text: string): CapwapWlan | { readonly remove: n
   const security = parts[parts.length - 3] as WifiSecurity;
   const ssid = parts.slice(1, parts.length - 3).join(':');
   if (!Number.isInteger(id) || id < 1 || !/^\d+$/.test(parts[0]!)) return undefined;
+  if (local && (ssid === '' || vlan < 1 || id > 9999)) return undefined;
   if (ssid === '') return { remove: id };
   if (!SECURITIES.includes(security)) return undefined;
   if (!Number.isInteger(vlan) || vlan < 0 || vlan > 4094 || !/^\d+$/.test(parts[parts.length - 2]!)) return undefined;
   if (!Number.isInteger(keyTag) || keyTag < 0 || keyTag > 0xffffffff || !/^\d+$/.test(parts[parts.length - 1]!)) return undefined;
-  return { id, ssid, security, vlan, keyTag };
+  return { id, ssid, security, vlan, keyTag, ...(local && { local:true }) };
 }
 
 /** One station report of a WTP Event Request (§2.3 `capwap.stations`). */
@@ -375,6 +381,7 @@ export function createCapwapWtp(): Process {
   let echoArmed = false;
   let joinArmed = false;
   const wlans = new Map<number, HeldWlan>();
+  const localGrants = new Map<MacAddress, WlanGrantEvent>();
   /** The profile pushed per radio port: its signature ('' = the empty profile). */
   const pushed = new Map<PortId, { signature: string; wlanId?: number }>();
   let discoveries = 0;
@@ -569,10 +576,10 @@ export function createCapwapWtp(): Process {
     return discoveryArmed ? [] : armDiscovery(CAPWAP_DISCOVERY_INTERVAL_NS);
   }
 
-  /** Back to discovery (or idle when the management address is gone), clearing every radio profile. */
+  /** Lose only the controller-dependent data paths. Keep the locally served BSS and grants in RAM. */
   function fallBack(ctx: ProcessCtx, cause: string): Action[] {
     const from = state;
-    const out: Action[] = [...clearProfiles(ctx)];
+    const out: Action[] = clearProfiles(ctx, true);
     if (joinArmed) out.push(cancel(TIMER_JOIN));
     if (echoArmed) out.push(cancel(TIMER_ECHO));
     debug(ctx, `lost the controller ${controller ?? '?'}: ${cause}`, { controller, cause });
@@ -670,8 +677,8 @@ export function createCapwapWtp(): Process {
       const w = ordered.find((x) => x.radio === 0 || x.radio === rid);
       const bss: BssSettings[] = w === undefined
         ? []
-        : [{ index: 0, ssid: w.ssid, security: w.security, keyTag: w.keyTag, vlan: w.vlan, switching: 'central', wlanId: w.id }];
-      const signature = w === undefined ? '' : `${w.id}|${w.ssid}|${w.security}|${w.keyTag}|${w.vlan}`;
+        : [{ index: 0, ssid: w.ssid, security: w.security, keyTag: w.keyTag, vlan: w.vlan, switching: w.local ? 'local' : 'central', wlanId: w.id }];
+      const signature = w === undefined ? '' : `${w.id}|${w.ssid}|${w.security}|${w.keyTag}|${w.vlan}|${w.local ? 'local' : 'central'}`;
       const before = pushed.get(port);
       if (before !== undefined && before.signature === signature) continue;
       pushed.set(port, w === undefined ? { signature } : { signature, wlanId: w.id });
@@ -685,15 +692,22 @@ export function createCapwapWtp(): Process {
     return out;
   }
 
-  /** Clear every radio profile this daemon pushed (the radios fall back to their own lines). */
-  function clearProfiles(ctx: ProcessCtx): Action[] {
+  /** Only active local assignments may survive an outage. A disabled daemon releases everything. */
+  function clearProfiles(ctx: ProcessCtx, retainLocal = false): Action[] {
     const out: Action[] = [];
-    for (const port of [...pushed.keys()]) {
+    const retained = new Set<number>();
+    for (const [port, profile] of pushed) {
+      if (retainLocal && profile.wlanId !== undefined && wlans.get(profile.wlanId)?.local) {
+        retained.add(profile.wlanId);
+        debug(ctx, `${port}: locally switching WLAN ${profile.wlanId} in standalone mode`, { port });
+        continue;
+      }
       out.push({ type: 'radio-profile', port, bss: null });
+      pushed.delete(port);
       debug(ctx, `${port}: controller profile removed`, { port });
     }
-    pushed.clear();
-    wlans.clear();
+    for (const id of wlans.keys()) if (!retained.has(id)) wlans.delete(id);
+    for (const [mac, ev] of localGrants) if (!retained.has(ev.wlanId)) localGrants.delete(mac);
     return out;
   }
 
@@ -723,8 +737,11 @@ export function createCapwapWtp(): Process {
     switch (type) {
       case CAPWAP_MSG.joinResp:
         return advance(ctx, 'join', 'configure', 'joined', rseq, result, pdu.id, () => request(ctx, CAPWAP_MSG.configStatusReq, { wtpName: capwapText(ctx.hostname) }, pdu.id));
-      case CAPWAP_MSG.configStatusResp:
-        return advance(ctx, 'configure', 'data-check', 'configuration accepted', rseq, result, pdu.id, () => request(ctx, CAPWAP_MSG.changeStateReq, {}, pdu.id));
+      case CAPWAP_MSG.configStatusResp: {
+        const held = [...wlans.keys()].sort((a,b) => a-b);
+        return advance(ctx, 'configure', 'data-check', 'configuration accepted', rseq, result, pdu.id, () =>
+          request(ctx, CAPWAP_MSG.changeStateReq, held.length ? { wlans:'held:' + held.join(',') } : {}, pdu.id));
+      }
       case CAPWAP_MSG.changeStateResp:
         return advance(ctx, 'data-check', 'run', 'state change accepted', rseq, result, pdu.id, () => enterRun(ctx));
       case CAPWAP_MSG.echoResp:
@@ -790,6 +807,7 @@ export function createCapwapWtp(): Process {
   function onWlanConfig(ctx: ProcessCtx, cap: LayerView, rseq: number, pdu: PduId): Action[] {
     const text = typeof cap.fields.wlans === 'string' ? cap.fields.wlans : '';
     const parsed = parseCapwapWlan(text);
+    const previous = parsed && 'id' in parsed ? wlans.get(parsed.id) : undefined;
     const radio = typeof cap.fields.radioId === 'number' ? cap.fields.radioId : 0;
     let result = CAPWAP_RESULT_SUCCESS;
     if (parsed === undefined) {
@@ -804,6 +822,13 @@ export function createCapwapWtp(): Process {
     }
     const out: Action[] = controller === undefined ? [] : control(ctx, controller, CAPWAP_MSG.wlanConfigResp, { resultCode: result }, { seq: rseq, protect: true, triggeredBy: pdu });
     out.push(...applyWlans(ctx));
+    // Re-advertise stations that stayed associated through a loss, only on an unchanged profile.
+    if (parsed && 'id' in parsed && parsed.local && previous?.local && previous.radio === radio
+        && formatCapwapWlan(previous) === text) {
+      for (const grant of localGrants.values()) {
+        if (grant.wlanId === parsed.id && pushed.get(grant.port)?.wlanId === parsed.id) out.push(...onGrant(ctx, grant));
+      }
+    }
     touchRow(ctx);
     return out;
   }
@@ -884,6 +909,8 @@ export function createCapwapWtp(): Process {
   // ── station reports ──
 
   function onGrant(ctx: ProcessCtx, ev: WlanGrantEvent): Action[] {
+    if (ev.op === 'del') localGrants.delete(ev.station);
+    else if (wlans.get(ev.wlanId)?.local) localGrants.set(ev.station, ev);
     if (state !== 'run' || controller === undefined) return [];
     const report = formatCapwapStationReport({ op: ev.op, station: ev.station, bssid: ev.bssid, wlanId: ev.wlanId });
     reports++;
@@ -995,7 +1022,9 @@ export function createCapwapWtp(): Process {
       if (acName !== undefined) s.acName = acName;
       if (mgmt !== undefined) s.management = { port: mgmt.port, address: mgmt.address };
       s.targets = [...targets];
-      s.wlans = [...wlans.values()].sort((a, b) => a.id - b.id).map((w) => ({ id: w.id, ssid: w.ssid, security: w.security, vlan: w.vlan, radio: w.radio }));
+      s.wlans = [...wlans.values()].sort((a, b) => a.id - b.id).map((w) => ({ id: w.id, ssid: w.ssid, security: w.security, vlan: w.vlan, radio: w.radio,
+        ...(w.local && { switching:'local' }) }));
+      if (state !== 'run' && wlans.size > 0) s.standalone = true;
       s.radios = [...pushed.entries()].map(([port, p]) => (p.wlanId === undefined ? { port } : { port, wlanId: p.wlanId }));
       s.discoveries = discoveries;
       s.joins = joins;

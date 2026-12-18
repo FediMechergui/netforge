@@ -149,6 +149,11 @@ describe('grammar and scope', () => {
     expect(ok(matchCommand(BUILTIN_GRAMMAR, wlcIf, 'dhcp-server 192.168.20.1'))).toMatchObject({ spec: { handler: H.wlcIfDhcpServer }, args: { address: '192.168.20.1' } });
     for (const line of ['no vlan', 'no address', 'no gateway', 'no dhcp-server']) expect(ok(matchCommand(BUILTIN_GRAMMAR, wlcIf, line)).negated, line).toBe(true);
     const wlan = matchContextFor(WLC, 'config-wlan');
+    for (const prefix of ['', 'no ']) {
+      expect(ok(matchCommand(BUILTIN_GRAMMAR, wlan, prefix + 'flexconnect local-switching'))).toMatchObject({
+        spec: {handler:H.wlanLocalSwitching}, negated:prefix !== '',
+      });
+    }
     expect(ok(matchCommand(BUILTIN_GRAMMAR, wlan, 'security wpa2-psk'))).toMatchObject({ spec: { handler: H.wlanSecurity }, args: { mode: 'wpa2-psk' } });
     const pass = ok(matchCommand(BUILTIN_GRAMMAR, wlan, 'passphrase correct horse battery'));
     expect(pass).toMatchObject({ spec: { handler: H.wlanPassphrase }, args: { text: 'correct horse battery' } });
@@ -269,7 +274,7 @@ describe('grammar and scope', () => {
 
   it('lists exactly the section lines in the two new modes, and the new globals in config', () => {
     expect(tokens(help(BUILTIN_GRAMMAR, matchContextFor(WLC, 'config-wlc-if'), '').items)).toEqual(['address', 'dhcp-server', 'do', 'end', 'exit', 'gateway', 'no', 'vlan']);
-    expect(tokens(help(BUILTIN_GRAMMAR, matchContextFor(WLC, 'config-wlan'), '').items)).toEqual(['do', 'end', 'exit', 'interface', 'no', 'passphrase', 'radio', 'security', 'shutdown']);
+    expect(tokens(help(BUILTIN_GRAMMAR, matchContextFor(WLC, 'config-wlan'), '').items)).toEqual(['do', 'end', 'exit', 'flexconnect', 'interface', 'no', 'passphrase', 'radio', 'security', 'shutdown']);
     const config = tokens(help(BUILTIN_GRAMMAR, matchContextFor(WLC, 'config'), '').items);
     expect(config).toContain('wlan');
     expect(config).toContain('wlc-interface');
@@ -313,7 +318,7 @@ describe('grammar and scope', () => {
     expect(GRAMMAR.slice(wlcEnd - WLC_GRAMMAR.length, wlcEnd)).toEqual(WLC_GRAMMAR);
     expect(Object.values(WLC_HANDLERS)).toEqual([
       'config.wlc-interface', 'wlc-if.vlan', 'wlc-if.address', 'wlc-if.gateway', 'wlc-if.dhcp-server',
-      'config.wlan', 'wlan.security', 'wlan.passphrase', 'wlan.interface', 'wlan.radio', 'wlan.shutdown',
+      'config.wlan', 'wlan.security', 'wlan.passphrase', 'wlan.interface', 'wlan.radio', 'wlan.local-switching', 'wlan.shutdown',
       'config.capwap-enable', 'config.capwap-controller', 'show.capwap',
     ]);
     for (const id of Object.values(WLC_HANDLERS)) {
@@ -394,7 +399,7 @@ describe('controller interfaces: the lines each one stands for (recording contex
     const top = wlcIn(createConfigAst());
     expect(run(top, H.wlcIfVlan, { vlan: '99' }).error).toBe(MSG_NO_WLC_INTERFACE_SELECTED);
     expect(run(top, H.wlcIfAddress, { address: '192.168.99.5', mask: MASK }).error).toBe(MSG_NO_WLC_INTERFACE_SELECTED);
-    for (const id of [H.wlanSecurity, H.wlanPassphrase, H.wlanInterface, H.wlanRadio, H.wlanShutdown]) {
+    for (const id of [H.wlanSecurity, H.wlanPassphrase, H.wlanInterface, H.wlanRadio, H.wlanLocalSwitching, H.wlanShutdown]) {
       expect(run(top, id, { mode: 'open', text: 'correct horse', name: 'management', band: '5' }).error, id).toBe(MSG_NO_WLAN_SELECTED);
     }
     expect(top.configCalls).toEqual([]);

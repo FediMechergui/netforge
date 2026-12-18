@@ -174,8 +174,8 @@ export interface BssSnapshot {
   wlanId?: number;
   /** @since P2 (optional by meaning) VLAN the WLAN maps to. */
   vlan?: number;
-  /** @since P2 (optional by meaning) Present only for a centrally switched BSS. */
-  switching?: 'central';
+  /** Present for a controller-managed BSS, including a retained local assignment. */
+  switching?: 'central' | 'local';
 }
 
 export interface CellSnapshot {

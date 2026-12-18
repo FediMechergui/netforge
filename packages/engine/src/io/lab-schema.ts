@@ -676,7 +676,7 @@ function buildLabSchemas() {
       afterRestoreMs: integer(0, 300_000).optional(),
       after: after.optional(),
       settleMs: atLeastZero().optional(),
-      tunnelAt: obj({ device, tunnel: oneOf<Member<'path', 'tunnelAt'>['tunnel']>({ gre: true, ipsec: true }) }).optional(),
+      tunnelAt: obj({ device, tunnel: oneOf<Member<'path', 'tunnelAt'>['tunnel']>({ gre: true, ipsec: true, capwap: true }) }).optional(),
       ...notes,
     }),
     traffic: obj({

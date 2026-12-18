@@ -72,7 +72,7 @@
  *     tunnelledDown } }   (never a passphrase or a key tag)
  *
  * ponytail: association stays at the AP (local MAC, deviation (14)); no DHCP proxy (deviation (15)); no AP groups,
- * no FlexConnect, no roaming hand-off. APs behind one router each join under their own WTP MAC (W6, §9.2 item 22b; the
+ * no roaming hand-off. Locally switched WLANs use only the control channel. APs behind one router each join under their own WTP MAC (W6, §9.2 item 22b; the
  * W5 interim refusal of a second AP behind the same Ethernet source is gone). The data channel finds its AP by
  * address (the WTP sends no data keep-alives, so no data port is learnt).
  */
@@ -138,6 +138,7 @@ export interface CapwapAcWlan {
   /** Controller interface NAME (default `management`). */
   readonly iface: string;
   readonly radio: 'all' | '2.4' | '5' | '6';
+  readonly local?: true;
   readonly enabled: boolean;
 }
 
@@ -185,6 +186,7 @@ export function readCapwapAcWlans(config: ConfigAst): CapwapAcWlan[] {
     let iface = CAPWAP_AC_MANAGEMENT_IFACE;
     let radio: CapwapAcWlan['radio'] = 'all';
     let enabled = true;
+    let local = false;
     for (const c of n.children) {
       const a = c.args[0];
       if (c.key === 'security' && a !== undefined && (SECURITIES as readonly string[]).includes(a)) security = a as WifiSecurity;
@@ -192,8 +194,10 @@ export function readCapwapAcWlans(config: ConfigAst): CapwapAcWlan[] {
       else if (c.key === 'interface' && a !== undefined) iface = a;
       else if (c.key === 'radio' && (a === 'all' || a === '2.4' || a === '5' || a === '6')) radio = a;
       else if (c.key === 'shutdown') enabled = false;
+      else if (c.key === 'flexconnect' && a === 'local-switching') local = true;
     }
-    byId.set(id, { id, profile: n.args[1]!, ssid: n.args[2]!, security, iface, radio, enabled, ...(passphrase !== undefined ? { passphrase } : {}) });
+    byId.set(id, { id, profile: n.args[1]!, ssid: n.args[2]!, security, iface, radio, enabled,
+      ...(local && { local: true }), ...(passphrase !== undefined ? { passphrase } : {}) });
   }
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
@@ -226,6 +230,7 @@ export function capwapAcWlanView(config: ConfigAst): Record<string, unknown>[] {
     if (vlan !== undefined) v.vlan = vlan;
     v.radio = w.radio;
     v.enabled = w.enabled;
+    if (w.local) v.switching = 'local';
     return v;
   });
 }
@@ -248,7 +253,8 @@ export function capwapPushableWlans(config: ConfigAst): PushedWlan[] {
     const vlan = ifaces.get(w.iface)?.vlan;
     if (!w.enabled || vlan === undefined || !printable(w.ssid)) continue;
     const keyTag = w.security === 'open' ? 0 : passphraseTag(w.ssid, w.passphrase ?? '');
-    out.push({ id: w.id, text: formatCapwapWlan({ id: w.id, ssid: w.ssid, security: w.security, vlan, keyTag }), radio: capwapWlanRadioSelector(w.radio), ssid: w.ssid, vlan, iface: w.iface });
+    const text = formatCapwapWlan({ id: w.id, ssid: w.ssid, security: w.security, vlan, keyTag, ...(w.local && { local:true }) });
+    out.push({ id: w.id, text, radio: capwapWlanRadioSelector(w.radio), ssid: w.ssid, vlan, iface: w.iface });
   }
   return out;
 }
@@ -298,6 +304,7 @@ export function createCapwapAc(): Process {
   const radioByBssid = new Map<MacAddress, number>();
   /** The WLAN list as last read (StateView; no passphrase). */
   let wlanView: Record<string, unknown>[] = [];
+  const locallySwitched = new Set<number>();
   let tunnelledUp = 0;
   let tunnelledDown = 0;
 
@@ -492,6 +499,8 @@ export function createCapwapAc(): Process {
       mgmt = m;
     }
     wlanView = capwapAcWlanView(ctx.config);
+    locallySwitched.clear();
+    for (const w of wlanView) if (w.switching === 'local') locallySwitched.add(Number(w.id));
     if (active) out.push(...reconcileWlans(ctx));
     return out;
   }
@@ -547,6 +556,12 @@ export function createCapwapAc(): Process {
           transition(ctx, s, 'run', 'access point joined');
           writeApRow(ctx, s);
           debug(ctx, `access point ${s.name} (${s.apIp}) is running`, { ap: s.apMac, address: s.apIp });
+          // A returning dual-band AP may still serve two cached profiles. Reconcile
+          // deleted WLANs too, including a controller with no enabled WLANs left.
+          const cached = cap.fields.wlans;
+          if (typeof cached === 'string' && /^held:[1-9]\d{0,3}(,[1-9]\d{0,3})?$/.test(cached)) {
+            for (const id of cached.slice(5).split(',')) s.pushed.set(Number(id), 'held');
+          }
           out.push(...pushWlans(ctx, s, pdu.id));
           return out;
         }
@@ -680,6 +695,9 @@ export function createCapwapAc(): Process {
     }
     const station = d.fields.addr2;
     const row = clientTable(ctx)?.get(station);
+    if (row && locallySwitched.has(row.wlanId)) {
+      return [{ type:'drop', pdu, reason:'other', detail:'This WLAN is switched at the access point', port:ev.iface }];
+    }
     if (row === undefined) return [{ type: 'drop', pdu, reason: 'other', detail: `no WLAN is known for ${station}`, port: ev.iface }];
     const tunnel = tunnelPortOf(ctx);
     if (tunnel === undefined) return [{ type: 'drop', pdu, reason: 'other', detail: 'this controller has no tunnel port', port: ev.iface }];
@@ -706,7 +724,7 @@ export function createCapwapAc(): Process {
     if (typeof dst !== 'string' || typeof src !== 'string') return [{ type: 'drop', pdu, reason: 'other', detail: 'no Ethernet addresses', port }];
     const vlan = tag.fields.vid;
     const type = tag.fields.type;
-    const rows = clientTable(ctx)?.rows() ?? [];
+    const rows = (clientTable(ctx)?.rows() ?? []).filter(r => !locallySwitched.has(r.wlanId));
     const targets: { s: Session; bssid: MacAddress }[] = [];
     if (isMulticastMac(dst)) {
       const seen = new Set<string>();

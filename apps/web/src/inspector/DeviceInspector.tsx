@@ -411,6 +411,37 @@ function DeviceHeader({ device, description }: { device: DeviceSnapshot; descrip
 
 // ── overview ────────────────────────────────────────────────────────────────
 
+/** Show applied profiles by radio. The controller can offer more profiles than the AP can serve. */
+function WirelessForwarding({ device }: { device: DeviceSnapshot }) {
+  const ap = device.processes.find(p => p.process === 'capwap-wtp')?.state;
+  if (!ap?.enabled) return null;
+  const wlans = (ap.wlans ?? []) as { id: number; ssid: string; vlan: number; switching?: 'local' }[];
+  const radios = (ap.radios ?? []) as { port: string; wlanId?: number }[];
+  const status = ap.standalone ? 'Standalone' : ap.state === 'run' ? 'Connected' : 'Joining';
+  return (
+    <section className="insp-section" aria-label="Wireless forwarding">
+      <div className="panel-title">Wireless forwarding</div>
+      <dl className="kv">
+        <dt>Controller</dt>
+        <dd>{status}{ap.state === 'run' && typeof ap.acName === 'string' && ' · ' + ap.acName}</dd>
+        {radios.map(radio => {
+          const wlan = wlans.find(w => w.id === radio.wlanId);
+          return wlan && (
+            <Fragment key={radio.port}>
+              <dt>{radio.port}</dt>
+              <dd>
+                <div className="mono">{wlan.ssid}</div>
+                <div>{wlan.switching === 'local' ? 'Local' : 'Central · CAPWAP'} · VLAN {wlan.vlan}</div>
+              </dd>
+            </Fragment>
+          );
+        })}
+      </dl>
+      {ap.standalone === true && <div className="insp-note">The AP keeps local WLANs active while it searches for its controller.</div>}
+    </section>
+  );
+}
+
 function OverviewTab({ device, model }: { device: DeviceSnapshot; model: DeviceModel | undefined }) {
   const now = useTickNow();
   const snapshotNow = useStore((s) => s.snapshot?.now ?? 0);
@@ -429,6 +460,7 @@ function OverviewTab({ device, model }: { device: DeviceSnapshot; model: DeviceM
 
   return (
     <>
+      <WirelessForwarding device={device} />
       <section className="insp-section">
         <dl className="kv">
           <dt>Category</dt>

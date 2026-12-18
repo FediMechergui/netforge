@@ -286,7 +286,8 @@ describe('WlcPanel rendering', () => {
 
   it('WLANs: the list and the editor on the first WLAN, which keeps its stored passphrase', () => {
     const t = text(render('wlans'));
-    expect(t).toContain('1 STAFF LabNet WPA2 personal STAFF-IF Every radio ● yes');
+    expect(t).toContain('1 STAFF LabNet WPA2 personal STAFF-IF Every radio Central ● yes');
+    expect(t).toContain('The access point tunnels client traffic to the controller over CAPWAP.');
     expect(t).toContain('WLAN 1');
     expect(t).toContain('A passphrase is stored; leave this empty to keep it.');
     expect(t).toContain('+ Add a WLAN');
@@ -296,11 +297,20 @@ describe('WlcPanel rendering', () => {
     expect(html).toMatch(/<option value="STAFF-IF" selected="">STAFF-IF \(VLAN 20\)<\/option>/);
   });
 
+  it('WLANs: shows a locally switched WLAN and explains its uplink requirement', () => {
+    const local = { ...WLC, runningConfig: WLC.runningConfig.replace('wlan 1 STAFF LabNet', 'wlan 1 STAFF LabNet\n flexconnect local-switching') };
+    const html = render('wlans', local);
+    expect(text(html)).toContain('1 STAFF LabNet WPA2 personal STAFF-IF Every radio Local ● yes');
+    expect(text(html)).toContain('Allow that VLAN on its uplink.');
+    expect(html).toContain('<option value="local" selected="">Local · FlexConnect</option>');
+    expect(html).not.toContain('lab-passphrase');
+  });
+
   it('WLANs: a controller without WLANs opens a new one on the management interface', () => {
     const bare = { ...WLC, runningConfig: WLC.runningConfig.replace(/wlan 1 STAFF LabNet[\s\S]*?!\n/, '') };
     expect(wlanFormsFrom(bare.runningConfig)).toEqual([]);
     const t = text(render('wlans', bare));
-    expect(t).toContain('No WLAN yet');
+    expect(t).toContain('Create a WLAN to offer a network on the joined access points.');
     expect(t).toContain('New WLAN');
     expect(t).toContain('Create the WLAN');
     expect(render('wlans', bare)).toContain('value="1"');

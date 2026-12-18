@@ -449,7 +449,7 @@ export type LabAssertion = (
       afterRestoreMs?: number;
       after?: readonly LabFault[];
       settleMs?: number;
-      tunnelAt?: { device: string; tunnel: 'gre' | 'ipsec' };
+      tunnelAt?: { device: string; tunnel: 'gre' | 'ipsec' | 'capwap' };
     }
   /** @since P3 [S20] Generated flows run in the clone for `runMs`; each expectation reads the receiver's `flows` row. */
   | {

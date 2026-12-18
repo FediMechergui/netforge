@@ -32,6 +32,16 @@ function recovery(task: string, text: string, ...requires: string[]): EncorObjec
 
 export const ENCOR_OBJECTIVES: readonly EncorObjective[] = [
   ...([
+    ['trunk', 'Verify an AP management path and a restricted trunk for local data.', 'fabric.transport'],
+    ['local', 'Bridge the branch WLAN locally and verify the client path bypasses the controller.', 'wireless.trunk'],
+    ['central', 'Identify a centrally switched echo request inside CAPWAP at the controller.', 'wireless.trunk'],
+    ['standalone', 'Verify a local service through controller echo loss and isolate the central failure.', 'wireless.local', 'wireless.central'],
+    ['restore', 'Verify both client paths after the AP rejoins the controller.', 'wireless.standalone'],
+  ] as const).map(([task, text, ...prerequisites]): EncorObjective => ({
+    id:'P5.ENCOR.wireless.' + task, course:'encor', lesson:'encor-wireless', lab:'encor-wireless',
+    task, text, prerequisites:prerequisites.map(id => 'P5.ENCOR.' + id), fidelity:'simulated',
+  })),
+  ...([
     ['overlay', 'mapping', 'Use an EVPN MAC/IP route to locate a moved host.', 'provider.service'],
     ['overlay', 'segment', 'Read the VNI selected by an ingress attachment.', 'overlay.mapping'],
     ['overlay', 'isolation', 'Diagnose a missing egress segment with overlapping tenant addresses.', 'overlay.segment'],

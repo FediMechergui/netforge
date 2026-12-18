@@ -27,10 +27,13 @@ export async function checkConsoleLabs(labs) {
       await page.getByRole('button', { name: new RegExp(lab.title, 'i') }).click();
       await page.getByRole('button', { name: 'Open the lab', exact: true }).click();
       const check = page.getByRole('button', { name: 'Check my work', exact: true });
+      const idle = page.getByRole('group', { name: 'Playback', exact: true }).getByRole('button', { name: 'Run to idle' });
+      if (lab.settleAtEntry) await idle.click();
       await check.click();
       const initial = lab.initialPoints ?? 0;
-      await page.getByText(`Checked: ${initial} of 100 points.`, { exact: true }).waitFor();
-      const idle = page.getByRole('group', { name: 'Playback', exact: true }).getByRole('button', { name: 'Run to idle' });
+      const score = page.getByText(/^Checked: \d+ of 100 points\.$/);
+      await score.waitFor();
+      assert.equal(await score.innerText(), `Checked: ${initial} of 100 points.`);
       if (await idle.isEnabled()) await idle.click();
       for (const [name, commands] of Object.entries(lab.commands)) {
         const tree = page.locator(`[role=treeitem][data-key="d:${name.toLowerCase()}"]`);

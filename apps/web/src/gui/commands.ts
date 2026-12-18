@@ -579,6 +579,11 @@ export function wlanLines(next: WlanForm, previous?: WlanForm): Token[][] {
   if (next.radio !== (previous?.radio ?? 'all')) {
     out.push(next.radio === 'all' ? [['no', 'radio'], ['radio', 'radio']] : [['radio', 'radio'], [next.radio, 'radio']]);
   }
+  if (!!next.local !== !!previous?.local) {
+    const line: Token[] = [['flexconnect','local'], ['local-switching','local']];
+    if (!next.local) line.unshift(['no','local']);
+    out.push(line);
+  }
   if (admin === 'up') out.push([['no', 'enabled'], ['shutdown', 'enabled']]);
   return out;
 }

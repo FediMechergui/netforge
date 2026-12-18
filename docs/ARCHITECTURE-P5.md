@@ -108,6 +108,16 @@ Every protocol lab must reject at least one plausible wrong answer that preserve
 
 ## Current implementation evidence
 
+### ENT-09 branch wireless — 2026-12-18
+
+`encor-wireless` puts two personal WPA2 profiles on a dual-band lightweight AP. The learner configures an 802.1Q trunk and selects the forwarding mode per WLAN. The distinction between controller-connected and standalone local service follows the [Cisco FlexConnect branch deployment guide](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/technical-reference/cat-9800-flexconnect-branch-deployment-guide-og.pdf) and [Cisco guidance on local authentication](https://www.cisco.com/c/en/us/support/docs/wireless/wireless-lan-controller-software/226597-configure-local-authentication-on.html).
+
+The AP uses its existing untagged management interface and tags locally switched traffic for the controller interface VLAN. It reports stations on both WLANs. Only centrally switched data uses the CAPWAP tunnel. The AP overview lists the actual assignments on each radio. The lab uses a wired ICMP responder to represent a printer.
+
+The five checks cover trunk membership and join, local forwarding, tunneled forwarding, standalone reachability and recovery. A `path` assertion can require CAPWAP at a receiver. Isolated checks bring down the switch port toward the controller, advance 135 simulated seconds for loss detection and allow 90 seconds after restoration. Both recovered paths are traced. Switching both WLANs locally loses the central, standalone and recovery tasks.
+
+The teaching model serves the lowest eligible WLAN on each radio. It retains active local profiles in RAM while searching, reconciles changed or deleted profiles on rejoin and clears them on a cold boot. The `flexconnect local-switching` configuration line and compact profile and rejoin messages are NetForge conventions. The lab does not model a vendor policy tag hierarchy, full DTLS, remote AAA fallback, roaming or multiple simultaneous SSIDs on one radio.
+
 ### ENT-09 overlay and campus fabric models — 2026-12-18
 
 `encor-overlay-model` follows a known unicast frame at two sites with overlapping tenant addresses. A type 2 EVPN MAC/IP route supplies a remote VTEP. The attachment selects the local bridge domain. The VXLAN header carries its VNI and the underlay routes the outer packet. The receiving VTEP discards an unbound VNI even when another tenant has the same MAC and IP. The exercise uses globally assigned VNIs and the default VXLAN destination port. See [RFC 8365](https://www.rfc-editor.org/rfc/rfc8365.html) and [RFC 7348 §5](https://www.rfc-editor.org/rfc/rfc7348.html#section-5).

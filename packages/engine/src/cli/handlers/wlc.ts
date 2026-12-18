@@ -445,6 +445,8 @@ const wlanRadio = onWlan((ctx, args, negate) => {
 /** `shutdown` / `no shutdown` inside a WLAN. */
 const wlanShutdown = onWlan((ctx, _args, negate) => outcomeOf(ctx.config(['shutdown'], negate)));
 
+const wlanLocalSwitching = onWlan((ctx, _args, negate) => outcomeOf(ctx.config(['flexconnect', 'local-switching'], negate)));
+
 // ── lightweight access point ────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -551,6 +553,7 @@ export const wlcHandlers: Readonly<Record<string, CommandHandler>> = {
   [P2_HANDLERS.wlanPassphrase]: wlanPassphrase,
   [P2_HANDLERS.wlanInterface]: wlanInterface,
   [P2_HANDLERS.wlanRadio]: wlanRadio,
+  [P2_HANDLERS.wlanLocalSwitching]: wlanLocalSwitching,
   [P2_HANDLERS.wlanShutdown]: wlanShutdown,
   [P2_HANDLERS.configCapwapEnable]: capwapEnable,
   [P2_HANDLERS.configCapwapController]: capwapController,

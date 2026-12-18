@@ -82,7 +82,7 @@ interface PathPlan {
   readonly toAddress?: string;
   readonly via: readonly DeviceId[];
   readonly notVia: readonly DeviceId[];
-  readonly tunnelAt?: { readonly device: DeviceId; readonly tunnel: 'gre' | 'ipsec' };
+  readonly tunnelAt?: { readonly device: DeviceId; readonly tunnel: 'gre' | 'ipsec' | 'capwap' };
 }
 
 /** `text` as an address of `family` in canonical form, else undefined. */
@@ -129,7 +129,7 @@ export function checkPath(sim: Simulation, host: CloneHost, a: PathAssertion): C
   plan.notVia = notVia.ids;
   if (a.tunnelAt !== undefined) {
     const tunnel: unknown = a.tunnelAt.tunnel;
-    if (tunnel !== 'gre' && tunnel !== 'ipsec') return fail(`"${String(tunnel)}" is not a tunnel a path check knows; use gre or ipsec.`);
+    if (tunnel !== 'gre' && tunnel !== 'ipsec' && tunnel !== 'capwap') return fail(`Unknown tunnel "${String(tunnel)}". Use gre, ipsec or capwap.`);
     const d = deviceNamed(sim, a.tunnelAt.device);
     if (d === undefined) return noDevice(a.tunnelAt.device);
     plan.tunnelAt = { device: d.id, tunnel };

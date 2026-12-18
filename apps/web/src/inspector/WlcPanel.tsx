@@ -569,8 +569,8 @@ function WlansPage({ device }: { device: DeviceSnapshot }) {
     <>
       <section className="insp-section">
         <p className="insp-note">
-          A WLAN is a network the access points offer. Its clients reach the wired network through the controller
-          interface it names, in that interface&apos;s VLAN.
+          The interface sets the client VLAN. Switching determines where traffic enters that VLAN, at the
+          controller for Central or at the access point for Local.
         </p>
         <table className="table compact">
           <caption className="dim">WLANs of this controller.</caption>
@@ -582,6 +582,7 @@ function WlansPage({ device }: { device: DeviceSnapshot }) {
               <th scope="col">Security</th>
               <th scope="col">Interface</th>
               <th scope="col">Radios</th>
+              <th scope="col">Switching</th>
               <th scope="col">Offered</th>
               <th scope="col">Actions</th>
             </tr>
@@ -589,7 +590,7 @@ function WlansPage({ device }: { device: DeviceSnapshot }) {
           <tbody>
             {wlans.length === 0 ? (
               <tr>
-                <td colSpan={8}>No WLAN yet: access points offer no network until one is added.</td>
+                <td colSpan={9}>Create a WLAN to offer a network on the joined access points.</td>
               </tr>
             ) : (
               wlans.map((w) => (
@@ -602,6 +603,7 @@ function WlansPage({ device }: { device: DeviceSnapshot }) {
                   <td>{WIFI_SECURITY_LABELS[w.security]}</td>
                   <td className="mono">{w.iface}</td>
                   <td>{WLAN_RADIO_LABELS[w.radio]}</td>
+                  <td>{w.local ? 'Local' : 'Central'}</td>
                   <td>
                     <span aria-hidden="true">{w.enabled ? '● ' : '■ '}</span>
                     {w.enabled ? 'yes' : 'no (shut down)'}
@@ -707,6 +709,20 @@ function WlansPage({ device }: { device: DeviceSnapshot }) {
                     </option>
                   );
                 })}
+              </select>
+            )}
+          </SettingsField>
+          <SettingsField label="Switching" error={fieldError(submit, 'local')}
+            hint={draft.local ? 'The access point bridges traffic onto the mapped VLAN. Allow that VLAN on its uplink. Local service can continue during controller loss.' : 'The access point tunnels client traffic to the controller over CAPWAP.'}>
+            {({id,describedBy,invalid}) => (
+              <select id={id} className="select" value={draft.local ? 'local' : 'central'}
+                aria-describedby={describedBy} aria-invalid={invalid}
+                onChange={e => {
+                  submit.clearField('local');
+                  form.update(d => ({...d, local:e.target.value === 'local'}));
+                }}>
+                <option value="central">Central · CAPWAP</option>
+                <option value="local">Local · FlexConnect</option>
               </select>
             )}
           </SettingsField>
