@@ -113,6 +113,9 @@ export type ProtoName =
   | 'snmp'
   /** @since P4 SEC-11 IPv4 passive FTP control records. */
   | 'ftp'
+  /** @since P4 SEC-11 PPP over Ethernet. Discovery and session frames use separate EtherTypes. */
+  | 'pppoe-discovery'
+  | 'pppoe-session'
   | (string & {});
 
 export type FieldValue = number | string | boolean | Uint8Array | null;

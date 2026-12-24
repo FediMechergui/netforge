@@ -363,6 +363,8 @@ export type ProcessRequest =
    * settleStatics once, sends no decision event, and emits one `ip routing` debug line per installed-row change.
    */
   | { kind: 'ipv4.routes'; owner: ProcessName; rows: readonly RouteRow[] }
+  | { kind: 'ipv4.ipcp'; iface: PortId; address?: Ipv4Address }
+  | { kind: 'pppoe.reset'; iface: PortId }
   /**
    * @since P3 any → ipv4: register (replace) the owner's RIB watch (D8); answered at once and on every change by
    * ProcessEvent `ipv4.ribChanged` to the owner only. `keys` = exact RIB keys ('0.0.0.0/0'); `lpm` = addresses whose

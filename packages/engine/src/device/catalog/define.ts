@@ -262,8 +262,14 @@ export const P3_ROLE_EGRESS_OWNER: Readonly<Partial<Record<PortRole, ProcessName
 
 /** @since P3 The process that owns egress of `role` (ROLE_EGRESS_OWNER, then P3_ROLE_EGRESS_OWNER); undefined when none. */
 export function roleEgressOwner(role: PortRole): ProcessName | undefined {
+  if (role === 'pppoe') return 'ppp';
   return ROLE_EGRESS_OWNER[role] ?? P3_ROLE_EGRESS_OWNER[role];
 }
+
+export const PPPOE_FAMILIES: readonly VirtualFamilySpec[] = Object.freeze([
+  Object.freeze({family:'Dialer', short:'Di', role:'pppoe', min:0, max:255, defaultAdminUp:true} as const),
+  Object.freeze({family:'Virtual-Access', short:'Vi', role:'pppoe', min:1, max:255, defaultAdminUp:true} as const),
+]);
 
 /**
  * @since P3 [S18] Tunnel interfaces of a routing model (D17, §3.10): `interface Tunnel<n>`, short `Tu`, 0–2147483647,
@@ -431,6 +437,7 @@ export function deriveTables(processes: readonly ProcessName[], capabilities: re
     for (const t of PROCESS_TABLES[p] ?? []) add(t);
     if (stage === undefined) continue;
     for (const row of STAGED_PROCESS_TABLES) {
+      if (row.excludes && capabilities.includes(row.excludes)) continue;
       if (row.process === p && stageIncluded(row.since, stage) && capabilities.includes(row.requires)) for (const t of row.tables) add(t);
     }
   }
@@ -783,7 +790,10 @@ export function defineModel(input: ModelInput, stage: BuildStage, modules: reado
   const baseFamilies = input.virtualFamilies ?? withModuleSwitchFamilies(capabilities, slots, deriveVirtualFamilies(capabilities), modules);
   const p2Families = p2 ? withControllerFamilies(capabilities, withManagedSwitchFamilies(capabilities, baseFamilies)) : baseFamilies;
   // P3 [S18]: the Tunnel family of routing models, at stage P3 only
-  const virtualFamilies = p3 ? withTunnelFamily(capabilities, p2Families) : p2Families;
+  const p3Families = p3 ? withTunnelFamily(capabilities, p2Families) : p2Families;
+  const virtualFamilies = stageIncluded('P4', stage) && processes.includes('ppp') && capabilities.includes('routing') && !capabilities.includes('nat-gateway')
+    ? [...p3Families, ...PPPOE_FAMILIES.filter(f => !p3Families.some(existing => existing.family === f.family))]
+    : p3Families;
   const moduleProcesses = moduleReachableProcesses(capabilities, slots, processes, stage, modules, cli);
   const tags: string[] = [];
   for (const t of input.tags ?? []) {

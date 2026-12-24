@@ -208,7 +208,7 @@ export function createVirtualPortState(family: VirtualFamilySpec, n: number, mac
     mac: portMac(macBase, 0),
     adminUp: family.defaultAdminUp,
     operUp: false,
-    mtu: DEFAULT_MTU,
+    mtu: family.role === 'pppoe' ? 1492 : DEFAULT_MTU,
     counters: emptyCounters(),
     l3: {},
     tx: { busyUntil: 0, queue: 0 },
@@ -543,6 +543,7 @@ export interface VirtualOperLookups {
    * undefined when there is none. Without the lookup every tunnel port is down (`TUNNEL_NO_ROW_REASON`).
    */
   readonly tunnelState?: (port: PortId) => TunnelOperState | undefined;
+  readonly broadbandUp?: (port: PortId) => boolean;
 }
 
 /** The only VLAN served by SVIs in P0.5 (VLANs arrive in P2). */
@@ -603,6 +604,8 @@ export function evaluateVirtualOper(
       return { up: true };
     }
     // P3 [S18] (D17): the tunnel's line protocol is the tunnel owner's `tunnels` row
+    case 'pppoe':
+      return lookups?.broadbandUp?.(port.id) ? { up:true } : { up:false, reason:'parent-down' };
     case 'tunnel': {
       const row = lookups?.tunnelState?.(port.id);
       if (row?.state === 'up') return { up: true };

@@ -70,6 +70,7 @@ export const LINK_FIELDS: Readonly<Record<string, LinkField>> = Object.freeze({
   // P3 (ARCHITECTURE-P3 §2.3): the approved items' selectors
   gre: Object.freeze({ field: 'protocolType', space: 'ethertype' }), // [S18]
   ppp: Object.freeze({ field: 'protocol', space: 'ppp.proto' }), // [S19]
+  'pppoe-session': Object.freeze({ field: 'protocol', space: 'ppp.proto' }),
 });
 
 const FORWARD = new Map<DispatchSpace, Map<number, ProtoName>>();

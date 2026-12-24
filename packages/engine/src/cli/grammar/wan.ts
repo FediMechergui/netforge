@@ -109,7 +109,7 @@ const TUNNEL_PORT = { roles: TUNNEL_ROLES, mismatch: MSG_NOT_TUNNEL };
  * finding 3).
  */
 export const MSG_PPP_PORT = '% PPP settings apply to serial WAN interfaces only.';
-const PPP_PORT = { kinds: ['serial'], roles: ['wan'], mismatch: MSG_PPP_PORT } as const;
+const PPP_PORT = { kinds: ['serial','virtual'], roles: ['wan','pppoe'], mismatch: MSG_PPP_PORT } as const;
 
 const TUNNEL_LINE = {
   mode: 'config-if',
@@ -198,7 +198,8 @@ export const WAN_GRAMMAR: readonly CommandSpec[] = Object.freeze<CommandSpec[]>(
   {
     ...TUNNEL_LINE,
     path: ['ip', 'tcp', 'adjust-mss', '<bytes>'],
-    help: 'Lower the segment size TCP connections through this tunnel agree on',
+    portRequires:{roles:['tunnel','pppoe'], mismatch:'Select a tunnel or PPPoE interface.'},
+    help: 'Lower the segment size TCP connections through this interface agree on',
     args: { bytes: intArg('Maximum segment size in bytes', ADJUST_MSS_MIN, ADJUST_MSS_MAX) },
     handler: H.ifIpTcpAdjustMss,
     objectives: ['CCNA3.wan.6'],

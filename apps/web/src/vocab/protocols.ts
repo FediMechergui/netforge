@@ -134,6 +134,8 @@ export const PROTOCOL_VOCAB: Readonly<Record<KnownProto, ProtocolVocab>> = Objec
   tftp: entry('tftp', 'TFTP', 'TF', 'capsule', 'accent', 'application', 'P3c', 'A simple file transfer, used to back up configurations and copy images.'),
   snmp: entry('snmp', 'SNMP', 'SN', 'capsule', 'yellow', 'application', 'P3c', 'Management requests, answers and alerts between a manager and a device.'),
   ftp: entry('ftp', 'FTP', 'FT', 'capsule', 'accent', 'application', 'P4', 'File Transfer Protocol. The control session negotiates a separate connection for file data.'),
+  'pppoe-discovery': entry('pppoe-discovery', 'PPPoE discovery', 'PD', 'hexagon', 'accent', 'link', 'P4', 'A subscriber selects an access concentrator and opens or closes an Ethernet session.'),
+  'pppoe-session': entry('pppoe-session', 'PPPoE session', 'PS', 'hexagon', 'yellow', 'link', 'P4', 'The Ethernet session carries a PPP control message or a network packet.'),
 });
 
 /** Known protocol names in table order. */

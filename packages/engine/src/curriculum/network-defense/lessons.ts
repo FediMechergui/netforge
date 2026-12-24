@@ -166,6 +166,17 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
     ],
   },
   {
+    id: 'network-defense-broadband',
+    title: 'Access and file transfer',
+    summary: 'Follow a broadband connection from discovery to a complete file transfer.',
+    lessons: [{
+      id: 'network-defense-service-transfer',
+      title: 'Why does sign-in work when the download stalls?',
+      outcome: 'Connect a remote library, fit TCP segments into the access link and verify a read-only file transfer after a disconnect.',
+      theory: '', lab: 'def-service-transfer', estimatedMinutes: 35, topic: 'Access and file transfer',
+    }],
+  },
+  {
     id: 'network-defense-final',
     title: 'Defense capstone',
     summary: 'Recover a branch service, contain an incident and measure what still reaches the server.',

@@ -102,6 +102,7 @@ import type { IpsecTunnelCounters, RouteRow, Table, TunnelDownReason, TunnelRow 
 import type { ProcessEvent } from '../contracts/transport.js';
 import { SEC, type SimTime } from '../contracts/time.js';
 import { configTextLinesOf } from '../cli/config-text.js';
+import { adjustWanMss } from './wan-mss.js';
 import { ESP_NEXT_HEADER_IPV4, espIcvKeyMatches } from '../pdu/codecs/esp.js';
 
 const NAME = 'gre';
@@ -582,13 +583,7 @@ export function createGre(): Process {
 
   /** `ip tcp adjust-mss`: clamp the MSS option of a TCP SYN (both directions). */
   function clampMss(ctx: ProcessCtx, pdu: Pdu, port: PortId, mss: number | undefined): void {
-    if (mss === undefined) return;
-    const tcp = pdu.layer('tcp');
-    const flags = tcp?.fields.flags;
-    const cur = tcp?.fields.mss;
-    if (typeof flags !== 'string' || !flags.includes('S') || typeof cur !== 'number' || cur <= mss) return;
-    ctx.mutate(pdu, 'tcp.mss', mss, 'Other', `ip tcp adjust-mss ${mss} on ${port}`);
-    countersOf(port).mssClamped++;
+    if (adjustWanMss(ctx,pdu,port,mss)) countersOf(port).mssClamped++;
   }
 
   /** Head (§3.10 step 2): wrap and hand to ipv4, or the D15 fallback. */

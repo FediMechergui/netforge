@@ -8,7 +8,7 @@ const user = wordArg('Simulated account name', {pattern: '[A-Za-z0-9_.-]{1,48}',
 const password = wordArg('Disposable training password visible in simulated packets', {maxLength: 64});
 const server = ipv4Arg('FTP server IPv4 address');
 const file = wordArg('A flat file name', {maxLength: 255});
-const base = {mode: 'user-exec', privilege: 15, grammars: HOST_ONLY, since: 'P4', objectives: ['P4.ND.transfer.ftp']} as const;
+const base = {mode: 'user-exec', privilege: 15, grammars: HOST_ONLY, since: 'P4', objectives: ['P4.ND.transfer.service','P4.ND.transfer.download']} as const;
 const serve = {...base, requiresAnyProcess: ['ftp-server']} as const;
 const client = {...base, requiresAnyProcess: ['ftp-client'], handler: FTP_HANDLERS.ftpTransfer} as const;
 

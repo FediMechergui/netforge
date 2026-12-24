@@ -76,7 +76,7 @@ describe('staged.world P3 test-only data equals the contract (the W4 and W6 flip
     for (const [daemon, tables] of Object.entries(P3_PROCESS_TABLES)) expect([daemon, PROCESS_TABLES[daemon]]).toEqual([daemon, tables]);
     for (const daemon of P3_DAEMONS) expect([daemon, PROCESS_TABLES[daemon]]).toEqual([daemon, P3_PROCESS_TABLES[daemon]]);
     expect(PROCESS_TABLES[W6_DAEMON]).toEqual(['script-runs']);
-    expect(P3_STAGED_PROCESS_TABLES).toEqual(STAGED_PROCESS_TABLES.filter((row) => row.since !== 'P3c'));
+    expect(P3_STAGED_PROCESS_TABLES).toEqual(STAGED_PROCESS_TABLES.filter((row) => row.since === 'P3'));
   });
 
   it('the staged derivations equal the real ones at stage P3 for every real model', () => {

@@ -124,13 +124,12 @@ function removeInterface(ctx: CommandCtx, name: PortId, existing: PortView | und
 
 /**
  * @since P3 [S18] Whether a canonical name (the parser resolves `Tu0` / `tunnel0` to `Tunnel0`) is an instance of one
- * of the model's own `tunnel`-role virtual families (ARCHITECTURE-P3 §3.10 step 1, §3.13, §5.7 `interface Tunnel<n>`).
- * The Tunnel family is not a PORT_FAMILIES entry, so `isVirtualInterfaceName` does not know it; limiting this to the
- * tunnel role keeps every P2 virtual family (Port-channel) answered exactly as before. The range is checked by
- * `ensureVirtualPort`.
+ * of the model's tunnel or PPPoE families. These families are model-specific.
+ * The device checks the number range when creating the port.
  */
-function isTunnelFamilyName(ctx: CommandCtx, name: string): boolean {
-  return parseVirtualPortName(ctx.model, name)?.family.role === 'tunnel';
+function isAccessOrTunnelName(ctx: CommandCtx, name: string): boolean {
+  const role = parseVirtualPortName(ctx.model, name)?.family.role;
+  return role === 'tunnel' || role === 'pppoe';
 }
 
 /**
@@ -145,7 +144,7 @@ const iface: CommandHandler = (ctx, args, negate) => {
   if (existing === undefined) {
     // P2 (D11): a subinterface name (`g0/0.10`) is creatable too; the device resolves and refuses it itself.
     // P3 [S18]: so is an instance of the model's Tunnel family (W4b fix: the shipped catalog carries it since the flip).
-    if (!isVirtualInterfaceName(raw) && !isSubinterfaceName(raw) && !isTunnelFamilyName(ctx, raw)) return { error: MSG_UNKNOWN_INTERFACE };
+    if (!isVirtualInterfaceName(raw) && !isSubinterfaceName(raw) && !isAccessOrTunnelName(ctx, raw)) return { error: MSG_UNKNOWN_INTERFACE };
     const created = ctx.device.ensureVirtualPort(raw);
     if (!created.ok) return { error: cliError(created.error) };
     port = created.port;

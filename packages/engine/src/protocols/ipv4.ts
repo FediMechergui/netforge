@@ -245,12 +245,14 @@ export const IPV4_HANDLES: readonly DemuxSelector[] = Object.freeze([
   Object.freeze({ layer: 'ppp', ethertype: PPP_PROTO.ipv4, roles: Object.freeze(['wan'] as PortRole[]) }),
   // ── end [S19] ──
   // ── [S18] the tunnel tail ──
-  Object.freeze({ layer: 'ipv4', roles: Object.freeze(['tunnel'] as PortRole[]) }),
+  Object.freeze({ layer: 'ipv4', roles: Object.freeze(['tunnel', 'pppoe'] as PortRole[]) }),
   // ── end [S18] ──
 ]) as readonly DemuxSelector[];
 
 /** A configured or leased interface address, applied while the port is L3 and installed while it is also up. */
 interface IfaceAddress {
+  /** Only an address installed by IPCP may be withdrawn by a late session close. */
+  ipcp?: true;
   address: Ipv4Address;
   prefixLen: number;
   /** `setPortL3` carries this address. */
@@ -826,7 +828,7 @@ export function createIpv4(): Process {
 
   // ── address configuration ─────────────────────────────────────────────────
 
-  function setAddress(ctx: ProcessCtx, port: PortId, address: string, mask: string): Action[] {
+  function setAddress(ctx: ProcessCtx, port: PortId, address: string, mask: string, ipcp = false): Action[] {
     const prefixLen = maskToPrefixLen(mask);
     if (!isIpv4(address) || prefixLen === null) {
       debug(ctx, CAT_ROUTING, `ignored ip address ${address} ${mask} on ${port}: invalid address or non-contiguous mask`, { port, address, mask });
@@ -847,6 +849,7 @@ export function createIpv4(): Process {
     const previous = interfaces.get(port);
     if (previous && previous.installed) removeConnected(ctx, port, previous, 'replaced');
     const entry: IfaceAddress = { address, prefixLen, applied: false, installed: false };
+    if (ipcp) entry.ipcp = true;
     interfaces.set(port, entry);
     debug(ctx, CAT_ROUTING, `interface ${port} address ${address}/${prefixLen}`, { port, address, prefixLen });
     return reconcile(ctx, port, portUp(ctx, port));
@@ -1806,6 +1809,9 @@ export function createIpv4(): Process {
     if (ifacePort !== undefined && line[1] === 'address') {
       if (delta.op === 'set') {
         if (line[2] === 'dhcp' && line.length === 3) return setDhcp(ctx, ifacePort);
+        if (line[2] === 'negotiated' && ifacePort.startsWith('Dialer')) {
+          return interfaces.get(ifacePort)?.ipcp ? [] : unsetAddress(ctx, ifacePort);
+        }
         if (line.length < 4) return [];
         return setAddress(ctx, ifacePort, line[2]!, line[3]!);
       }
@@ -1841,6 +1847,10 @@ export function createIpv4(): Process {
         return routeRequest(ctx, req);
       case 'ipv4.lease':
         return req.op === 'bind' ? bindLease(ctx, req) : unbindLease(ctx, req);
+      case 'ipv4.ipcp':
+        if (!req.iface.startsWith('Dialer')) return [];
+        if (req.address) return setAddress(ctx, req.iface, req.address, '255.255.255.255', true);
+        return interfaces.get(req.iface)?.ipcp ? unsetAddress(ctx, req.iface) : [];
       case 'ipv4.resume': {
         const ip = req.pdu.layer('ipv4');
         if (!ip) return [drop(ctx, req.pdu, 'other', 'ipv4.resume without an IPv4 header', req.inPort)];

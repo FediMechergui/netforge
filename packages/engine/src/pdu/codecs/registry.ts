@@ -91,6 +91,7 @@ import { ikev2Codec } from './ikev2.js'; // [C13]
 import { ospf6Codec, ospf6LsaCodec } from './ospf6.js'; // P3c [S6]
 import { tftpCodec } from './tftp.js'; // P3c [S29]
 import { ftpCodec } from './ftp.js';
+import { pppoeDiscoveryCodec, pppoeSessionCodec } from './pppoe.js';
 import { snmpCodec } from './snmp.js'; // P3c [S33] [C23]
 import { linkFieldFill } from './dispatch.js';
 
@@ -159,6 +160,8 @@ export const CODECS: Map<ProtoName, Codec> = new Map<ProtoName, Codec>([
   [tftpCodec.proto, tftpCodec], // [S29]
   [snmpCodec.proto, snmpCodec], // [S33] [C23]
   [ftpCodec.proto, ftpCodec],
+  [pppoeDiscoveryCodec.proto, pppoeDiscoveryCodec],
+  [pppoeSessionCodec.proto, pppoeSessionCodec],
 ]);
 
 /** Codec for `proto`, or undefined when nothing is registered under that name. */

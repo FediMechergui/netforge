@@ -364,7 +364,7 @@ describe('[S6] OSPFv3 codec (RFC 5340 bytes) and IPv6 next header 89', () => {
 
   it('declares the ospf6 and ospf6-lsa tables at P3c, and every decoded field is a name of its table', () => {
     expect(Object.values(PROTO_FIELDS).filter((t) => t.since === 'P3c').map((t) => t.proto)).toEqual(['ospf6', 'ospf6-lsa', 'tftp', 'snmp']); // W1b appends tftp and snmp
-    expect([...CODECS.keys()].slice(-4)).toEqual(['ospf6', 'ospf6-lsa', 'tftp', 'snmp']);
+    expect([...CODECS.keys()].filter(proto => PROTO_FIELDS[proto]?.since === 'P3c')).toEqual(['ospf6', 'ospf6-lsa', 'tftp', 'snmp']);
     const frames: [Uint8Array, string][] = [
       [bytesOf(IPV6_HELLO6), 'ipv6'], [bytesOf(LSU6), 'ospf6'], [bytesOf(DBD6), 'ospf6'], [bytesOf(LSR6), 'ospf6'],
       [bytesOf(LSU_SUMMARIES), 'ospf'], [bytesOf(HELLO_SIMPLE), 'ospf'], [bytesOf(HELLO_MD5_BODY + HELLO_MD5_DIGEST), 'ospf'],

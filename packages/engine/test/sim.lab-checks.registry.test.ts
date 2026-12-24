@@ -70,6 +70,7 @@ const KINDS: { readonly [K in LabAssertion['kind']]: true } = {
   convergence: true,
   packetSeen: true,
   webRequest: true,
+  ftpTransfer: true,
   captureStream: true,
   captureFlow: true,
   captureIpfix: true,

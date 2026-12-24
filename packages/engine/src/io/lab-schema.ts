@@ -813,6 +813,19 @@ function buildLabSchemas() {
     responseContains: line.min(1).max(512).optional(),
     ...notes,
   });
+  const transferFile = line.min(1).max(255).regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/);
+  const ftpTransfer = obj({
+    kind: z.literal('ftpTransfer'),
+    from: device, server: device,
+    user: line.min(1).max(48).regex(/^[A-Za-z0-9_.-]+$/),
+    password: line.min(1).max(64).regex(/^[A-Za-z0-9_.-]+$/),
+    remote: transferFile, local: transferFile,
+    expect: z.enum(['download','read-only']),
+    via: obj({device, dialer:line.regex(/^Dialer[0-9]{1,3}$/), reconnect:z.boolean().optional()}).optional(),
+    minBytes: integer(1,131072).optional(),
+    expectedText: z.string().max(8192).optional(),
+    ...notes,
+  });
   const captureStream = obj({
     kind: z.literal('captureStream'),
     at: obj({ device, port: port.optional() }),
@@ -865,7 +878,7 @@ function buildLabSchemas() {
     minRecords: integer(2, 1024).optional(),
     ...notes,
   });
-  const kinds = { ...statics, connectivity, convergence, packetSeen, webRequest, captureStream, captureFlow, captureIpfix, captureIpfixTransport };
+  const kinds = { ...statics, connectivity, convergence, packetSeen, webRequest, ftpTransfer, captureStream, captureFlow, captureIpfix, captureIpfixTransport };
   const KINDS = Object.keys(kinds).join(', ');
   const assertion = z.discriminatedUnion(
     'kind',
@@ -896,6 +909,7 @@ function buildLabSchemas() {
       kinds.convergence,
       kinds.packetSeen,
       kinds.webRequest,
+      kinds.ftpTransfer,
       kinds.captureStream,
       kinds.captureFlow,
       kinds.captureIpfix,
@@ -1160,6 +1174,12 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         }
         break;
       }
+      case 'ftpTransfer':
+        named(a.from, [...path, 'from']);
+        named(a.server, [...path, 'server']);
+        if (a.via) named(a.via.device, [...path, 'via', 'device']);
+        if (a.from === a.server) add([...path,'from'],'use separate devices for the file transfer');
+        break;
       case 'webRequest':
         named(a.from, [...path, 'from']);
         named(a.server, [...path, 'server']);

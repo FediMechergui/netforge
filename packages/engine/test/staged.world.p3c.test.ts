@@ -195,7 +195,7 @@ describe('staged.world P3c test-only data', () => {
       expect([t, TABLE_DESCRIPTORS[t].since]).toEqual([t, 'P3c']);
     }
     // the P3 vlan row is unchanged (one row, one since)
-    expect(STAGED_PROCESS_TABLES.filter((r) => r.since !== 'P3c')).toEqual([
+    expect(STAGED_PROCESS_TABLES.filter((r) => r.since === 'P3')).toEqual([
       { process: 'vlan', tables: ['dhcp-snooping', 'arp-inspection'], since: 'P3', requires: 'managed-switch' },
     ]);
   });

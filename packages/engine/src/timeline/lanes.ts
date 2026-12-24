@@ -138,6 +138,7 @@ export const TABLE_LANES: Readonly<Partial<Record<'cam' | 'arp' | 'rib' | ExtraT
   'vty-logins': 'security', // [S13]
   tunnels: 'wan', // [S18]
   ppp: 'wan', // [S19]
+  'pppoe-sessions': 'wan',
   'syslog-messages': 'mgmt', // [S25]
   'eigrp-neighbors': 'routing', // [C1]
   'eigrp-topology': 'routing', // [C1]

@@ -127,6 +127,7 @@ const EXPECTED_TABLES: Readonly<Record<'cam' | 'arp' | 'rib' | ExtraTableName, L
   'vty-logins': 'security',
   tunnels: 'wan',
   ppp: 'wan',
+  'pppoe-sessions': 'wan',
   'syslog-messages': 'mgmt',
   'script-runs': undefined,
   'eigrp-neighbors': 'routing',

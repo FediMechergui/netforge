@@ -198,12 +198,12 @@ describe('table sections from ownership, not kind', () => {
     // routing devices the empty tables of their §2.1 routing rows at their daemons' PROCESS_ORDER positions.
     expect(sections('pc.nfpc')).toEqual(['arp', 'rib', 'rib6', 'nd', 'sockets', 'dns-cache', 'flows']);
     expect(sections('router.nf2911')).toEqual([
-      'arp', 'rib', 'ppp', 'cdp-neighbours', 'lldp-neighbours', 'nat', 'acl', 'tunnels', 'rib6', 'nd', 'sockets', 'vty-logins',
+      'arp', 'rib', 'ppp', 'pppoe-sessions', 'cdp-neighbours', 'lldp-neighbours', 'nat', 'acl', 'tunnels', 'rib6', 'nd', 'sockets', 'vty-logins',
       'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'ospf6-interfaces', 'ospf6-neighbors', 'ospf6-lsdb', 'eigrp-neighbors', 'eigrp-topology',
       'ipsec-sa', 'dhcp-bindings', 'dhcpv6-bindings', 'dns-cache', 'restconf-log',
     ]);
     expect(sections('mlswitch.nfc3650-24')).toEqual([
-      'cam', 'arp', 'rib', 'ppp', 'storm-control', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp',
+      'cam', 'arp', 'rib', 'ppp', 'pppoe-sessions', 'storm-control', 'vlans', 'port-security', 'dhcp-snooping', 'arp-inspection', 'dtp', 'etherchannel', 'stp',
       'stp-bridge', 'cdp-neighbours', 'lldp-neighbours', 'nat', 'acl', 'tunnels', 'rib6', 'nd', 'sockets', 'vty-logins',
       'ntp-peers', 'clock', 'hsrp', 'ospf-interfaces', 'ospf-neighbors', 'ospf-lsdb', 'ospf6-interfaces', 'ospf6-neighbors', 'ospf6-lsdb', 'eigrp-neighbors', 'eigrp-topology',
       'ipsec-sa', 'dhcp-bindings', 'dhcpv6-bindings', 'dns-cache', 'restconf-log',

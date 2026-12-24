@@ -101,6 +101,10 @@ export const INTERFACE_CHILD_ORDER: readonly string[] = [
   'beacons',
   // ── P3 (§5): keys no P1/P2 interface section holds, so every P1/P2 rendering keeps its order ──
   'ppp', // [S19]
+  'pppoe',
+  'pppoe-client',
+  'pppoe-server',
+  'dialer',
   'peer', // [S19] `peer neighbor-route`
   'no peer', // [S19] its stored negation
   'tunnel', // [S18] / [C13]
@@ -697,6 +701,12 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('ppp authentication <rest>', IF, 2, 'single'),
   rule('ppp pap sent-username <name> password <rest>', IF, 3, 'single', { secretToken: 5 }),
   rule('peer neighbor-route', IF, 2, 'single', { storeNegation: true }),
+  rule('ip local pool <name> <first> <last>', G, 4, 'single'),
+  rule('dialer pool <number>', IF, 2, 'single'),
+  rule('pppoe service-name <name>', IF, 2, 'single'),
+  rule('pppoe-client dial-pool-number <number>', IF, 2, 'single'),
+  rule('pppoe-server bind <interface>', IF, 3, 'single'),
+  rule('peer default ip address pool <name>', IF, 5, 'single'),
 
   // ── [S20]/[S21] queueing actions under `policy-map` / `class`, and interface WFQ (§5.4) ──
   rule('priority <rest>', PMAP_CLASS, 1, 'single'),

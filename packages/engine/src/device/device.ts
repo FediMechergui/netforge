@@ -262,6 +262,7 @@ import {
   type TableName,
   type TableRow,
   type TunnelRow,
+  type PppoeSessionRow,
 } from '../contracts/tables.js';
 import type { SimTime } from '../contracts/time.js';
 import type { TraceEvent, TraceSink } from '../contracts/trace.js';
@@ -3431,12 +3432,14 @@ class DeviceRuntimeImpl implements DeviceRuntime, ProcessHost {
     const bundledMembers = (bundle: PortId): readonly PortId[] => this.bundledMembers(bundle);
     // P3 [S18] (D17): a tunnel port's line protocol is its `tunnels` row (no row, no table: down)
     const tunnelState = (port: PortId): TunnelRow | undefined => this.tables.get<TunnelRow>('tunnels')?.get(port);
-    if (!this.vlanAware) return { bundledMembers, tunnelState };
+    const broadbandUp = (port: PortId): boolean => this.tables.get<PppoeSessionRow>('pppoe-sessions')?.get(port)?.state === 'up';
+    if (!this.vlanAware) return { bundledMembers, tunnelState, broadbandUp };
     return {
       vlanExists: (vlan) => this.vlanExists(vlan),
       sviCarrier: (port, vlan) => this.sviCarrier(port, vlan),
       bundledMembers,
       tunnelState,
+      broadbandUp,
     };
   }
 

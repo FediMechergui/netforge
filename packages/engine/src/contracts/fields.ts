@@ -62,6 +62,13 @@ const u = (bits: number, extra: FieldExtra = {}): FieldExtra => ({ bits, ...extr
 const REQ: FieldExtra = { required: true };
 const DER: FieldExtra = { derived: true };
 const DEC: FieldExtra = { decodeOnly: true };
+const pppoeHeader = [
+  f('version', 'uint', 'PPPoE version 1.', u(4, DEC)),
+  f('type', 'uint', 'PPPoE type 1.', u(4, DEC)),
+  f('code', 'uint', 'Discovery packet code or zero for session data.', u(8)),
+  f('sessionId', 'uint', 'Session number selected by the access concentrator.', u(16)),
+  f('length', 'uint', 'Bytes following the six-byte header, excluding Ethernet padding.', u(16, DER)),
+];
 const DERDEC: FieldExtra = { derived: true, decodeOnly: true };
 
 export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.freeze({
@@ -740,6 +747,21 @@ export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.fr
     f('code', 'uint', 'Three-digit reply code.', u(16)),
     f('message', 'string', 'Reply text.'),
   ], 'TCP port 21 carries control lines. File bytes travel over a second passive connection.'),
+  'pppoe-discovery': table('pppoe-discovery', 'P4', [
+    ...pppoeHeader,
+    f('serviceName', 'string', 'Requested service. An empty name accepts any service.'),
+    f('acName', 'string', 'Name of the access concentrator that sent the offer.'),
+    f('hostUniq', 'bytes', 'Client tag returned with its offer and confirmation.'),
+    f('acCookie', 'bytes', 'Offer cookie echoed in the session request.'),
+    f('relayId', 'bytes', 'Relay tag echoed by the access concentrator.'),
+    f('serviceError', 'string', 'Reason the selected service is unavailable.'),
+    f('systemError', 'string', 'Access concentrator error.'),
+    f('genericError', 'string', 'Other discovery error.'),
+  ], 'PADI discovers a service, PADO offers it, PADR requests it, PADS confirms it and PADT ends it.'),
+  'pppoe-session': table('pppoe-session', 'P4', [
+    ...pppoeHeader,
+    f('protocol', 'uint', 'PPP protocol number for the enclosed packet.', u(16, REQ)),
+  ], 'The six-byte header and two-byte PPP protocol number leave room for 1492 bytes on ordinary Ethernet.'),
 });
 
 /** One next-protocol dispatch entry (pdu/codecs/dispatch.ts builds its tables from these). */
@@ -826,4 +848,6 @@ export const DISPATCH_TABLE: readonly DispatchEntry[] = Object.freeze([
   // ── P3c (ARCHITECTURE-P3C §2.3): the IPv6-only next-header space, consulted before 'ipproto' by the IPv6 layers ──
   d('ipv6.nh', 89, 'ospf6', 'P3c'), // [S6] IPv4 protocol 89 stays ospf
   d('udp.port', 162, 'snmp', 'P3c'), // [S33] traps (the reverse lookup of snmp stays 161)
+  d('ethertype', 0x8863, 'pppoe-discovery', 'P4'),
+  d('ethertype', 0x8864, 'pppoe-session', 'P4'),
 ]);

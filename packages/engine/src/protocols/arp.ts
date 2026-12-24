@@ -510,6 +510,7 @@ export function createArp(): Process {
     }
     // [S18] A tunnel interface: no resolution and no framing; the send reaches the tunnel owner's egress (gre wraps
     // GRE or [C13] ESP, strips any framing the packet still carries and applies the D15 MTU fallback).
+    if (roleOfView(ctx, port) === 'pppoe') return [{type:'send', port:iface, pdu}];
     if (isTunnelPort(ctx, port)) {
       debug(ctx, `sending to ${nextHop} on ${iface}: tunnel interface, the tunnel owner encapsulates`, { ip: nextHop, iface, pdu: pdu.id });
       out.push({ type: 'send', port: iface, pdu });

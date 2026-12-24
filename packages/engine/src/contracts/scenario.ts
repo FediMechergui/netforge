@@ -518,6 +518,21 @@ export type LabAssertion = (
       expect: 'permit' | 'deny';
       responseContains?: string;
     }
+  /** Test a fresh authenticated transfer in an isolated simulated network. */
+  | {
+      kind: 'ftpTransfer';
+      from: string;
+      server: string;
+      user: string;
+      password: string;
+      remote: string;
+      local: string;
+      expect: 'download' | 'read-only';
+      via?: {device: string; dialer: string; reconnect?: boolean};
+      minBytes?: number;
+      /** Pin a short reference file when the lesson requires an exact source. */
+      expectedText?: string;
+    }
   /** Capture a real simulated HTTP exchange and check the sequence-aware stream reconstruction. */
   | {
       kind: 'captureStream';

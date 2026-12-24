@@ -99,6 +99,9 @@ import type { Action, DebugEvent, DemuxSelector, FsmTransition, Process, Process
 import { routeKey, type PppPhase, type PppRow, type RouteRow, type Table } from '../contracts/tables.js';
 import { SEC, type SimTime } from '../contracts/time.js';
 import { chapMd5Response } from '../core/md5.js';
+import { PPPOE_DISCOVERY, PPPOE_SESSION, PPPOE_MTU } from '../core/pppoe.js';
+import { Broadband, sessionHeaders, isAccessTimer, type EthernetCarrier } from './pppoe/access.js';
+import { accessAddress } from './pppoe/config.js';
 import { PPP_CP_CODE } from '../pdu/codecs/ppp.js';
 import {
   PPP_INITIAL_AUTOMATON,
@@ -177,12 +180,14 @@ export function pppNoPasswordText(name: string): string {
   return `no password is configured for ${name}`;
 }
 
-/** Wire selectors: the five PPP control protocols on serial WAN ports. */
-export const PPP_HANDLES: readonly DemuxSelector[] = Object.freeze(
-  [PPP_PROTO.lcp, PPP_PROTO.pap, PPP_PROTO.chap, PPP_PROTO.ipcp, PPP_PROTO.ipv6cp].map((ethertype) =>
-    Object.freeze({ layer: 'ppp', ethertype, roles: PPP_ROLES }),
+/** PPP control on serial ports, discovery and session data on routed Ethernet. */
+export const PPP_HANDLES: readonly DemuxSelector[] = Object.freeze([
+  ...[PPP_PROTO.lcp, PPP_PROTO.pap, PPP_PROTO.chap, PPP_PROTO.ipcp, PPP_PROTO.ipv6cp].map((ethertype) =>
+    Object.freeze({ layer: 'ppp', ethertype, roles: PPP_ROLES } as const),
   ),
-) as readonly DemuxSelector[];
+  Object.freeze({layer:'ethernet',ethertype:PPPOE_DISCOVERY,roles:['routed']} as const),
+  Object.freeze({layer:'ethernet',ethertype:PPPOE_SESSION,roles:['routed']} as const),
+]);
 
 /** Timer key of `prefix` on `port`. */
 export function pppTimerKey(prefix: string, port: PortId): string {
@@ -227,6 +232,7 @@ interface Rx {
 interface Line {
   readonly port: PortId;
   cfg: PppPortConfig;
+  carrier?: EthernetCarrier;
   /** The serial line is ready (the RFC Up of LCP). */
   lowerUp: boolean;
   lcp: Cp;
@@ -352,6 +358,18 @@ function optionText(fields: Readonly<Record<string, FieldValue>>): string {
 /** Create the PPP daemon (`name: 'ppp'`, `handles: PPP_HANDLES`). One instance per routing device. */
 export function createPpp(): Process {
   const lines = new Map<PortId, Line>();
+  const broadband = new Broadband({
+    open(ctx, carrier, out) {
+      const line = adopt(ctx, carrier.iface, out, carrier);
+      lineUp(ctx, line, out);
+    },
+    close(ctx, iface, out) {
+      const line = lines.get(iface);
+      if (!line?.carrier) return;
+      if (line.carrier.config.negotiated) out.push({type:'request', to:'ipv4', req:{kind:'ipv4.ipcp',iface}});
+      release(ctx,line,out);
+    },
+  });
   const ring: DebugEvent[] = [];
   let started = false;
   /** The per-process counter of the FNV derivations (§4.1). */
@@ -400,8 +418,12 @@ export function createPpp(): Process {
   }
 
   /** A port became PPP: its row, LCP Opened administratively (Initial → Starting), its NCPs Opened when enabled. */
-  function adopt(ctx: ProcessCtx, port: PortId, out: Action[]): Line {
+  function adopt(ctx: ProcessCtx, port: PortId, out: Action[], carrier?: EthernetCarrier): Line {
     const line = newLine(ctx, port);
+    if (carrier) {
+      line.carrier = carrier;
+      line.cfg = carrier.config.negotiated ? {...carrier.config.ppp,ipv4:'0.0.0.0'} : carrier.config.ppp;
+    }
     debug(ctx, PPP_DEBUG_NEGOTIATION, `${port}: PPP runs on this interface`, { port });
     drive(ctx, line, 'lcp', 'open', 'PPP is configured on the interface', out);
     for (const n of ['ipcp', 'ipv6cp'] as const) if (ncpEnabled(line, n)) drive(ctx, line, n, 'open', 'the protocol is configured on the interface', out);
@@ -439,14 +461,16 @@ export function createPpp(): Process {
   function send(ctx: ProcessCtx, line: Line, proto: CpName | 'pap' | 'chap', fields: Record<string, FieldValue>, out: Action[], meta?: Partial<PduMeta>): Pdu {
     const pdu = ctx.newPdu(
       [
-        { proto: 'ppp', fields: { address: PPP_ADDRESS, control: PPP_CONTROL, protocol: PPP_PROTO[proto] } },
+        ...(line.carrier ? sessionHeaders(line.carrier) : [
+          { proto: 'ppp', fields: { address: PPP_ADDRESS, control: PPP_CONTROL, protocol: PPP_PROTO[proto] } },
+        ]),
         { proto, fields },
       ],
       meta ?? { tag: proto },
     );
     line.sent++;
     sentTotal++;
-    out.push({ type: 'send', port: line.port, pdu });
+    out.push({ type: 'send', port: line.carrier?.physical ?? line.port, pdu });
     return pdu;
   }
 
@@ -464,6 +488,7 @@ export function createPpp(): Process {
     const fields: Record<string, FieldValue> = { code: PPP_CP_CODE.configureRequest, id };
     if (cp === 'lcp') {
       line.reqAuth = line.wantAuth;
+      if (line.carrier) fields.mru = PPPOE_MTU;
       const proto = authProtoOf(line.wantAuth);
       if (proto !== undefined) fields.authProto = proto;
       if (!line.magicRejected) fields.magic = line.magic;
@@ -507,7 +532,10 @@ export function createPpp(): Process {
 
   function sendConfNak(ctx: ProcessCtx, line: Line, cp: CpName, rx: Rx | undefined, out: Action[]): void {
     if (rx === undefined) return;
-    // only LCP ever finds a request unacceptable here: an authentication protocol this end cannot answer
+    if (cp === 'ipcp' && line.carrier?.config.assign) {
+      sendCp(ctx,line,cp,{code:PPP_CP_CODE.configureNak,id:rx.id,ipAddress:line.carrier.config.assign},out);
+      return;
+    }
     if (cp !== 'lcp') {
       debug(ctx, PPP_DEBUG_NEGOTIATION, `${line.port} ${CP_LABEL[cp]}: nothing to nak in request id ${rx.id}`, { port: line.port, id: rx.id });
       return;
@@ -991,9 +1019,15 @@ export function createPpp(): Process {
     const c = line[n];
     switch (rx.code) {
       case PPP_CP_CODE.configureRequest:
+        if (n === 'ipcp' && line.carrier?.config.assign && rx.fields.ipAddress !== line.carrier.config.assign) {
+          drive(ctx,line,n,'rcr-','assign an address from the local pool',out,rx);
+          return true;
+        }
+        if (n === 'ipcp' && line.carrier && !accessAddress(String(rx.fields.ipAddress))) return true;
         drive(ctx, line, n, 'rcr+', 'received a configure-request', out, rx);
         return true;
       case PPP_CP_CODE.configureAck:
+        if (n === 'ipcp' && line.carrier && (rx.fields.ipAddress !== line.cfg.ipv4 || line.cfg.ipv4 === '0.0.0.0')) return true;
         if (rx.id !== c.reqId) {
           debug(ctx, PPP_DEBUG_NEGOTIATION, `${line.port} ${CP_LABEL[n]}: configure-ack id ${rx.id} does not answer request ${String(c.reqId)}; ignored`, { port: line.port, id: rx.id });
           return true;
@@ -1003,6 +1037,11 @@ export function createPpp(): Process {
       case PPP_CP_CODE.configureNak:
       case PPP_CP_CODE.configureReject:
         if (rx.id !== c.reqId) return true;
+        if (n === 'ipcp' && line.carrier?.config.negotiated && rx.code === PPP_CP_CODE.configureNak) {
+          const suggested = str(rx.fields.ipAddress);
+          if (!suggested || !accessAddress(suggested) || suggested === line.peerAddress) return true;
+          line.cfg = {...line.cfg,ipv4:suggested};
+        }
         c.naks++;
         if (c.naks > PPP_MAX_FAILURE) {
           drive(ctx, line, n, 'close', `${CP_LABEL[n]} options could not be agreed`, out, rx);
@@ -1272,6 +1311,11 @@ export function createPpp(): Process {
       table(ctx)?.set(row);
     }
     if (!line.lowerUp) return;
+    if (line.carrier) {
+      const opened = phase === 'network' && line.ipcp.a.state === 'opened';
+      broadband.update(ctx,line.carrier,opened ? line.cfg.ipv4 : undefined,opened ? line.peerAddress : undefined,out);
+      return;
+    }
     const desired = phase === 'network' ? 'up' : (line.downReason ?? 'ppp-negotiating');
     if (desired === line.reported) return;
     line.reported = desired;
@@ -1310,6 +1354,7 @@ export function createPpp(): Process {
     init(ctx: ProcessCtx): Action[] {
       started = true;
       const out: Action[] = [];
+      broadband.sync(ctx,out);
       for (const view of ctx.ports.values()) {
         if (!isPppPort(ctx, view)) continue;
         const line = adopt(ctx, view.id, out);
@@ -1319,8 +1364,14 @@ export function createPpp(): Process {
     },
 
     onPdu(ctx: ProcessCtx, pdu: Pdu, port: PortId): Action[] {
+      if (pdu.layers[0]?.proto === 'ethernet') {
+        const events: Action[] = [];
+        const ingress = broadband.receive(ctx,pdu,port,events);
+        if (!ingress) return settle(ctx,events);
+        port = ingress;
+      }
       const line = lines.get(port);
-      const inner = pdu.layers[1];
+      const inner = pdu.layers[line?.carrier ? 2 : 1];
       if (line === undefined) {
         return [{ type: 'drop', pdu, reason: 'other', detail: `PPP does not run on ${port}`, port }];
       }
@@ -1356,6 +1407,10 @@ export function createPpp(): Process {
 
     onTimer(ctx: ProcessCtx, key: string): Action[] {
       const out: Action[] = [];
+      if (isAccessTimer(key)) {
+        broadband.timer(ctx,key,out);
+        return settle(ctx,out);
+      }
       const match = (prefix: string): Line | undefined => (key.startsWith(prefix) ? lines.get(key.slice(prefix.length)) : undefined);
       for (const cp of ['lcp', 'ipcp', 'ipv6cp'] as const) {
         const line = match(RESTART_PREFIX[cp]);
@@ -1425,20 +1480,34 @@ export function createPpp(): Process {
 
     onConfig(ctx: ProcessCtx, delta: ConfigDelta): Action[] {
       if (!started) return [];
+      const out: Action[] = [];
+      broadband.sync(ctx,out);
       const head = delta.context[0];
-      if (delta.context.length === 0 || head === undefined || head[0] !== 'interface' || head[1] === undefined) return [];
+      if (!head || head[0] !== 'interface' || !head[1]) return out.length ? settle(ctx,out) : out;
       const port = head[1];
       const view = ctx.ports.get(port);
       const line = lines.get(port);
       const ppp = isPppPort(ctx, view);
-      if (line === undefined && !ppp) return [];
-      const out: Action[] = [];
+      if (line?.carrier || (line === undefined && !ppp)) return out.length ? settle(ctx,out) : out;
       if (line !== undefined && !ppp) release(ctx, line, out);
       else if (line === undefined && ppp) adopt(ctx, port, out);
       else if (line !== undefined) syncConfig(ctx, line, out);
       return settle(ctx, out);
     },
 
+    onEgress(ctx,pdu,port) { return broadband.egress(ctx,pdu,port); },
+    onRequest(ctx,req) {
+      if (req.kind !== 'pppoe.reset') return [];
+      const out: Action[] = [];
+      broadband.reset(ctx,req.iface,out);
+      return settle(ctx,out);
+    },
+    onLinkChange(ctx,port) {
+      if (ctx.ports.get(port)?.spec.kind !== 'ethernet') return [];
+      const out: Action[] = [];
+      broadband.sync(ctx,out);
+      return out.length ? settle(ctx,out) : out;
+    },
     onMediumEvent(ctx: ProcessCtx, port: PortId, ev: MediumEvent): Action[] {
       if (ev.kind !== 'serial-line') return [];
       const line = lines.get(port);

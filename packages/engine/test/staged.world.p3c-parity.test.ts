@@ -24,7 +24,15 @@ describe('P3c staged acceptance is the activated catalog', () => {
       if (model.capabilities.includes('host')) processes.push('ftp-client');
       if (model.capabilities.includes('server')) processes.push('ftp-server');
       const gui = model.capabilities.includes('host') ? [...previous.gui, 'desktop.ftp'] : previous.gui;
-      expect(model, model.type).toEqual({ ...previous, processes, gui });
+      const broadband = processes.includes('ppp') && model.capabilities.includes('routing') && !model.capabilities.includes('nat-gateway');
+      const tables = [...previous.tables];
+      if (broadband) tables.splice(tables.indexOf('ppp') + 1, 0, 'pppoe-sessions');
+      const virtualFamilies = broadband ? [...previous.virtualFamilies,
+        { family: 'Dialer', short: 'Di', role: 'pppoe', min: 0, max: 255, defaultAdminUp: true },
+        { family: 'Virtual-Access', short: 'Vi', role: 'pppoe', min: 1, max: 255, defaultAdminUp: true },
+      ] : previous.virtualFamilies;
+      const portOwners = broadband ? { ...previous.portOwners, pppoe: 'ppp' } : previous.portOwners;
+      expect(model, model.type).toEqual({ ...previous, processes, gui, tables, virtualFamilies, portOwners });
       expect(model.storage, model.type).toEqual(P3C_STORAGE[model.type]);
       if (model.cli.shell === 'none') expect(model.processes.filter((p) => P3C_DAEMONS.includes(p)), model.type).toEqual([]);
     }

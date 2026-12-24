@@ -50,6 +50,7 @@ import {
   DEVICE_KINDS,
   PORT_CHANNEL_FAMILY,
   TUNNEL_FAMILY,
+  PPPOE_FAMILIES,
   deriveProcesses,
   deriveTables,
   kindOfType,
@@ -658,6 +659,8 @@ function virtualFamilyRule(family: string): { readonly short: string; readonly r
   if (family === CAPWAP_TUNNEL_FAMILY.family) return { short: CAPWAP_TUNNEL_FAMILY.short, role: CAPWAP_TUNNEL_FAMILY.role };
   // P3 [S18]: the Tunnel family of routing models (define.ts TUNNEL_FAMILY), derived at stage P3 only
   if (family === TUNNEL_FAMILY.family) return { short: TUNNEL_FAMILY.short, role: TUNNEL_FAMILY.role };
+  const broadband = PPPOE_FAMILIES.find(f => f.family === family);
+  if (broadband) return {short:broadband.short, role:broadband.role};
   return undefined;
 }
 

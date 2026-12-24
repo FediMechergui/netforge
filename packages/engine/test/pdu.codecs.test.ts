@@ -67,7 +67,8 @@ describe('pdu/codecs registry', () => {
       // ARCHITECTURE-P3C §7 W1a pdu: the P3c codecs follow
       'ospf6', 'ospf6-lsa',
       // ARCHITECTURE-P3C §7 W1b pdu
-      'tftp', 'snmp', 'ftp',
+      'tftp', 'snmp',
+      'ftp', 'pppoe-discovery', 'pppoe-session',
     ]);
     expect(getCodec('ethernet')).toBe(ethernetCodec);
     expect(getCodec('arp')).toBe(arpCodec);

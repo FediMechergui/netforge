@@ -81,7 +81,8 @@ export type ExtraTableName =
   | 'ospf6-neighbors' // [S6]
   | 'ospf6-lsdb' // [S6]
   | 'storm-control' // [S16]
-  | 'snmp-traps'; // [S33]
+  | 'snmp-traps' // [S33]
+  | 'pppoe-sessions';
 export type TableName = 'cam' | 'arp' | 'rib' | ExtraTableName | (string & {});
 
 export interface TableRow {
@@ -91,6 +92,23 @@ export interface TableRow {
   expiresAt?: SimTime;
   /** When the row was created or last refreshed. */
   updatedAt: SimTime;
+}
+
+/** Configured PPPoE circuit keyed by its logical interface. */
+export interface PppoeSessionRow extends TableRow {
+  iface: PortId;
+  port: PortId;
+  state: 'idle' | 'waiting-offer' | 'waiting-session' | 'negotiating' | 'up' | 'failed';
+  role: 'client' | 'server';
+  sessionId?: number;
+  peerMac?: string;
+  acName?: string;
+  service: string;
+  mtu: number;
+  attempts: number;
+  reason?: string;
+  localAddress?: string;
+  peerAddress?: string;
 }
 
 export interface Table<R extends TableRow> {
@@ -1178,7 +1196,7 @@ export interface TableDescriptor {
   readonly title: string;
   readonly columns: readonly TableColumn[];
   /** 'P2' @since P2. 'P3' @since P3. 'P3c' @since P3c. */
-  readonly since: 'P0' | 'P0.5' | 'P1' | 'P2' | 'P3' | 'P3c';
+  readonly since: 'P0' | 'P0.5' | 'P1' | 'P2' | 'P3' | 'P3c' | 'P4';
 }
 
 /** Descriptors for every built-in table; the snapshot and TablesView use these. */
@@ -1496,6 +1514,17 @@ export const TABLE_DESCRIPTORS: Readonly<Record<'cam' | 'arp' | 'rib' | ExtraTab
       { key: 'failures', title: 'Failures', format: 'number' },
     ],
   },
+  'pppoe-sessions': {
+    name: 'pppoe-sessions', title: 'Broadband sessions', since: 'P4',
+    columns: [
+      { key: 'iface', title: 'Interface', format: 'port' }, { key: 'port', title: 'Ethernet', format: 'port' },
+      { key: 'state', title: 'State', format: 'state' }, { key: 'sessionId', title: 'Session', format: 'number' },
+      { key: 'peerMac', title: 'Peer MAC', format: 'mac' }, { key: 'acName', title: 'Concentrator', format: 'text' },
+      { key: 'service', title: 'Service', format: 'text' }, { key: 'mtu', title: 'MTU', format: 'number' },
+      { key: 'localAddress', title: 'Local IP', format: 'ipv4' }, { key: 'peerAddress', title: 'Peer IP', format: 'ipv4' },
+      { key: 'attempts', title: 'Requests', format: 'number' }, { key: 'reason', title: 'Last issue', format: 'text' },
+    ],
+  },
   'syslog-messages': {
     name: 'syslog-messages', title: 'Syslog messages', since: 'P3',
     columns: [
@@ -1647,9 +1676,11 @@ export const STAGED_PROCESS_TABLES: readonly {
   tables: readonly ExtraTableName[];
   since: BuildStage;
   requires: Capability;
+  excludes?: Capability;
 }[] = Object.freeze([
   Object.freeze({ process: 'vlan', tables: Object.freeze(['dhcp-snooping', 'arp-inspection'] as const), since: 'P3', requires: 'managed-switch' } as const),
   Object.freeze({ process: 'eth-switch', tables: Object.freeze(['storm-control'] as const), since: 'P3c', requires: 'managed-switch' } as const),
+  Object.freeze({ process: 'ppp', tables: Object.freeze(['pppoe-sessions'] as const), since: 'P4', requires: 'routing', excludes: 'nat-gateway' } as const),
 ]);
 
 /** Default ageing timers. */

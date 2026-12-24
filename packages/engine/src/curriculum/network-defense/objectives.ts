@@ -361,6 +361,16 @@ export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
     fidelity: 'simulated',
   },
   ...([
+    ['session', 'Establish a PPPoE session and confirm PAP and IPCP on its peer.', 'P4.ND.aaa.access'],
+    ['service', 'Replace anonymous file access with an authenticated reader account.', 'P4.ND.management.local'],
+    ['download', 'Calculate the segment limit from the access MTU and transfer a complete register.', 'P4.ND.transfer.session'],
+    ['restrict', 'Distinguish an authenticated write refusal from a network failure.', 'P4.ND.transfer.service'],
+    ['recover', 'Rebuild the access session and verify the file on a fresh connection.', 'P4.ND.transfer.download'],
+  ] as const).map(([task, text, prior]): NetworkDefenseObjective => ({
+    id: 'P4.ND.transfer.' + task, text, task, course: 'network-security', lab: 'def-service-transfer',
+    lesson: 'network-defense-service-transfer', prerequisites: [prior], fidelity: 'simulated',
+  })),
+  ...([
     ['isolate', 'Contain the original queue item within the assigned response scope.', 'P4.ND.endpoint-containment'],
     ['recover', 'Restore synchronization after containment while preserving the audit listener.', 'P4.ND.capstone.isolate'],
     ['private', 'Protect internal records and their descendants ahead of a general read rule.', 'P4.ND.application.profile'],

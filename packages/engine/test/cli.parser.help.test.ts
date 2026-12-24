@@ -74,7 +74,7 @@ describe('help lists', () => {
     const t = tokens(help(GRAMMAR, conf, ''));
     expect(t).toEqual(['aaa', 'access-list', 'application-policy', 'archive', 'banner', 'boot', 'cdp', 'class-map', 'clock', 'config-register', 'control-plane', 'crypto', 'do', 'enable', 'end', 'exit', 'flow', 'hostname', 'interface', 'ip', 'ipfix', 'ipv6', 'key', 'line', 'lldp', 'logging', 'login', 'nac', 'no', 'ntp', 'policy-map', 'radius-server', 'restconf', 'route-map', 'router', 'service', 'snmp-server', 'tftp-server', 'time-range', 'track', 'username', 'zone', 'zone-pair']);
     const tIf = tokens(help(GRAMMAR, confIf, ''));
-    expect(tIf).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
+    expect(tIf).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'do', 'duplex', 'encapsulation', 'end', 'exit', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'no', 'pppoe', 'pppoe-client', 'pppoe-server', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
   });
 
   it("'sh' lists only show", () => {
@@ -88,7 +88,7 @@ describe('help lists', () => {
     // ARCHITECTURE-P3 §9.2 W2 item 21b (the W2 subset of item 21's show list): `class-map`, `clock` and `policy-map`
     // ARCHITECTURE-P3 §9.2 W3 item 30e: item 21's final router show list (the W3 shows join)
     // ARCHITECTURE-P3 §9.2 W6 item 40h (ruling R56): the bare `show controllers` form is listed
-    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['aaa', 'access-lists', 'application-policy', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'login', 'ntp', 'platform', 'policy-map', 'ppp', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version', 'zone', 'zone-pair']);
+    expect(tokens(help(GRAMMAR, priv, 'show '))).toEqual(['aaa', 'access-lists', 'application-policy', 'archive', 'arp', 'cdp', 'class-map', 'clock', 'controllers', 'crypto', 'file', 'flash:', 'history', 'hosts', 'interfaces', 'ip', 'ipfix', 'ipv6', 'key', 'lldp', 'logging', 'login', 'ntp', 'platform', 'policy-map', 'ppp', 'pppoe', 'restconf', 'route-map', 'running-config', 'snmp', 'ssh', 'standby', 'startup-config', 'time-range', 'track', 'users', 'version', 'zone', 'zone-pair']);
     expect(tokens(help(GRAMMAR, sw, 'show '))).toContain('mac');
     // ARCHITECTURE-P3 §9.2 ruling R58 (d) (W6b cli, item 40n): the bare `show controllers` is listed only on models with
     // the routing capability and on the Internet cloud, so the layer-2 switch does not offer it (it still runs there,
@@ -175,7 +175,7 @@ describe('help lists', () => {
     // ARCHITECTURE-P2 §9.2 W4 item 18: `encapsulation` and `standby` have a no form
     // ARCHITECTURE-P3 §9.2 W2 item 21b: the W2 interface lines with a no form (`bandwidth`, `cdp`, `delay`, `fair-queue`,
     // `lldp`, `service-policy`)
-    expect(tokens(help(GRAMMAR, confIf, 'no '))).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'duplex', 'encapsulation', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
+    expect(tokens(help(GRAMMAR, confIf, 'no '))).toEqual(['bandwidth', 'cdp', 'delay', 'description', 'duplex', 'encapsulation', 'fair-queue', 'ip', 'ipv6', 'lldp', 'mac-address', 'pppoe', 'pppoe-client', 'pppoe-server', 'service-policy', 'shutdown', 'speed', 'standby', 'zone-member']);
     const d = tokens(help(GRAMMAR, conf, 'do '));
     expect(d).toContain('show');
     expect(d).toContain('reload');

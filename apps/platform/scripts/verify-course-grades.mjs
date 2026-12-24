@@ -206,6 +206,10 @@ function solve(sim, name, solution, steps, mistake) {
 // Apply one plausible regression to each solution. Require exactly the intended
 // missed tasks and compare every task's points after the school replays the journal.
 const afterSolution = {
+  'def-service-transfer': {
+    commands: { FILES: ['ftp-user reader sample7 write'] },
+    missed: ['restrict'],
+  },
   'def-capstone': {
     commands: { EDGE: ['zone-pair security READERS', 'sensor signature 10 block method GET path /loans/import tag any', 'exit'] },
     missed: ['review', 'continuity'],

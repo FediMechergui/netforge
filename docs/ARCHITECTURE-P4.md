@@ -246,7 +246,13 @@ The desktop client and host console share the same TCP and file storage implemen
 
 The supported scope is flat file names, directory listings and UTF-8 files up to 128 KiB transferred in image mode. The server shares its simulated drive with TFTP. Turn off the latter to require authentication. Use disposable accounts because the transfer bytes, saved configurations and input journal can include credentials. The packet summary omits the PASS argument. There are no operating-system files or network connections involved in the exercise.
 
-The `def-service-transfer` lesson remains open until the PPPoE lifecycle and MTU checks are also available.
+## SEC-11 broadband access — 2026-12-24
+
+The `def-service-transfer` exercise joins two LANs over a simulated Ethernet subscriber circuit. The branch Dialer and provider Virtual-Access interfaces discover each other using the [RFC 2516 discovery and session formats](https://www.rfc-editor.org/rfc/rfc2516). PPP negotiates the link, authenticates the subscriber and opens IPCP. The provider allocates an IPv4 address from a local pool. Closing the session releases its peer route. The exercise uses PAP and disposable credentials.
+
+This model binds one provisioned Virtual-Access interface per subscriber on routed Ethernet. A local pool supports up to 256 addresses. The IP MTU is 1492 bytes. In this exercise IPv4 and TCP headers leave 1452 bytes for each TCP segment. Short replies fit without changing the advertised size. The large register exposes a missing adjustment.
+
+Grading uses isolated simulation copies. It checks both ends of the session, reads the complete file, requires an authenticated write refusal with the original file intact and repeats the download on a different session after a reset. The live workstation files and session stay unchanged. The course now has 76 Network Defense objectives. Remote-access VPN is the remaining required Network Defense exercise.
 
 ## SEC-02 library branch capstone — 2026-12-24
 

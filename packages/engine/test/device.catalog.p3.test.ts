@@ -169,7 +169,7 @@ describe('the P3 catalog flip: stage, order, registry and contract rows', () => 
     expect(PROCESS_TABLES['script-host']).toEqual(['script-runs']);
     // the P2 vlan row is unchanged: the snooping tables are never plain vlan rows
     expect(PROCESS_TABLES.vlan).toEqual(['vlans', 'port-security']);
-    expect(STAGED_PROCESS_TABLES).toEqual([{ process: 'vlan', tables: ['dhcp-snooping', 'arp-inspection'], since: 'P3', requires: 'managed-switch' }, { process: 'eth-switch', tables: ['storm-control'], since: 'P3c', requires: 'managed-switch' }]);
+    expect(STAGED_PROCESS_TABLES).toEqual([{ process: 'vlan', tables: ['dhcp-snooping', 'arp-inspection'], since: 'P3', requires: 'managed-switch' }, { process: 'eth-switch', tables: ['storm-control'], since: 'P3c', requires: 'managed-switch' }, { process: 'ppp', tables: ['pppoe-sessions'], since: 'P4', requires: 'routing', excludes: 'nat-gateway' }]);
     expect(Object.isFrozen(STAGED_PROCESS_TABLES)).toBe(true);
   });
 });

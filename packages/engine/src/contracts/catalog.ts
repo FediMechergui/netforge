@@ -256,6 +256,8 @@ export const PORT_ROLES = [
    * D17; [C13] in both modes, D27). No port carries it before the W1 catalog item derives `TUNNEL_FAMILY`.
    */
   'tunnel',
+  /** P4 SEC-11. A point-to-point PPP link over Ethernet. */
+  'pppoe',
 ] as const;
 export type PortRole = (typeof PORT_ROLES)[number];
 
@@ -349,6 +351,7 @@ export const ROLE_TRAITS: Readonly<Record<PortRole, PortRoleTraits>> = Object.fr
   'wlan-tunnel': { frames: true, bridged: true, hairpin: true, l3: false, linkable: false, configurable: false, virtual: true, egress: 'owner', wiring: null, label: 'Controller tunnel' },
   // ── P3 ── [S18]
   tunnel: { frames: true, bridged: false, hairpin: false, l3: true, linkable: false, configurable: true, virtual: true, egress: 'owner', wiring: null, label: 'Tunnel interface' },
+  pppoe: { frames: true, bridged: false, hairpin: false, l3: true, linkable: false, configurable: true, virtual: true, egress: 'owner', wiring: null, label: 'Broadband PPP interface' },
 });
 
 /**
@@ -383,6 +386,7 @@ export const ROLE_KINDS: Readonly<Record<PortRole, readonly PortKind[]>> = Objec
   'wlan-tunnel': ['virtual'],
   // ── P3 ── [S18]
   tunnel: ['virtual'],
+  pppoe: ['virtual'],
 });
 
 /**
@@ -604,7 +608,7 @@ export interface VirtualFamilySpec {
   readonly family: string;
   readonly short: string;
   /** 'channel' and 'wlan-tunnel' @since P2. 'tunnel' @since P3 [S18] (`TUNNEL_FAMILY`). */
-  readonly role: 'svi' | 'virtual' | 'channel' | 'wlan-tunnel' | 'tunnel';
+  readonly role: 'svi' | 'virtual' | 'channel' | 'wlan-tunnel' | 'tunnel' | 'pppoe';
   readonly min: number;
   readonly max: number;
   /** Admin state of a new instance. L2/L3 switch SVIs start down (IOS default, including auto management Vlan1); home-router Vlan1 and loopbacks start up. */
