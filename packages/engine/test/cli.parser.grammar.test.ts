@@ -96,7 +96,7 @@ const EXPECTED_IDS = [
   'if.standby-version', 'if.standby-ip', 'if.standby-priority', 'if.standby-preempt', 'if.standby-timers', 'show.standby',
   // W5 cli: the wireless controller (controller interfaces, WLANs) and the lightweight access point lines
   'config.wlc-interface', 'wlc-if.vlan', 'wlc-if.address', 'wlc-if.gateway', 'wlc-if.dhcp-server',
-  'config.wlan', 'wlan.security', 'wlan.passphrase', 'wlan.interface', 'wlan.radio', 'wlan.shutdown',
+  'config.wlan', 'wlan.security', 'wlan.passphrase', 'wlan.interface', 'wlan.radio', 'wlan.local-switching', 'wlan.shutdown',
   'config.capwap-enable', 'config.capwap-controller', 'show.capwap',
   // ARCHITECTURE-P3 §9.2 W2 item 21b: W2 cli part 1, the MUST fragments (OSPF, ACLs, hardening, QoS, discovery, time,
   // the device API and the host shell's REST and flow jobs, SSH)
@@ -166,6 +166,9 @@ const EXPECTED_IDS = [
   'ipfix.attach', 'ipfix.collector', 'ipfix.exporter', 'ipfix.monitor', 'ipfix.show-collector', 'ipfix.show-exporter',
   'vlan.remote-span',
   'aaa.accounting', 'aaa.methods', 'aaa.new-model', 'aaa.radius-peer', 'aaa.show', 'aaa.timeout',
+  'dot1x.system', 'dot1x.method', 'dot1x.port-control', 'dot1x.guest-vlan', 'dot1x.reauth', 'dot1x.show',
+  'dot1x.user', 'dot1x.login', 'dot1x.logoff', 'dot1x.posture',
+  'ftp.service', 'ftp.account', 'ftp.transfer',
   'config.control-plane', 'control-plane.input', 'show.policy-map-control-plane', 'login.block-for', 'login.quiet-mode', 'show.login',
 ];
 
@@ -213,7 +216,7 @@ describe('HANDLERS', () => {
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh',
       'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'control-plane', 'rspan', 'path-control',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'control-plane', 'rspan', 'ftp', 'path-control',
     ]);
   });
 });

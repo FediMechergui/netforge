@@ -147,27 +147,27 @@ describe('end-device catalog data', () => {
   it('Wi-Fi and cellular clients get their daemons, roles and desktop panels', () => {
     const phone = byType('phone.nfsmartphone');
     // ARCHITECTURE-P3 §9.2 W4 item 34: hosts gain [S13] vty-client and traffic (and the `desktop.traffic` panel)
-    expect(phone.processes).toEqual(['wlan-client', 'cell-client', ...HOST_STACK_P3]);
+    expect(phone.processes).toEqual(['wlan-client', 'cell-client', ...HOST_STACK_P3, 'ftp-client']);
     expect(phone.ports.map((p) => [p.name, p.role, p.encap, p.group])).toEqual([
       ['Wlan0', 'wireless-client', 'dot11', 'radio'],
       ['Cellular0', 'cellular', 'ethernet', 'radio'],
     ]);
     expect(phone.hostPorts).toEqual(['Wlan0', 'Cellular0']);
-    expect(phone.gui).toEqual(['physical', 'desktop.ip-config', 'desktop.wifi', 'desktop.cellular', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client']);
+    expect(phone.gui).toEqual(['physical', 'desktop.ip-config', 'desktop.wifi', 'desktop.cellular', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client', 'desktop.ftp']);
     const laptop = byType('laptop.nflaptop');
-    expect(laptop.processes).toEqual(['wlan-client', ...HOST_STACK_P3]);
+    expect(laptop.processes).toEqual(['wlan-client', ...HOST_STACK_P3, 'ftp-client']);
     expect(laptop.hostPorts).toEqual(['GigabitEthernet0', 'Wlan0']);
-    expect(laptop.gui).toEqual(['physical', 'desktop.ip-config', 'desktop.wifi', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client']);
+    expect(laptop.gui).toEqual(['physical', 'desktop.ip-config', 'desktop.wifi', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client', 'desktop.ftp']);
   });
 
   it('the developer host runs the host stack and the script host, with the automation workspace (§9.2 W6 item 40b)', () => {
     const dev = byType('pc.nfdevhost');
     expect([dev.model, dev.kind, dev.icon]).toEqual(['NF-DEVHOST', 'pc', 'pc']);
     // [S32] `programmable` adds `script-host` only (no tftp, [S29]), last in PROCESS_ORDER, and its `script-runs` table
-    expect(dev.processes).toEqual([...HOST_STACK_P3.slice(0, 10), 'snmp-manager', ...HOST_STACK_P3.slice(10), 'script-host']);
+    expect(dev.processes).toEqual([...HOST_STACK_P3.slice(0, 10), 'snmp-manager', ...HOST_STACK_P3.slice(10), 'script-host', 'ftp-client']);
     expect(dev.tables).toEqual(['cam', 'arp', 'rib', 'rib6', 'nd', 'sockets', 'snmp-traps', 'dns-cache', 'flows', 'script-runs']);
     expect(dev.hostPorts).toEqual(['GigabitEthernet0']);
-    expect(dev.gui).toEqual(['physical', 'desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.automation', 'desktop.snmp-manager', 'desktop.api-client']);
+    expect(dev.gui).toEqual(['physical', 'desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.automation', 'desktop.snmp-manager', 'desktop.api-client', 'desktop.ftp']);
     // the Computers category in palette order: NF-DEVHOST last
     expect(COMPUTER_MODELS.map((m) => m.type)).toEqual(['pc.nfpc', 'pc.nfpc-wifi', 'laptop.nflaptop', 'pc.nfdevhost']);
     expect(ALL.filter((m) => m.processes.includes('script-host')).map((m) => m.type)).toEqual(['pc.nfdevhost']);
@@ -201,7 +201,7 @@ describe('end-device catalog data', () => {
 
   it('the IP phone bridges its two ports and addresses its auto Vlan1', () => {
     const ph = byType('ipphone.nfphone');
-    expect(ph.processes).toEqual(['eth-switch', 'cdp', 'lldp', ...HOST_STACK_P3]);
+    expect(ph.processes).toEqual(['eth-switch', 'cdp', 'lldp', ...HOST_STACK_P3, 'ftp-client']);
     expect(ph.ports.map((p) => [p.name, p.role, p.wiring, p.autoMdix])).toEqual([
       ['FastEthernet0', 'switched', 'MDI', false],
       ['FastEthernet1', 'switched', 'MDI-X', false],
@@ -221,7 +221,7 @@ describe('end-device catalog data', () => {
     expect(rack.ports[4]).toMatchObject({ speedBps: SPEED_10G, speeds: [SPEED_10G, SPEED_1G, SPEED_100M], group: 'uplink' });
     // ARCHITECTURE-P3 §9.2 W4 item 34: a server also gains `ntp` and [S25] `syslog-server` (its tables ntp-peers, clock
     // and syslog-messages), at their PROCESS_ORDER positions
-    expect(rack.processes).toEqual(['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'ntp', 'tftp', 'snmp-manager', 'syslog-server', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dns-client', 'dns-server', 'http-client', 'http-server', 'traceroute', 'traffic']);
+    expect(rack.processes).toEqual(['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'ntp', 'tftp', 'snmp-manager', 'syslog-server', 'dhcp-client', 'dhcp-server', 'dhcpv6-client', 'dns-client', 'dns-server', 'http-client', 'http-server', 'traceroute', 'traffic', 'ftp-client', 'ftp-server']);
     expect(rack.tables).toEqual(['cam', 'arp', 'rib', 'rib6', 'nd', 'sockets', 'ntp-peers', 'clock', 'snmp-traps', 'syslog-messages', 'dhcp-bindings', 'dns-cache', 'flows']);
   });
 

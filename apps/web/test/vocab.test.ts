@@ -143,8 +143,8 @@ describe('protocol vocabulary', () => {
       else expect(known.has(e.proto), e.proto).toBe(true);
     }
     for (const p of P3C_UNRESERVED) expect(protocols.RESERVED_PROTOCOL_VOCAB[p], p).toBeUndefined();
-    // the reserved vocabulary is exactly these four (§9.2 W0 item 1)
-    expect(Object.keys(protocols.RESERVED_PROTOCOL_VOCAB)).toEqual(['ftp', 'smtp', 'pop3', 'imap']);
+    expect(known.has('ftp')).toBe(true);
+    expect(Object.keys(protocols.RESERVED_PROTOCOL_VOCAB)).toEqual(['smtp', 'pop3', 'imap']);
   });
 
   it('gives every protocol a unique shape and letter pair, and unique letters', () => {

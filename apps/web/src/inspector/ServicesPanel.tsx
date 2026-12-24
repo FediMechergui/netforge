@@ -42,6 +42,7 @@ import { checkIpv4, checkMask, deviceGrammar, normalizeIpv4, normalizeMask } fro
 import type { FormErrors } from '../gui/forms';
 import { SettingsField, deviceNotReadyReason, fieldError, runPanelSubmit, useSubmitState } from './WirelessPanel';
 const TftpServices = lazy(() => import('./TftpServices').then((module) => ({ default: module.TftpServices })));
+const FtpServices = lazy(() => import('./FtpServices').then((module) => ({ default: module.FtpServices })));
 
 // ── plan building ────────────────────────────────────────────────────────────
 
@@ -489,6 +490,7 @@ export function ServicesPanel({ device }: { device: DeviceSnapshot }) {
   };
 
   const sections: JSX.Element[] = [];
+  if (runsProcess(device, 'ftp-server')) sections.push(<Suspense key={`ftp:${device.id}`} fallback={<p>Loading FTP services…</p>}><FtpServices device={device} /></Suspense>);
   if (runsProcess(device, 'tftp')) sections.push(<Suspense key={`tftp:${device.id}`} fallback={<p>Loading TFTP services…</p>}><TftpServices device={device} /></Suspense>);
 
   if (runsService(device, 'http')) {

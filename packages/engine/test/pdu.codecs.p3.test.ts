@@ -404,7 +404,7 @@ describe('NTP codec (RFC 5905, D19)', () => {
 // ── dispatch rows, field tables (§9.2 item 14, ruling R11) ─────────────────────────────────────────────────────────
 
 describe('P3 dispatch rows and field tables', () => {
-  it('dispatches the MUST protocols and HTTP on 443; the reserved list is exactly ftp, smtp, pop3 and imap (P3C §9.2 item 11)', () => {
+  it('dispatches the MUST protocols, FTP and HTTP on 443 while the three mail services remain reserved', () => {
     expect(lookupNext('ipproto', IPPROTO_OSPF)).toBe('ospf');
     expect(lookupNext('nf.pid', NF_PID_CDP)).toBe('cdp');
     expect(lookupNext('ethertype', ETHERTYPE_LLDP)).toBe('lldp');
@@ -413,7 +413,7 @@ describe('P3 dispatch rows and field tables', () => {
     expect(keyForProto('tcp.port', 'http')).toBe(80); // the reverse lookup still fills 80
     expect(keyForProto('ipproto', 'ospf')).toBe(89);
     expect(DISPATCH_TABLE.filter((e) => e.reserved).map((e) => `${e.space} ${e.key} ${e.proto}`)).toEqual([
-      'tcp.port 21 ftp', 'tcp.port 25 smtp', 'tcp.port 110 pop3', 'tcp.port 143 imap',
+      'tcp.port 25 smtp', 'tcp.port 110 pop3', 'tcp.port 143 imap',
     ]);
     // P3C §9.2 item 11: 69 and 161 dispatch with their 'P1' stage kept, 162 is added, IPv6 next header 89 is ospf6
     expect(DISPATCH_TABLE.filter((e) => e.space === 'udp.port' && [69, 161, 162].includes(e.key)).map((e) => `${e.key} ${e.proto} ${e.since}`))

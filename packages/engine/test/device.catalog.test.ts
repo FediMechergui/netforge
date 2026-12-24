@@ -29,7 +29,7 @@ describe('device/catalog models', () => {
     // §9.2 'NF-2911 processes gain hdlc (P0.5); P1 adds the stack': the shim entries are derived at CATALOG_STAGE.
     // ARCHITECTURE-P2 §9.2 W4 item 13: a host gains dhcpv6-client at its final PROCESS_ORDER position.
     // ARCHITECTURE-P3 §9.2 W4 item 34: and, at the P3 flip, [S13] vty-client after tcp and traffic after traceroute.
-    expect(NF_PC.processes).toEqual(['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'dhcp-client', 'dhcpv6-client', 'dns-client', 'http-client', 'traceroute', 'traffic']);
+    expect(NF_PC.processes).toEqual(['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'dhcp-client', 'dhcpv6-client', 'dns-client', 'http-client', 'traceroute', 'traffic', 'ftp-client']);
     expect(NF_PC.hostnamePrefix).toBe('PC');
     expect(NF_PC.portsDefaultUp).toBe(true);
     expect(NF_PC.bootNs).toBe(2 * SEC);

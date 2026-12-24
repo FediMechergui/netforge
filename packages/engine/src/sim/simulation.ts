@@ -187,6 +187,7 @@ import { createDevice } from '../device/device.js';
 import { applyReplacement } from '../device/recovery.js';
 import type { LinkModelImpl } from '../link/link.js';
 import { PROCESS_FACTORIES } from '../protocols/index.js';
+import { ftpRequestProblem } from '../protocols/ftp-client.js';
 import { createCliRuntime } from '../cli/runtime.js';
 import {
   MAX_METRES_PER_UNIT,
@@ -278,6 +279,7 @@ export function checkedFacadeCounters(c: FacadeCounters): FacadeCounters {
 export const HOST_APP_PROCESS: Readonly<Record<HostAppRequest['app'], ProcessName>> = Object.freeze({
   'http.get': 'http-client',
   'http.request': 'http-client',
+  'ftp.transfer': 'ftp-client',
   'wifi.scan': 'wlan-client',
   'dhcp.renew': 'dhcp-client',
   'dhcp.release': 'dhcp-client',
@@ -1278,6 +1280,13 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     const token = `r_${requestCounter + 1}`;
     let body: ProcessRequest;
     switch (req.app) {
+      case 'ftp.transfer': {
+        const problem = ftpRequestProblem(req);
+        if (problem) throw new Error(problem);
+        body = {kind: 'ftp.transfer', token, op: req.op, server: req.server, user: req.user, password: req.password,
+          remote: req.remote, local: req.local};
+        break;
+      }
       case 'http.get':
         if (typeof req.url !== 'string' || req.url.trim() === '') throw new Error('A page request needs a web address.');
         body = { kind: 'http.fetch', owner: 'gui', token, url: req.url };

@@ -1,0 +1,27 @@
+.ftp-app fieldset, .ftp-app section {
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.ftp-fields, .ftp-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ftp-app .desk-field { min-width: 0; display: grid; gap: 3px; }
+.ftp-app .input { min-width: 0; width: 100%; }
+.ftp-files section { display: flex; flex-direction: column; gap: 5px; background: var(--bg-2); }
+.ftp-files label { margin-top: auto; }
+.ftp-files .panel-title { margin: 0 0 3px; }
+.ftp-files .btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.ftp-files .btn[aria-pressed] { text-align: left; }
+.ftp-files .ftp-row > button:first-child { flex: 1; }
+.ftp-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ftp-app .btn { white-space: normal; overflow-wrap: anywhere; min-width: 0; min-height: 26px; height: auto; }
+.ftp-app pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ftp-app .ftp-result { border-left: 3px solid var(--accent); }
+.ftp-result p { margin: 0 0 6px; }
+.ftp-app summary, .ftp-result code { overflow-wrap: anywhere; }

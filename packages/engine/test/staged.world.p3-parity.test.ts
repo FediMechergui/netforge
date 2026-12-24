@@ -49,8 +49,8 @@ describe('staged.world P3 test-only data equals the contract (the W4 and W6 flip
   });
 
   it('STAGED_PROCESS_ORDER is PROCESS_ORDER, the W6 script-host last', () => {
-    expect(STAGED_PROCESS_ORDER).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(p)));
-    expect(PROCESS_ORDER.filter((p) => p !== 'ipfix').at(-1)).toBe(W6_DAEMON);
+    expect(STAGED_PROCESS_ORDER).toEqual(PROCESS_ORDER.filter((p) => !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix', 'ftp-client', 'ftp-server'].includes(p)));
+    expect(PROCESS_ORDER.filter((p) => !['ipfix', 'ftp-client', 'ftp-server'].includes(p)).at(-1)).toBe(W6_DAEMON);
     expect(STAGED_PROCESS_ORDER.at(-1)).toBe(W6_DAEMON);
   });
 

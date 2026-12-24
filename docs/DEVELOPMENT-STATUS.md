@@ -6,6 +6,12 @@ Updated 2026-12-24. This file records implementation and verification against th
 
 The product owner requested completion of all planned features, courses and labs, including the platform, cybersecurity and CCNP phases on 2026-11-23. The existing TypeScript engine and React client remain the implementation foundation. Protocol and security exercises stay inside the simulated network. Security Foundations has twelve registered lessons and graded labs with forty task-mapped objectives. Security Operations has eighteen lessons and 57 task-mapped objectives. Remaining P4/P5 feature units, courses, labs and release gates are still open.
 
+## Passive file transfers — 2026-12-24
+
+The [file transfer exercise tools](ARCHITECTURE-P4.md#sec-11-passive-file-transfers--2026-12-24) are available in the simulated server's Services tab and the workstation's Desktop tab. A learner can add a read-only account, download and inspect a file, permit uploads and revoke the account. Only disposable training credentials belong in this exercise. The simulated packets and saved inputs can reveal them.
+
+The production preview completed the browser walkthrough. The engine transferred a 128 KiB UTF-8 file in both directions, preserved a previous file when access was revoked during a transfer and released every session after four simultaneous downloads. Five existing Network Defense walkthroughs matched the isolated school grader. The course total remains 146 until the access-session part of `def-service-transfer` is ready.
+
 ## Network Defense capstone — 2026-12-24
 
 The catalog has 146 lab lessons. The 61 CCNA and 85 advanced labs include nine supplemental advanced exercises. Cybersecurity covers 54 of 56 required labs and CCNP covers 22 of 50. The remaining 30 of 106 are two Network Defense, 13 Enterprise Core and 15 Advanced Routing and Services labs. All 350 advanced objectives have task links covering 347 tasks. Simulator and course release gates are separate from these counts.

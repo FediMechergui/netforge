@@ -244,7 +244,7 @@ describe('help errors', () => {
     // §9.2: the P1 host shell list gains tracert, nslookup, netstat, ipv6config and the now-listed adapter.
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:63): `flow`, `rest` and the [S13] `ssh` and `telnet`
     expect(tokens(help(GRAMMAR, pc, ''))).toEqual([
-      'adapter', 'arp', 'dot1x', 'exit', 'flow', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'service', 'show', 'snmpget', 'snmpset', 'snmpwalk', 'ssh', 'telnet', 'tracert',
+      'adapter', 'arp', 'dot1x', 'exit', 'flow', 'ftp', 'ftp-revoke', 'ftp-user', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'service', 'show', 'snmpget', 'snmpset', 'snmpwalk', 'ssh', 'telnet', 'tracert',
     ]);
   });
 

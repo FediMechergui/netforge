@@ -391,6 +391,9 @@ export type ProcessRequest =
    * start again from zero; the neighbour rows stay.
    */
   | { kind: 'cdp.clearCounters' }
+  /** P4 SEC-11. Only simulated FTP control credentials and files: names belong here. */
+  | { kind: 'ftp.transfer'; token: string; server: string; op: 'list' | 'get' | 'put';
+      user: string; password: string; remote: string; local: string; session?: SessionId }
   /**
    * @since P3 a process or the CLI (the host-shell `rest` job, owner 'cli') → http-client: resolve (dns-client for
    * names), tcp.connect {tls: url is https}, send the head and a Content-Length body, parse the response; answer

@@ -94,13 +94,13 @@ describe('the P3 catalog flip: stage, order, registry and contract rows', () => 
 
   it('PROCESS_ORDER is the §2.1 final order of the approved names, the flips inserting their sixteen daemons only', () => {
     // §9.2 W4 item 32: PROCESS_ORDER itself is pinned here
-    expect(PROCESS_ORDER).toEqual([...P3_ORDER, 'ipfix']);
+    expect(PROCESS_ORDER).toEqual([...P3_ORDER, 'ipfix', 'ftp-client', 'ftp-server']);
     expect(Object.isFrozen(PROCESS_ORDER)).toBe(true);
     for (const n of [...FLIP_DAEMONS, ...W6_FLIP_DAEMONS]) expect(PROCESS_ORDER, n).toContain(n);
     // never inserted in P3a: the unapproved items' daemons; §9.2 W6 item 40b: [S32] script-host is in, last
     expect(PROCESS_ORDER.slice(PROCESS_ORDER.indexOf('ntp'), PROCESS_ORDER.indexOf('ntp') + 5)).toEqual(['ntp', 'tftp', 'snmp-agent', 'snmp-manager', 'syslog-server']);
     expect(PROCESS_ORDER.slice(PROCESS_ORDER.indexOf('ospf'), PROCESS_ORDER.indexOf('ospf') + 3)).toEqual(['ospf', 'ospfv3', 'eigrp']);
-    expect(PROCESS_ORDER.slice(-2)).toEqual(['script-host', 'ipfix']);
+    expect(PROCESS_ORDER.slice(-4)).toEqual(['script-host', 'ipfix', 'ftp-client', 'ftp-server']);
     // the constraints §2.1 relies upon
     const at = (n: ProcessName): number => PROCESS_ORDER.indexOf(n);
     expect(at('ppp')).toBeGreaterThan(at('hdlc'));

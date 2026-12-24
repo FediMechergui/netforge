@@ -678,6 +678,8 @@ export const GUI_PANELS = [
   'desktop.api-client',
   /** P4: present on an explicitly authored endpoint, without changing any model's network defaults. */
   'desktop.endpoint',
+  /** P4 SEC-11. Transfer files over simulated passive FTP. */
+  'desktop.ftp',
 ] as const;
 export type GuiPanelId = (typeof GUI_PANELS)[number];
 
@@ -781,6 +783,8 @@ export const PROCESS_ORDER: readonly ProcessName[] = Object.freeze([
   'capwap-ac',
   'script-host', // P3 [S32], the W6 flip
   'ipfix', // P4 SEC-07 exporter and collector
+  'ftp-client',
+  'ftp-server',
 ]);
 
 export interface CapabilityProcess {
@@ -805,12 +809,14 @@ export const CAPABILITY_PROCESSES: Readonly<Record<Capability, readonly Capabili
     cp('dhcpv6-client', 'P2'),
     // P3 (W4 catalog flip): [S13] the telnet/ssh client, the traffic generator (M13)
     cp('vty-client', 'P3'), cp('traffic', 'P3'),
+    cp('ftp-client', 'P4'),
   ],
   server: [
     cp('dhcp-server', 'P1'), cp('dns-server', 'P1'), cp('http-server', 'P1'),
     // P3 (W4 catalog flip): the NTP server role, [S25] the syslog server
     cp('ntp', 'P3'), cp('syslog-server', 'P3'),
     cp('tftp', 'P3c'), cp('snmp-manager', 'P3c'),
+    cp('ftp-server', 'P4'),
   ],
   switching: [cp('eth-switch', 'P0'), cp('arp', 'P1'), cp('ipv4', 'P1'), cp('icmpv4', 'P1'), cp('host', 'P1')],
   routing: [

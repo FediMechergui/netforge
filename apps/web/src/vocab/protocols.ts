@@ -133,6 +133,7 @@ export const PROTOCOL_VOCAB: Readonly<Record<KnownProto, ProtocolVocab>> = Objec
   'ospf6-lsa': entry('ospf6-lsa', 'OSPFv3 LSA', 'OA', 'hexagon', 'textDim', 'control', 'P3c', 'One entry of the IPv6 link-state map: a router, a network, a prefix or an outside route.'),
   tftp: entry('tftp', 'TFTP', 'TF', 'capsule', 'accent', 'application', 'P3c', 'A simple file transfer, used to back up configurations and copy images.'),
   snmp: entry('snmp', 'SNMP', 'SN', 'capsule', 'yellow', 'application', 'P3c', 'Management requests, answers and alerts between a manager and a device.'),
+  ftp: entry('ftp', 'FTP', 'FT', 'capsule', 'accent', 'application', 'P4', 'File Transfer Protocol. The control session negotiates a separate connection for file data.'),
 });
 
 /** Known protocol names in table order. */
@@ -157,7 +158,6 @@ function reserved(proto: string, label: string): ReservedProtocolVocab {
  * (ARCHITECTURE-P3C §9.2 W0 item 1) TFTP and SNMP moved to `PROTOCOL_VOCAB` as well.
  */
 export const RESERVED_PROTOCOL_VOCAB: Readonly<Record<string, ReservedProtocolVocab>> = Object.freeze({
-  ftp: reserved('ftp', 'FTP'),
   smtp: reserved('smtp', 'SMTP'),
   pop3: reserved('pop3', 'POP3'),
   imap: reserved('imap', 'IMAP'),

@@ -688,8 +688,8 @@ export const useStore = create<Store>()(
           app,
           x: DESKTOP_WINDOW_ORIGIN + offset,
           y: DESKTOP_WINDOW_ORIGIN + offset,
-          w: app==='desktop.endpoint'?720:DESKTOP_WINDOW_DEFAULT.w,
-          h: app==='desktop.endpoint'?640:DESKTOP_WINDOW_DEFAULT.h,
+          w: app === 'desktop.endpoint' ? 720 : app === 'desktop.ftp' ? 620 : DESKTOP_WINDOW_DEFAULT.w,
+          h: app === 'desktop.endpoint' || app === 'desktop.ftp' ? 640 : DESKTOP_WINDOW_DEFAULT.h,
           z: topZ(wins) + 1,
         };
         wins.push(win);

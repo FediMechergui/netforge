@@ -149,11 +149,11 @@ describe('inspector tabs from gui + capabilities', () => {
     expect(inspectorTabLabel('ports', byType('pc.nfpc'))).toBe('Ports');
     // ARCHITECTURE-P3 §9.2 W4 (the catalog flip, by the rule of items 33–35): hosts gain the Traffic generator app
     // (`desktop.traffic`, GUI_PANEL_SINCE P3) at the flip
-    expect(panelsForTab(byType('laptop.nflaptop'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.wifi', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client']);
+    expect(panelsForTab(byType('laptop.nflaptop'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.wifi', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client', 'desktop.ftp']);
     // ARCHITECTURE-P3 §9.2 W6 item 40b (the [S32] flip): NF-DEVHOST, a programmable host, has the host tabs and adds the
     // automation workspace (`desktop.automation`) after the Traffic generator on its Desktop tab
     expect(tabsOf('pc.nfdevhost')).toEqual(['overview', 'ports', 'config', 'tables', 'processes', 'physical', 'desktop']);
-    expect(panelsForTab(byType('pc.nfdevhost'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.automation', 'desktop.snmp-manager', 'desktop.api-client']);
+    expect(panelsForTab(byType('pc.nfdevhost'), 'desktop')).toEqual(['desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.automation', 'desktop.snmp-manager', 'desktop.api-client', 'desktop.ftp']);
   });
 
   it('clamps a tab the device does not offer to overview', () => {

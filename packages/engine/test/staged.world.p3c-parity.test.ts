@@ -12,14 +12,19 @@ import {
 describe('P3c staged acceptance is the activated catalog', () => {
   it('matches every model, process position, table, GUI panel and storage capacity', () => {
     expect(CATALOG_STAGE).toBe('P4');
-    expect(PROCESS_ORDER).toEqual([...P3C_PROCESS_ORDER, 'ipfix']);
+    expect(PROCESS_ORDER).toEqual([...P3C_PROCESS_ORDER, 'ipfix', 'ftp-client', 'ftp-server']);
     const staged = createStagedCatalog({ stage: 'P3c' });
     const historical = ALL_MODEL_INPUTS.map((input) => defineModel(input, 'P3c'));
     expect(staged.list()).toEqual(historical);
     for (const model of ALL_MODELS) {
       const previous = staged.get(model.type)!;
       const eligible = model.cli.shell !== 'none' && (model.capabilities.includes('routing') || model.capabilities.includes('managed-switch'));
-      expect(model, model.type).toEqual({ ...previous, processes: eligible ? [...previous.processes, 'ipfix'] : previous.processes });
+      const processes = [...previous.processes];
+      if (eligible) processes.push('ipfix');
+      if (model.capabilities.includes('host')) processes.push('ftp-client');
+      if (model.capabilities.includes('server')) processes.push('ftp-server');
+      const gui = model.capabilities.includes('host') ? [...previous.gui, 'desktop.ftp'] : previous.gui;
+      expect(model, model.type).toEqual({ ...previous, processes, gui });
       expect(model.storage, model.type).toEqual(P3C_STORAGE[model.type]);
       if (model.cli.shell === 'none') expect(model.processes.filter((p) => P3C_DAEMONS.includes(p)), model.type).toEqual([]);
     }

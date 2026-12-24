@@ -41,7 +41,7 @@ function assess(band: RfBand, cls: 'wifi' | 'ptp' | 'cell', widthMhz: ChannelWid
 }
 
 describe('wireless and WAN catalog data', () => {
-  it('validates with zero issues at P0.5, P1, P2 and P3', () => {
+  it('validates each historical stage and the active P4 models', () => {
     // §8.2 W5: the exported arrays were derived at 'P1'; since the ARCHITECTURE-P2 §7 W4 flip they are derived at 'P2'
     // (§9.2 W4 fixture pins), and since the ARCHITECTURE-P3 §7 W4 flip at 'P3' (§9.2 W4, by the rule of item 34). The
     // same inputs must also validate at P0.5, at P1 and (the P2 layer, computed at stage P2) at P2.
@@ -50,7 +50,9 @@ describe('wireless and WAN catalog data', () => {
     expect(formatCatalogIssues(p05)).toBe('');
     expect(formatCatalogIssues(validateCatalog(inputs.map((i) => defineModel(i, 'P1')), [], { stage: 'P1' }))).toBe('');
     expect(formatCatalogIssues(validateCatalog(inputs.map((i) => defineModel(i, 'P2')), [], { stage: 'P2' }))).toBe('');
-    expect(formatCatalogIssues(validateCatalog(ALL, [], { stage: 'P3' }))).toBe('');
+    expect(formatCatalogIssues(validateCatalog(inputs.map(i => defineModel(i, 'P3')), [], { stage: 'P3' }))).toBe('');
+    expect(formatCatalogIssues(validateCatalog(inputs.map(i => defineModel(i, 'P3c')), [], { stage: 'P3c' }))).toBe('');
+    expect(formatCatalogIssues(validateCatalog(ALL, [], { stage: 'P4' }))).toBe('');
   });
 
   it('lists every CATALOG.md model of the four categories in table order', () => {
@@ -140,9 +142,9 @@ describe('derived summaries', () => {
       // §9.2 W4 item 13: a host model gains the (silent) dhcpv6-client; the controller keeps its P1 behaviour (D17)
       // ARCHITECTURE-P3 §9.2 W4 item 34: and, at the P3 flip, the host rows [S13] vty-client and traffic, and the
       // `desktop.traffic` panel
-      processes: ['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'dhcp-client', 'dhcpv6-client', 'dns-client', 'http-client', 'traceroute', 'traffic'],
+      processes: ['arp', 'ipv4', 'icmpv4', 'host', 'ipv6', 'nd', 'icmpv6', 'udp', 'tcp', 'vty-client', 'dhcp-client', 'dhcpv6-client', 'dns-client', 'http-client', 'traceroute', 'traffic', 'ftp-client'],
       shell: 'host',
-      gui: ['physical', 'desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client'],
+      gui: ['physical', 'desktop.ip-config', 'desktop.command-prompt', 'desktop.web-browser', 'desktop.traffic', 'desktop.api-client', 'desktop.ftp'],
       hostPorts: ['GigabitEthernet0/1', 'GigabitEthernet0/2', 'GigabitEthernet0/3', 'GigabitEthernet0/4'],
     });
     expect(wlc.ipDefaults).toEqual(HOST_IP_DEFAULTS);

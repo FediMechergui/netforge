@@ -132,8 +132,8 @@ describe('the W4 catalog flip: stage, order and registry', () => {
     // is kept exactly around them
     // ARCHITECTURE-P3 §9.2 W4 item 32: the P3 flip inserted its fifteen daemons (and the W6 flip [S32] script-host,
     // item 40b); without them the P2 order is kept exactly (PROCESS_ORDER itself is pinned in device.catalog.p3.test.ts)
-    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(n))).toEqual(P2_ORDER_AFTER_W6);
-    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix'].includes(n) && !W6_DAEMONS.includes(n))).toEqual(P2_ORDER_AFTER_W4);
+    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix', 'ftp-client', 'ftp-server'].includes(n))).toEqual(P2_ORDER_AFTER_W6);
+    expect(PROCESS_ORDER.filter((n) => !P3_DAEMONS.includes(n) && !['tftp', 'snmp-agent', 'snmp-manager', 'ospfv3', 'ipfix', 'ftp-client', 'ftp-server'].includes(n) && !W6_DAEMONS.includes(n))).toEqual(P2_ORDER_AFTER_W4);
     for (const name of ['vtp', 'radius-server']) expect(PROCESS_ORDER).not.toContain(name);
     // constraints §2.1 relies upon: eth-switch before every L2 control daemon, ipv4 before nat, udp before hsrp,
     // dhcpv6 and capwap-ac, wlan-ap before capwap-wtp (an EAPOL frame that ties at score 2 goes to wlan-ap)

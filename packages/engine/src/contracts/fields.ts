@@ -733,6 +733,13 @@ export const PROTO_FIELDS: Readonly<Record<string, ProtoFieldTable>> = Object.fr
     f('contextName', 'string', 'v3: the context name of a plaintext scoped PDU.'),
     f('encrypted', 'bytes', 'v3 with privacy: the encrypted scoped PDU (no PDU field is readable).'),
   ], 'UDP 161 for requests and responses, UDP 162 for traps (RFC 3416 PDUs over the BER subset SNMP uses: definite lengths, INTEGER, OCTET STRING, NULL, OBJECT IDENTIFIER, SEQUENCE, IpAddress, Counter32, Gauge32, TimeTicks, Counter64 and the exceptions 0x80-0x82).'),
+  // P4 SEC-11
+  ftp: table('ftp', 'P4', [
+    f('command', 'string', 'Control verb such as USER, PASV, RETR or STOR.'),
+    f('argument', 'string', 'Control argument. The packet summary omits the PASS value.'),
+    f('code', 'uint', 'Three-digit reply code.', u(16)),
+    f('message', 'string', 'Reply text.'),
+  ], 'TCP port 21 carries control lines. File bytes travel over a second passive connection.'),
 });
 
 /** One next-protocol dispatch entry (pdu/codecs/dispatch.ts builds its tables from these). */
@@ -753,7 +760,7 @@ const d = (space: DispatchSpace, key: number, proto: ProtoName, since: BuildStag
  * dispatch. P2 adds the spaces 'llc.sap' (non-SNAP llc.dsap) and 'nf.pid' (llc.type when llc.oui is NF_OUI); a
  * P2 entry whose codec is not registered yet decodes as payload (dispatch.ts), so the entries are decode-neutral
  * until their codec lands. P3 adds the space 'ppp.proto' ([S19] ppp.protocol), the P3 entries, and un-reserves
- * UDP 123 (ntp), [S25] UDP 514 (syslog) and [S13] TCP 22/23 (ssh/telnet); TCP 21 stays reserved (UDP 69 and 161 until P3c).
+ * UDP 123 (ntp), [S25] UDP 514 (syslog) and [S13] TCP 22/23 (ssh/telnet). TCP 21 is decoded since P4 SEC-11.
  * Dispatch does not depend on a world's profile: only decoding changes, never bytes (ARCHITECTURE-P3 §9.2 item 14).
  * P3c [S6] adds the space 'ipv6.nh' (pdu/codecs/dispatch.ts IPV6_NH_SPACE): IPv6-only next-header entries that the
  * IPv6 header and its extension headers consult before 'ipproto' (next header 89 is ospf6; IPv4 protocol 89 stays ospf).
@@ -783,7 +790,7 @@ export const DISPATCH_TABLE: readonly DispatchEntry[] = Object.freeze([
   d('udp.port', 123, 'ntp', 'P1'), // reserved until P3: decoded by the W1 pdu ntp codec (ARCHITECTURE-P3 §2.3)
   d('udp.port', 161, 'snmp', 'P1'), // [S33] reserved until P3c: decoded by the W1b pdu snmp codec
   d('udp.port', 514, 'syslog', 'P1'), // [S25] reserved until P3
-  d('tcp.port', 21, 'ftp', 'P1', true),
+  d('tcp.port', 21, 'ftp', 'P1'), // Decoded since P4 SEC-11
   d('tcp.port', 22, 'ssh', 'P1'), // [S13] reserved until P3
   d('tcp.port', 23, 'telnet', 'P1'), // [S13] reserved until P3
   d('tcp.port', 25, 'smtp', 'P1', true),

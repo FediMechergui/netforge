@@ -209,6 +209,7 @@ export interface SnapshotOptions {
  * the traffic apps (→ `traffic`) and the [S32] apps (→ `script-host`).
  */
 export type HostAppRequest =
+  | { app: 'ftp.transfer'; server: string; op: 'list' | 'get' | 'put'; user: string; password: string; local: string; remote: string }
   | { app: 'http.get'; url: string }
   /** @since P3c [S27] API client. Optional headers/body are absent when the request supplies none. */
   | { app: 'http.request'; method: HttpMethod; url: string;

@@ -175,6 +175,7 @@ export const GUI_PANEL_SINCE: Readonly<Record<GuiPanelId, BuildStage>> = Object.
   // and the [S27] API client desktop apps. Stage P3c only, so no P3-stage derivation changes before the W4b flip.
   'desktop.snmp-manager': 'P3c',
   'desktop.api-client': 'P3c',
+  'desktop.ftp': 'P4',
   'desktop.endpoint': 'P4',
 });
 
@@ -485,6 +486,7 @@ export function deriveGui(caps: readonly Capability[], cli: CliSpec, stage: Buil
     // `snmp-manager` rows, §2.1); the [S27] API client on every host that has the web browser.
     'desktop.snmp-manager': has('server') || has('programmable'),
     'desktop.api-client': has('host'),
+    'desktop.ftp': has('host'),
     'desktop.endpoint': false, // The simulation adds it only when this device has validated endpoint state.
   };
   return GUI_PANELS.filter((id) => want[id] && stageIncluded(GUI_PANEL_SINCE[id], stage));

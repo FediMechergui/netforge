@@ -165,7 +165,9 @@ describe('staged.world P3c test-only data', () => {
     expect(P3C_DAEMONS).toEqual(NEW_NAMES);
     expect(P3C_STAGED_DAEMONS).toEqual([...STAGED_DAEMONS, ...NEW_NAMES]);
     // every real name keeps its relative order (W0 inserts none; W4b inserts each at this position)
-    expect(P3C_PROCESS_ORDER.filter((p) => !NEW_NAMES.includes(p) && p !== 'ipfix')).toEqual(PROCESS_ORDER.filter((p) => !NEW_NAMES.includes(p) && p !== 'ipfix'));
+    const p4 = ['ipfix', 'ftp-client', 'ftp-server'];
+    expect(P3C_PROCESS_ORDER.filter(p => !NEW_NAMES.includes(p)))
+      .toEqual(PROCESS_ORDER.filter(p => !NEW_NAMES.includes(p) && !p4.includes(p)));
     expect(PROCESS_ORDER.filter((p) => P3C_PROCESS_ORDER.includes(p))).toEqual(P3C_PROCESS_ORDER.filter((p) => PROCESS_ORDER.includes(p)));
     // the constraints §2.1 relies on
     for (const later of ['tftp', 'snmp-agent', 'snmp-manager']) expect(rank('udp')).toBeLessThan(rank(later));

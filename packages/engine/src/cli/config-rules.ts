@@ -274,6 +274,7 @@ export const CONFIG_LINE_RULES: readonly ConfigLineRule[] = Object.freeze([
   rule('ip policy route-map <name>', IF, 3, 'single', { group: 'ip' }),
   rule('track <object> interface <interface> line-protocol', G, 2, 'single'),
   rule('service <name>', G, 2, 'single', { renderSlot: 'service' }),
+  rule('ftp-user <name> <password> <access>', G, 2, 'single', { renderSlot: 'service' }),
   rule('aaa new-model', G, 2, 'single'),
   rule('aaa authentication dot1x default group radius', G, 4, 'single'),
   rule('dot1x system-auth-control', G, 2, 'single'),

@@ -238,6 +238,16 @@ The catalog test parses the P4 and P5 inventory rows and compares them with publ
 
 After the weekday diagnostic window and library capstone, objective totals are 40 in Security Foundations, 57 in Security Operations, 71 in Network Defense and 60 in Ethical Assessment. Network Defense still needs remote access and file transfer. The remaining feature and release tests are open.
 
+## SEC-11 passive file transfers — 2026-12-24
+
+The simulated workstation and server negotiate IPv4 passive FTP with [RFC 959 control replies](https://www.rfc-editor.org/rfc/rfc959). The server listens on TCP 21 and reserves one of 16 data ports starting at 50000 for each passive request. It admits one data connection from the signed-in peer. The client refuses a changed server address and privileged data ports. Login failure, missing files, transfer errors, revocation and timeouts have separate outcomes.
+
+The desktop client and host console share the same TCP and file storage implementation. An incoming download reaches the local store only after data EOF and a successful completion reply. An upload reaches the server store when the server receives EOF and validates the text. A server configuration change ends all open sessions. Each job has a 90-second simulated deadline. The client supports four concurrent jobs and the server supports 16 sessions.
+
+The supported scope is flat file names, directory listings and UTF-8 files up to 128 KiB transferred in image mode. The server shares its simulated drive with TFTP. Turn off the latter to require authentication. Use disposable accounts because the transfer bytes, saved configurations and input journal can include credentials. The packet summary omits the PASS argument. There are no operating-system files or network connections involved in the exercise.
+
+The `def-service-transfer` lesson remains open until the PPPoE lifecycle and MTU checks are also available.
+
 ## SEC-02 library branch capstone — 2026-12-24
 
 In `def-capstone` the responder accepts a bounded OPS exercise. The workstation keeps the original audit process and listener, preserves a quarantined training item and starts synchronization after containment. The two local listeners are checked independently of the BOOKS web service. The exercise uses a fixed simulated DRILL workload. It does not assign a second learner or execute host commands.

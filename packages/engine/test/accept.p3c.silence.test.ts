@@ -16,7 +16,7 @@ type World = {
   solution: NonNullable<ScenarioInfo['solution']>;
 };
 const frozen: { worlds: World[] } = JSON.parse(readFileSync(new URL('./goldens/p3c-silence-worlds.json', import.meta.url), 'utf8'));
-const daemons: readonly string[] = ['ospfv3', 'tftp', 'snmp-agent', 'snmp-manager', 'ipfix'];
+const daemons: readonly string[] = ['ospfv3', 'tftp', 'snmp-agent', 'snmp-manager', 'ipfix', 'ftp-client', 'ftp-server'];
 const groups = ['ff02::5', 'ff02::6'];
 const udpPorts = [69, 161, 162, 4739];
 const reasons = ['ip-source-guard', 'storm-control', 'span-destination'];

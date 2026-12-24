@@ -65,6 +65,12 @@ export function ApiClientWindow(props: DesktopAppProps) {
 }
 registerDesktopWindowApp('desktop.api-client', ApiClientWindow);
 
+const LazyFtpApp = lazy(() => import('./apps/FtpApp').then(m => ({ default: m.FtpApp })));
+export function FtpWindow(props: DesktopAppProps) {
+  return <Suspense fallback={<p className="desk-empty">Loading FTP…</p>}><LazyFtpApp {...props} /></Suspense>;
+}
+registerDesktopWindowApp('desktop.ftp', FtpWindow);
+
 const LazyEndpointApp=lazy(()=>import('../security/EndpointApp').then(module=>({default:module.EndpointApp})));
 export function EndpointWindow(props:DesktopAppProps){return <Suspense fallback={<p className="desk-empty">Loading the endpoint workspace…</p>}><LazyEndpointApp {...props}/></Suspense>;}
 registerDesktopWindowApp('desktop.endpoint',EndpointWindow);
@@ -170,6 +176,13 @@ export function DesktopAppGlyph({ app }: { app: GuiPanelId }): ReactNode {
           <circle cx="16" cy="16" r="11" />
           <ellipse cx="16" cy="16" rx="5" ry="11" />
           <line x1="5" y1="16" x2="27" y2="16" />
+        </svg>
+      );
+    case 'desktop.ftp':
+      return (
+        <svg {...GLYPH_PROPS} className="desk-glyph">
+          <path d="M3 24V7a2 2 0 0 1 2-2h8l3 4h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+          <path d="M11 22v-9m-4 4 4-4 4 4m6-4v9m-4-4 4 4 4-4" />
         </svg>
       );
     case 'desktop.traffic':

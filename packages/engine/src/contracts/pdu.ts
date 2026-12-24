@@ -111,6 +111,8 @@ export type ProtoName =
   | 'tftp'
   /** @since P3c [S33] SNMP (UDP 161 and 162, RFC 3416). As 'tftp': a dispatch name since P1, spelt out for the web vocabulary. */
   | 'snmp'
+  /** @since P4 SEC-11 IPv4 passive FTP control records. */
+  | 'ftp'
   | (string & {});
 
 export type FieldValue = number | string | boolean | Uint8Array | null;

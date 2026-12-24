@@ -430,7 +430,8 @@ export const CCNA3_THEORY_C: LessonTheoryMap = {
     '- Start TFTP in SRV1 Services. Copy both configurations to the server and inspect the saved files; restore the supplied repair into R1 and compare its interface description.',
     '- Read `show file systems` and `dir flash:`. Copy the supplied image, verify its MD5, set the boot image, save and power-cycle. `show version` must report the new running image.',
     '- Power-cycle R2 and press **Break** during boot. In ROMMON, skip the startup configuration with register 0x2142, boot, merge the saved configuration, set a new secret and restore 0x2102. Save and reboot again; the original loopback must remain.',
-    '- NetForge image files model metadata and capacity; they are not executable operating systems. TFTP transfers actual simulated packets. FTP and SCP remain conceptual.',
+    '- NetForge models image metadata and storage capacity. TFTP transfers simulated packets. The desktop FTP client can also exchange text files with a passive FTP server. SCP remains conceptual.',
+    '- To compare file services, start FTP on a server and create a disposable read-only account. Stop TFTP before testing file permissions. In a workstation’s FTP client, list the files, download one and try uploading it under a new name. Identify the control connection on TCP 21 and the separate data connection. Use only training passwords because FTP sends them in clear text.',
   ),
 
   'ccna3-32-designing-networks-that-grow': md(

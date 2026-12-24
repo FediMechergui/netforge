@@ -3,7 +3,7 @@
  * traceroute, IPv6 ND/SLAAC). Original wording only. Fractions are expressed in permille so lease maths
  * stays integer: t1 = floor(leaseNs × 500 / 1000).
  *
- * FTP/SMTP/POP3/IMAP are RESERVED (D1): their ports are in contracts/fields.ts DISPATCH_TABLE with `reserved`, and
+ * SMTP/POP3/IMAP are RESERVED (D1): their ports are in contracts/fields.ts DISPATCH_TABLE with `reserved`, and
  * decode as payload; no daemons. (P3 un-reserves NTP and, with the approved [S13] and [S25], Telnet, SSH and Syslog:
  * ARCHITECTURE-P3 §2.3, §9.2 item 14; P3c W1b un-reserves TFTP and SNMP, [S29] [S33].)
  */

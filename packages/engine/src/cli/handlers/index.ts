@@ -3,6 +3,7 @@ import {privateVlanHandlers} from './private-vlan.js';
 import { zoneHandlers } from './zones.js';
 import { ndInspectionHandlers } from './nd-inspection.js';
 import { telemetryHandlers } from './telemetry.js';
+import { ftpHandlers } from './ftp.js';
 import { aaaHandlers } from './aaa.js';
 import { controlHandlers } from './control-plane.js';
 /**
@@ -156,6 +157,7 @@ export const HANDLER_REGISTRY: Record<string, CommandHandler> = {
   ...ndInspectionHandlers,
   ...zoneHandlers,
   ...telemetryHandlers,
+  ...ftpHandlers,
   ...aaaHandlers,
   ...controlHandlers,
 };

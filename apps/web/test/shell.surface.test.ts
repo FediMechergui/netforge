@@ -50,6 +50,7 @@ describe('resolveDeviceSurface', () => {
       'desktop.snmp-manager': 'desktop',
       'desktop.api-client': 'desktop',
       'desktop.endpoint': 'desktop',
+      'desktop.ftp': 'desktop',
     });
     expect(resolveDeviceSurface(pc as never, 'desktop.ip-config')).toEqual({ kind: 'window', app: 'desktop.ip-config' });
     expect(resolveDeviceSurface(home as never, 'home-router.setup')).toEqual({ kind: 'tab', tab: 'wireless' });
