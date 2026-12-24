@@ -41,10 +41,10 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
       {
         id: 'network-defense-07-reflexive-acls',
         title: 'Allow return traffic for sessions clients opened',
-        outcome: 'Build named extended reflect and evaluate lists, inspect bounded dynamic session state, and verify unsolicited inbound traffic is denied.',
+        outcome: 'Schedule weekday gateway checks, allow replies to a client session and block unsolicited inbound traffic.',
         theory: '',
         lab: 'def-dynamic-acl',
-        estimatedMinutes: 20,
+        estimatedMinutes: 24,
         topic: 'Stateful access control',
       },
       {

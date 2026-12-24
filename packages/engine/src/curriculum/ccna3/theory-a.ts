@@ -28,9 +28,7 @@
  *   the neighbours form (02, 06, 07: 5 to 15 s, at the next SPF run), the OSPF sources of `show ip protocols` (01), the EIGRP neighbour table
  *   (10), and the 250-500 words of every body.
  *
- * What NetForge does not build stays theory, and each body says so where a learner could look for it: RIP, IS-IS and
- * BGP (01), NBMA networks (03), OSPF authentication (07), area border routers and the inter-area LSAs ([S4], 08), OSPF
- * for IPv6 ([S6], 09), and EIGRP stub routing, summarisation and unequal-cost sharing (C2, 10).
+ * Advanced routing labs extend the NSSA discussion in lesson 08 and the EIGRP metric discussion in lesson 10.
  *
  * Timings quoted are NetForge's, which use the real defaults (D9, §3.1, §3.2, §3.12): routers boot in 45 s; hello 10 s
  * and dead 40 s; a broadcast segment waits 40 s before its election; SPF runs 5 s after a change and then at least
@@ -386,7 +384,7 @@ export const CCNA3_THEORY_A: LessonTheoryMap = {
     '',
     '**Failover.** With a feasible successor the route moves to it at once, asking nobody. Without one it goes **active**, queries the neighbours and installs the best path their replies offer.',
     '',
-    'Not built in NetForge, so theory only: **stub** routers, never queried; **summarisation**, one route for a block, where queries stop; **variance**, unequal sharing among feasible successors within a multiple of the FD.',
+    'A **stub** limits queries. **Summarisation** advertises one route for several networks. **Variance** lets feasible paths with unequal metrics share traffic.',
     '',
     '## What trips people up',
     '',

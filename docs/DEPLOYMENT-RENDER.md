@@ -25,6 +25,7 @@ $env:NETFORGE_QA_URL = 'https://netforge-learning.onrender.com/'
 node apps/web/test/browser/verify-public-build.mjs
 node apps/web/test/browser/classroom-entry.mjs
 node apps/web/test/browser/course-catalog.mjs
+node apps/web/test/browser/advanced-practice.mjs
 node apps/web/test/browser/network-defense-publication.mjs
 node apps/web/test/browser/def-zones.mjs
 node apps/web/test/browser/def-application-policy.mjs

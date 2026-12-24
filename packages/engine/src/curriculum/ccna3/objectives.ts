@@ -8,14 +8,14 @@
  *
  * `handsOn` (§11.4):
  * - `'lab'` — practised in a lab: a lab of the approved plan (§8.5), or, for the rows §11.4 traces to CCNA 2 lessons
- *   (BPDU guard, the native VLAN and trunk negotiation), the CCNA 2 lab that practises them. `lab` names that lab.
+ *   (BPDU guard, the native VLAN and trunk negotiation), the CCNA 2 lab that practises them. A formerly deferred
+ *   objective may point to a published advanced lab with explicit links to its graded objectives.
  * - `'theory'` — the objective is describe-level and its lesson meets it (a concept tool may illustrate it).
  * - `'untaught:P4'`, `'untaught:P5'` — the stage that takes it.
  * `lab` is present exactly when `handsOn` is `'lab'`. `lesson` is the lesson §11.4 names first for the objective.
  *
- * DETACHED like `ccna3/lessons.ts` until the W7 course flip: nothing imports this file but its test,
- * `test/curriculum.ccna3.test.ts`, which fails when an objective has no row and lists every row that is not `'lab'`
- * as the spec §2.8 `coverage-gap` warning.
+ * The course browser follows these links without replacing any CCNA 3 lesson's own lab. The curriculum test
+ * checks both course inventories and the tasks reached through each cross-course reference.
  *
  * All wording is original and paraphrases the objectives; it names no vendor, product or certification programme
  * (§0 rule 6, §11.3). Flow export is named by its open standard (IPFIX) only.
@@ -37,6 +37,8 @@ export interface CourseObjective {
   readonly lesson: string;
   /** `ScenarioInfo.name` of the lab that practises it; present exactly when `handsOn` is `'lab'`. */
   readonly lab?: string;
+  /** Published advanced objective IDs for practice in another course. */
+  readonly advancedObjectives?: readonly string[];
   readonly handsOn: ObjectiveHandsOn;
 }
 
@@ -71,7 +73,8 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.ospf.12', text: 'Read router and network advertisements (LSA types 1 and 2)', lesson: 'ccna3-04-switching-ospf-on', lab: 'ccna3-ospf-single-area', handsOn: 'lab' },
   { id: 'CCNA3.ospf.13', text: 'Read external advertisements (LSA type 5)', lesson: 'ccna3-06-default-routes-and-timers', lab: 'ccna3-ospf-default-route', handsOn: 'lab' },
   { id: 'CCNA3.ospf.14', text: 'Read the summary advertisements an area border router sends (LSA types 3 and 4)', lesson: 'ccna3-08-more-than-one-area', handsOn: 'lab', lab: 'ccna3-ospf-multi-area' },
-  { id: 'CCNA3.ospf.15', text: 'Read the external advertisements of a not-so-stubby area (LSA type 7)', lesson: 'ccna3-08-more-than-one-area', handsOn: 'untaught:P5' },
+  { id: 'CCNA3.ospf.15', text: 'Read the external advertisements of a not-so-stubby area (LSA type 7)', lesson: 'ccna3-08-more-than-one-area', handsOn: 'lab', lab: 'enarsi-ospf-nssa',
+    advancedObjectives: ['P5.ENARSI.ospf-nssa.export', 'P5.ENARSI.ospf-nssa.translate'] },
   { id: 'CCNA3.ospf.16', text: 'Authenticate OSPF neighbours', lesson: 'ccna3-07-fixing-ospf', handsOn: 'lab', lab: 'ccna3-troubleshoot-ospf' },
 
   // EIGRP
@@ -79,7 +82,8 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.eigrp.2', text: 'Find the successor and the feasible successor with the feasibility condition', lesson: 'ccna3-10-eigrp-and-its-metric', lab: 'ccna3-eigrp-feasible-successor', handsOn: 'lab' },
   { id: 'CCNA3.eigrp.3', text: 'Compose the metric from its parts and match the K values', lesson: 'ccna3-10-eigrp-and-its-metric', lab: 'ccna3-eigrp-feasible-successor', handsOn: 'lab' },
   { id: 'CCNA3.eigrp.4', text: 'Find why EIGRP neighbours will not form', lesson: 'ccna3-33-a-method-for-enterprise-faults', lab: 'ccna3-troubleshoot-eigrp', handsOn: 'lab' },
-  { id: 'CCNA3.eigrp.5', text: 'Use stub routing, summarisation and unequal-cost load sharing', lesson: 'ccna3-10-eigrp-and-its-metric', handsOn: 'untaught:P5' },
+  { id: 'CCNA3.eigrp.5', text: 'Use stub routing, summarisation and unequal-cost load sharing', lesson: 'ccna3-10-eigrp-and-its-metric', handsOn: 'lab', lab: 'enarsi-eigrp-policy',
+    advancedObjectives: ['P5.ENARSI.eigrp-policy.contain-queries', 'P5.ENARSI.eigrp-policy.unequal-summary'] },
 
   // Access control lists
   { id: 'CCNA3.acl.1', text: 'Write standard access lists', lesson: 'ccna3-15-standard-acls', lab: 'ccna3-acl-standard', handsOn: 'lab' },
@@ -92,15 +96,18 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.acl.8', text: 'Log the packets an entry matches', lesson: 'ccna3-17-editing-and-reading-acls', lab: 'ccna3-acl-edit-verify', handsOn: 'lab' },
   { id: 'CCNA3.acl.9', text: 'Guard the virtual terminal lines with an access list', lesson: 'ccna3-15-standard-acls', lab: 'ccna3-acl-standard', handsOn: 'lab' },
   { id: 'CCNA3.acl.10', text: 'Filter IPv6 traffic with an access list', lesson: 'ccna3-17-editing-and-reading-acls', handsOn: 'lab', lab: 'ccna3-acl-edit-verify' },
-  { id: 'CCNA3.acl.11', text: 'Apply an access list only at certain times', lesson: 'ccna3-17-editing-and-reading-acls', handsOn: 'untaught:P4' },
+  { id: 'CCNA3.acl.11', text: 'Apply an access list only at certain times', lesson: 'ccna3-17-editing-and-reading-acls', handsOn: 'lab', lab: 'def-dynamic-acl',
+    advancedObjectives: ['P4.ND.acl.diagnostic-window'] },
 
   // Security concepts
   { id: 'CCNA3.security.1', text: 'Describe confidentiality, integrity and availability, and tell a threat, a vulnerability, an exploit and a risk apart', lesson: 'ccna3-11-the-language-of-security', handsOn: 'theory' },
   { id: 'CCNA3.security.2', text: 'Sort attacks into families by what they do to a network', lesson: 'ccna3-12-how-attacks-unfold', handsOn: 'theory' },
   { id: 'CCNA3.security.3', text: 'Stack defences in layers', lesson: 'ccna3-13-layers-of-defence', handsOn: 'theory' },
   { id: 'CCNA3.security.4', text: 'Check administrators against local user accounts', lesson: 'ccna3-19-locking-down-device-access', lab: 'ccna3-secure-device-access', handsOn: 'lab' },
-  { id: 'CCNA3.security.5', text: 'Check administrators against a central AAA server', lesson: 'ccna3-13-layers-of-defence', handsOn: 'untaught:P4' },
-  { id: 'CCNA3.security.6', text: 'Admit devices at the port with 802.1X', lesson: 'ccna3-13-layers-of-defence', handsOn: 'untaught:P4' },
+  { id: 'CCNA3.security.5', text: 'Check administrators against a central AAA server', lesson: 'ccna3-13-layers-of-defence', handsOn: 'lab', lab: 'def-aaa',
+    advancedObjectives: ['P4.ND.aaa.access', 'P4.ND.aaa.reject'] },
+  { id: 'CCNA3.security.6', text: 'Admit devices at the port with 802.1X', lesson: 'ccna3-13-layers-of-defence', handsOn: 'lab', lab: 'def-nac',
+    advancedObjectives: ['P4.ND.nac.access', 'P4.ND.nac.guest', 'P4.ND.nac.reject'] },
 
   // Device hardening
   { id: 'CCNA3.hardening.1', text: 'Allow only SSH for device management', lesson: 'ccna3-19-locking-down-device-access', lab: 'ccna3-secure-device-access', handsOn: 'lab' },
@@ -134,9 +141,11 @@ export const CCNA3_OBJECTIVES: readonly CourseObjective[] = [
   { id: 'CCNA3.management.3', text: 'Log by severity, locally and to a syslog server', lesson: 'ccna3-29-time-and-logs', lab: 'ccna3-time-and-logs', handsOn: 'lab' },
   { id: 'CCNA3.management.4', text: 'Poll devices and receive traps with SNMPv2c', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'ccna3-watch-the-network' },
   { id: 'CCNA3.management.5', text: 'Poll devices securely with SNMPv3', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'ccna3-watch-the-network' },
-  { id: 'CCNA3.management.6', text: 'Export flow records (IPFIX)', lesson: 'ccna3-30-watching-the-network', handsOn: 'untaught:P4' },
+  { id: 'CCNA3.management.6', text: 'Export flow records (IPFIX)', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'soc-router-export',
+    advancedObjectives: ['P4.SOC.ipfix.exporter', 'P4.SOC.ipfix.transport'] },
   { id: 'CCNA3.management.7', text: 'Copy the traffic of a port to an analyser with SPAN', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'ccna3-watch-the-network' },
-  { id: 'CCNA3.management.8', text: 'Copy the traffic of a port to an analyser on another switch with RSPAN', lesson: 'ccna3-30-watching-the-network', handsOn: 'untaught:P4' },
+  { id: 'CCNA3.management.8', text: 'Copy the traffic of a port to an analyser on another switch with RSPAN', lesson: 'ccna3-30-watching-the-network', handsOn: 'lab', lab: 'def-rspan',
+    advancedObjectives: ['P4.ND.rspan.transport', 'P4.ND.rspan.evidence'] },
   { id: 'CCNA3.management.9', text: 'Work with the device file system, and back up and upgrade the software image', lesson: 'ccna3-31-looking-after-files-and-images', handsOn: 'lab', lab: 'ccna3-backup-and-upgrade' },
   { id: 'CCNA3.management.10', text: 'Recover access to a device whose password is lost', lesson: 'ccna3-31-looking-after-files-and-images', handsOn: 'lab', lab: 'ccna3-backup-and-upgrade' },
 

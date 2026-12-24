@@ -29,6 +29,7 @@ import { CCNA2_MODULES } from './ccna2/lessons.js';
 import { CCNA2_THEORY } from './ccna2/theory.js';
 import { CCNA2_VIDEOS } from './ccna2/videos.js';
 import { CCNA3_MODULES } from './ccna3/lessons.js';
+import { CCNA3_OBJECTIVES } from './ccna3/objectives.js';
 import { CCNA3_THEORY } from './ccna3/theory.js';
 import { CCNA3_VIDEOS } from './ccna3/videos.js';
 import { SECURITY_FOUNDATIONS_MODULES } from './security-foundations/lessons.js';
@@ -181,6 +182,33 @@ const ROADMAP_COURSES: readonly Course[] = [
 
 /** Every active and planned roadmap course, in learning order. */
 export const COURSES: readonly Course[] = [CCNA1, CCNA2, CCNA3, ...ROADMAP_COURSES];
+
+/** Keep each lesson's own lab and sequential navigation intact. Students can
+ * also move between the introduction and the exercise that assesses it. */
+export interface PracticeLink {
+  readonly lesson: Lesson;
+  readonly level: string;
+  readonly objective: string;
+  readonly direction: 'practice' | 'review';
+}
+
+export function practiceLinks(lessonId: string): readonly PracticeLink[] {
+  const links: PracticeLink[] = [];
+  const currentLab = lessonById(lessonId)?.lab;
+  for (const row of CCNA3_OBJECTIVES) {
+    if (!row.advancedObjectives || !row.lab) continue;
+    const forward = row.lesson === lessonId;
+    if (!forward && currentLab !== row.lab) continue;
+    const target = forward ? ROADMAP_COURSES : [CCNA3];
+    for (const course of target) {
+      const lesson = lessonsOf(course).find(l => forward ? l.lab === row.lab : l.id === row.lesson);
+      if (!lesson) continue;
+      links.push({ lesson, level: course.level, objective: row.text, direction: forward ? 'practice' : 'review' });
+      break;
+    }
+  }
+  return links;
+}
 
 export function courseById(id: string): Course | undefined {
   if (id === 'security') return SECURITY_FOUNDATIONS;

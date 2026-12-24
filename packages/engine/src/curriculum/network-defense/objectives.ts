@@ -151,6 +151,16 @@ export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
     fidelity: 'simulated',
   },
   {
+    id: 'P4.ND.acl.diagnostic-window',
+    text: 'Limit gateway diagnostics to a weekday window while preserving web sessions.',
+    course: 'network-security',
+    lesson: 'network-defense-07-reflexive-acls',
+    lab: 'def-dynamic-acl',
+    task: 'diagnostic-window',
+    prerequisites: [],
+    fidelity: 'simulated',
+  },
+  {
     id: 'P4.ND.acl.reflexive-policy',
     text: 'Configure an ordered named reflect/evaluate ACL pair with a restrictive inbound fallback.',
     course: 'network-security',

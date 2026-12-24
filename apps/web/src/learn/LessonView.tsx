@@ -17,6 +17,7 @@
  * lesson looks like. Previous / next are optional, so the view renders on its own in a test.
  */
 import type { Lesson, ScenarioMeta } from '@netforge/engine';
+import { practiceLinks } from '@netforge/engine/curriculum';
 import { labFacts } from '../labs/LabBrowser';
 import { Markdown } from '../labs/LabPanel';
 import { parseMarkdown, type ConceptLinkTool } from '../labs/markdown';
@@ -52,6 +53,7 @@ export function lessonTimeText(lesson: Lesson, lab?: ScenarioMeta | null): strin
 export function LessonView({ lesson, lab = null, onOpenLab, onConcept, onOpenLesson, previous = null, next = null, busy = false }: LessonViewProps) {
   const blocks = parseMarkdown(lesson.theory ?? '');
   const labName = lesson.lab;
+  const related = onOpenLesson ? practiceLinks(lesson.id) : [];
 
   return (
     <article className="learn-page">
@@ -84,6 +86,23 @@ export function LessonView({ lesson, lab = null, onOpenLab, onConcept, onOpenLes
               {busy ? 'Opening the lab…' : 'Open the lab'}
             </button>
           )}
+        </section>
+      )}
+
+      {related.length > 0 && onOpenLesson && (
+        <section className="learn-section" aria-labelledby="related-practice">
+          <h2 id="related-practice">{related[0]?.direction === 'review' ? 'Review the basics' : 'Advanced practice'}</h2>
+          <ul className="learn-lessons">
+            {related.map(link => (
+              <li key={link.lesson.id}>
+                <button type="button" className="learn-lesson" disabled={busy} onClick={() => onOpenLesson(link.lesson.id)}>
+                  <span className="learn-lesson-title">{link.lesson.title}</span>
+                  <span aria-hidden="true">→</span>
+                  <span className="learn-lesson-outcome dim">{link.level} · {link.objective}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

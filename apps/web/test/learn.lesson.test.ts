@@ -21,6 +21,7 @@ vi.mock('../src/store/store', () => {
 
 import { useStore } from '../src/store/store';
 import { LessonView, lessonTimeText } from '../src/learn/LessonView';
+import { lessonById } from '@netforge/engine/curriculum';
 import { VIDEO_EMBED_HOST, VideoEmbed, videoEmbedUrl, videoWatchUrl } from '../src/learn/VideoEmbed';
 import { LearnShell, neighbours } from '../src/learn/LearnShell';
 
@@ -269,6 +270,21 @@ describe('moving between lessons', () => {
     expect(neighbours(course, 'c').next).toBeNull();
     expect(neighbours(course, 'missing')).toEqual({ previous: null, next: null });
     expect(neighbours(undefined, 'a')).toEqual({ previous: null, next: null });
+  });
+
+  it('shows the two security exercises and offers the original lesson from either one', () => {
+    const html = (id:string) => renderToStaticMarkup(createElement(LessonView, {lesson:lessonById(id)!,onOpenLesson:()=>undefined}));
+    const intro = lessonById('ccna3-13-layers-of-defence')!;
+    const links = text(html(intro.id));
+    expect(links).toContain('Advanced practice');
+    for (const id of ['network-defense-nac','network-defense-aaa']) {
+      expect(links).toContain(lessonById(id)!.title);
+      const back = text(html(id));
+      expect(back).toContain('Review the basics');
+      expect(back).toContain(intro.title);
+    }
+    expect(links).not.toContain('Open the lab');
+    expect(html('ccna3-03-neighbours-and-the-designated-router')).not.toContain('Advanced practice');
   });
 
   it('shows the footer only when the host can act on it', () => {

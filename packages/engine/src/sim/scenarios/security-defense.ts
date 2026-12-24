@@ -3,7 +3,7 @@
  * The switch starts as a flat access layer; the learner defines the private domain, assigns endpoint roles, and then
  * proves both allowed and denied paths in disposable grading clones.
  */
-import type { ScenarioInfo } from '../../contracts/scenario.js';
+import type { LabAssertion, ScenarioInfo } from '../../contracts/scenario.js';
 import { MASK24, PC, ROUTER, SERVER, SWITCH, configText, device, link, section, topology } from './kit.js';
 import { pcConfig, routerConfig } from './templates.js';
 import { ccna3DhcpSnoopingDai } from './ccna3/hardening.js';
@@ -384,8 +384,37 @@ function reflexiveServerConfig(): string {
   ]);
 }
 
+const diagnostics = [
+  'permit icmp host 10.80.0.10 host 10.80.0.1 time-range CHECKS',
+  'deny icmp host 10.80.0.10 host 10.80.0.1',
+  'permit ip any any',
+];
+
+// Probe the LAN gateway itself. Only R1's clock changes and each test has
+// its own grading copy. The opening minute is inclusive, the close exclusive.
+const week = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+function diagnosticPing(day: typeof week[number], hour: number, minute: number, second: number, allowed: boolean): LabAssertion {
+  const monday = 1_736_121_600_000; // 6 January 2025, 00:00 UTC
+  const offset = (week.indexOf(day) * 24 + hour) * 3600 + minute * 60 + second;
+  return {
+    kind: 'connectivity', from: 'PC1', to: 'R1', expect: allowed ? 'success' : 'fail',
+    ...(!allowed && { droppedAt: 'R1', dropReason: 'acl-deny' as const }),
+    after: [{ clock: { device: 'R1', unixMs: monday + offset * 1000 } }], settleMs: 0,
+    then: [{ kind: 'acl', device: 'R1', list: 'DIAGNOSTICS', entry: allowed ? 10 : 20, minMatches: 1 }],
+  };
+}
+
 const reflexiveSolution = {
   R1: [
+    'time-range CHECKS',
+    'periodic weekdays 08:00 to 09:00',
+    'exit',
+    'ip access-list extended DIAGNOSTICS',
+    ...diagnostics,
+    'exit',
+    'interface GigabitEthernet0/0',
+    'ip access-group DIAGNOSTICS in',
+    'exit',
     'ip reflexive-list timeout 60',
     'ip access-list extended OUTBOUND',
     'permit tcp any any reflect TCPFLOWS timeout 30',
@@ -408,18 +437,19 @@ export const defDynamicAcl: ScenarioInfo = {
   course: 'Network defense',
   topic: 'Stateful access control',
   title: 'Allow return traffic and refuse unsolicited sessions',
-  description: 'Use a named reflexive ACL on R1 to let a client open a web session while denying a server-initiated connection to the client.',
+  description: 'Schedule weekday diagnostics on R1 and allow web replies while blocking unsolicited inbound connections.',
   objectives: [
+    'Limit gateway diagnostics to the weekday service window without disrupting web traffic.',
     'Configure matching reflect and evaluate entries in named extended access lists.',
     'Preserve an outbound TCP web session and its stateful return traffic.',
     'Refuse an inbound TCP connection that has no matching session.',
   ],
-  tags: ['security', 'network defense', 'acl', 'reflexive acl', 'stateful filtering'],
+  tags: ['security', 'network defense', 'acl', 'reflexive acl', 'time-range', 'stateful filtering'],
   difficulty: 3,
-  estimatedMinutes: 40,
+  estimatedMinutes: 45,
   requires: [PC, ROUTER, SERVER],
   seed: 44103,
-  version: 1,
+  version: 2,
   instructions: [
     '## Situation',
     '',
@@ -431,6 +461,12 @@ export const defDynamicAcl: ScenarioInfo = {
     '2. On R1, create a named extended OUTBOUND list that permits TCP and reflects each new flow as TCPFLOWS with a 30-second timeout.',
     '3. Create a named extended INBOUND list that evaluates TCPFLOWS first, then denies all other IP traffic.',
     '4. Apply OUTBOUND outbound and INBOUND inbound on R1 GigabitEthernet0/1.',
+    '',
+    '## Schedule LAN diagnostics',
+    '',
+    '5. Define `time-range CHECKS` for weekdays from 08:00 to 09:00 on R1. Use the router clock. The end time is exclusive.',
+    '6. Apply the extended DIAGNOSTICS list inbound on GigabitEthernet0/0. Permit ICMP from host 10.80.0.10 to host 10.80.0.1 during CHECKS. Deny that same ICMP traffic next, then permit all other IP traffic.',
+    '7. In privileged EXEC, try `clock set 08:30:00 6 Jan 2025`. From PC1, ping 10.80.0.1. Repeat at 09:00:00. The grader also tries a Saturday in a separate copy and leaves your clock untouched.',
     '',
     '## Prove both directions',
     '',
@@ -460,7 +496,7 @@ export const defDynamicAcl: ScenarioInfo = {
       link('l_r2_srv_reflexive', 'r2', 'GigabitEthernet0/1', 'srv', 'GigabitEthernet0'),
     ],
     ['Permit stateful returns to a client-started session', 'Deny an unsolicited server-started connection', 'Inspect active reverse-flow state and packet provenance'],
-    'R1 has direct routes to its client LAN and the inter-router link. R2 routes the service reply toward the client LAN. Only the two external R1 ACL bindings are left for the learner.',
+    'R1 controls when PC1 can ping the LAN gateway and which sessions can return from the service LAN behind R2.',
     { profile: 'P3' },
   ),
   tasks: [
@@ -468,7 +504,7 @@ export const defDynamicAcl: ScenarioInfo = {
       id: 'acl-policy',
       title: 'Build the ordered reflexive policy',
       description: 'Create the global timeout, named reflect/evaluate ACL entries, deny fallback, and correct interface bindings.',
-      points: 35,
+      points: 25,
       hint: 'The outbound list creates the temporary reverse entry. The inbound list must evaluate that same name before its final deny.',
       assertions: [
         { kind: 'config', device: 'R1', path: 'ip.reflexive-list.timeout', equals: 'timeout 60' },
@@ -481,7 +517,7 @@ export const defDynamicAcl: ScenarioInfo = {
       id: 'outbound-session',
       title: 'Keep the client-started web session working',
       description: 'PC1 opens TCP/80 to SRV and receives the stateful return traffic through R1.',
-      points: 40,
+      points: 30,
       dependsOn: ['acl-policy'],
       assertions: [
         {
@@ -511,6 +547,23 @@ export const defDynamicAcl: ScenarioInfo = {
         },
       ],
       feedbackOnFail: 'The unsolicited SYN must reach R1’s external interface and match the inbound deny after the evaluate row misses.',
+    },
+    {
+      id: 'diagnostic-window',
+      title: 'Limit gateway checks to weekday mornings',
+      description: 'Allow the LAN ping from 08:00 until 09:00 on weekdays. Keep all other IP traffic available.',
+      points: 20,
+      assertions: [
+        { kind: 'acl', device: 'R1', list: 'DIAGNOSTICS', type: 'extended', entries: diagnostics, match: 'exactly',
+          applied: [{ iface: 'GigabitEthernet0/0', dir: 'in' }] },
+        diagnosticPing('Mon', 7, 59, 30, false),
+        diagnosticPing('Mon', 8, 0, 0, true),
+        diagnosticPing('Mon', 8, 59, 30, true),
+        diagnosticPing('Mon', 9, 0, 0, false),
+        ...week.map(day => diagnosticPing(day, 8, 30, 0, day !== 'Sat' && day !== 'Sun')),
+        diagnosticPing('Wed', 12, 0, 0, false),
+      ],
+      feedbackOnFail: 'Check the weekday range, the order of the two host-specific ICMP entries and the LAN interface direction. At 09:00 the deny must match.',
     },
   ],
   solution: reflexiveSolution,

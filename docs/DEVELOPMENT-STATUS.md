@@ -1,10 +1,16 @@
 # NetForge development status
 
-Updated 2026-12-18. This file records implementation and verification against the binding architecture briefs.
+Updated 2026-12-24. This file records implementation and verification against the binding architecture briefs.
 
 ## Authorized scope
 
 The product owner requested completion of all planned features, courses and labs, including the platform, cybersecurity and CCNP phases on 2026-11-23. The existing TypeScript engine and React client remain the implementation foundation. Protocol and security exercises stay inside the simulated network. Security Foundations has twelve registered lessons and graded labs with forty task-mapped objectives. Security Operations has eighteen lessons and 57 task-mapped objectives. Remaining P4/P5 feature units, courses, labs and release gates are still open.
+
+## CCNA 3 practice links and scheduled diagnostics — 2026-12-24
+
+Seven CCNA 3 objectives now have links to the advanced lessons and their graded tasks. The links cover NSSA translation, EIGRP path sharing, scheduled ACLs, central login, wired admission, IPFIX export and remote port mirroring. Students can return to the introductory lesson from each exercise. The 81 CCNA 3 objectives now include 66 with hands-on practice, 13 theory objectives and two still awaiting labs for non-broadcast OSPF networks and advanced VPNs.
+
+[Scheduled diagnostics](ARCHITECTURE-P4.md#sec-05-scheduled-diagnostics--2026-12-24) add a fourth task to the existing reflexive ACL exercise. The 145 labs include 84 advanced exercises with 344 objectives covering 341 tasks. The 169 focused engine tests passed. The built browser followed all seven links with the keyboard, checked a narrow layout and completed the private VLAN, IPv6 guard and revised access-list labs.
 
 ## Wired admission and guest isolation — 2026-12-18
 
@@ -262,7 +268,7 @@ P3b, P4 and P5 have requirements in `netforge-spec.md` and the deferred lists of
 
 ## Cybersecurity and CCNP course coverage
 
-The catalog includes 84 exercises across these six courses, in addition to 61 CCNA labs. The advanced courses have 343 task-mapped objectives. Nine exercises supplement the required inventory. Every published advanced lab task has an objective link. The course release gates also require behavior, content and assessment evidence. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
+The catalog includes 84 exercises across these six courses, in addition to 61 CCNA labs. The advanced courses have 344 task-mapped objectives. Nine exercises supplement the required inventory. Every published advanced lab task has an objective link. The course release gates also require behavior, content and assessment evidence. The second column counts each published exercise. The third compares the registered exercise IDs with the required inventory in the [P4 brief](ARCHITECTURE-P4.md) and [P5 brief](ARCHITECTURE-P5.md). Each course also has feature and release checks.
 
 | Course | Published exercises | Registered roadmap IDs / planned |
 |---|---:|---:|

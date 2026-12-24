@@ -363,6 +363,7 @@ async function verify(lab) {
   const recovery = lab.name === 'encor-config-archive';
   const diagnostic = lab.name === 'enarsi-evidence';
   const states = diagnostic ? ['initial', 'captured', 'solved', 'partial'] : recovery ? ['initial', 'unsaved', 'solved', 'partial'] : ['initial', 'solved', 'partial'];
+  if (lab.name === 'def-dynamic-acl') states.push('daily');
   for (const state of states) {
     // Use independent attempts where earlier correct evidence would survive in the workstation log.
     const independent = state === 'partial' && mistake;
@@ -384,11 +385,19 @@ async function verify(lab) {
       else solve(sim, lab.name, recovery ? { EDGE: solution.EDGE.slice(-1) } : solution);
     }
     if (state === 'partial' && partial.commands) solve(sim, lab.name, partial.commands);
+    if (state === 'daily') {
+      // Restore the external ACL and change just the diagnostic schedule.
+      solve(sim, lab.name, {R1: ['interface GigabitEthernet0/1', 'ip access-group OUTBOUND out', 'exit',
+        'no time-range CHECKS', 'time-range CHECKS', 'periodic daily 08:00 to 09:00', 'exit']});
+    }
     const topology = sim.exportTopology();
     const evidence = { topology, journal: sim.journal(), at: sim.position() };
     const local = engine.evaluateLab(sim, lab);
     if (state === 'solved') {
       assert.equal(local.score, local.total, 'Unmet tasks: ' + local.results.filter(entry => !entry.pass).map(entry => entry.task));
+    } else if (state === 'daily') {
+      assert.equal(local.score, 80);
+      assert.deepEqual(local.results.filter(entry => !entry.pass).map(entry => entry.task), ['diagnostic-window']);
     } else if (state === 'captured') {
       assert.equal(local.score, 35);
       assert.deepEqual(local.results.filter(entry => entry.pass).map(entry => entry.task), ['baseline', 'capture']);

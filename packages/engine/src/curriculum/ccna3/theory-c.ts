@@ -394,7 +394,8 @@ export const CCNA3_THEORY_C: LessonTheoryMap = {
     '- Restrict the read-only community to NMS. Use its **SNMP** app for GET and WALK, then enable the trap receiver and bounce R1\'s LAN port. Inspect the real linkDown row before Check.',
     '- Configure the lab\'s v3 user and repeat with authPriv. MD5 authentication is implemented; SHA and privacy are educational simulations, not production cryptography. Inspect a v2c request in NetScope to see the exposed community.',
     '- Set SPAN source FastEthernet0/1 in both directions and destination FastEthernet0/3. Ping from PC1 and inspect the mirrored ICMP at ANALYZER. The destination is reserved for monitoring.',
-    '- Flow export, informs and RSPAN remain theory. Lab grading requires your live trap event; reopening a topology does not recreate it.',
+    '- In Security operations, follow sampled IPFIX records to a collector. In Network defense, carry mirrored frames across a trunk with RSPAN. Compare the fields in the records with what you can read in the copied frames.',
+    '- This lab checks a live trap event. Reopening a topology cannot recreate it. SNMP informs remain a theory topic.',
   ),
 
   'ccna3-31-looking-after-files-and-images': md(

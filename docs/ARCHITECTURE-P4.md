@@ -236,7 +236,13 @@ The Control review pane uses the same sandboxed endpoint commands as the classro
 
 The catalog test parses the P4 and P5 inventory rows and compares them with published lesson links. Each graded task must resolve to a course objective. The school importer now accepts the IPv6 guard and dynamic ACL documents using the simulated process name in the expression view. The guard probe waits five simulated seconds for address configuration. The private VLAN checks now require the intended port associations and unresolved neighbor addresses on isolated client pairs, alongside successful service and same-community traffic.
 
-After the wired admission exercise, objective totals are 40 in Security Foundations, 57 in Security Operations, 64 in Network Defense and 60 in Ethical Assessment. Three Network Defense exercise IDs and the remaining feature and release tests are pending.
+After adding the weekday diagnostic window, objective totals are 40 in Security Foundations, 57 in Security Operations, 65 in Network Defense and 60 in Ethical Assessment. Three Network Defense exercise IDs and the remaining feature and release tests are pending.
+
+## SEC-05 scheduled diagnostics — 2026-12-24
+
+Version 2 of `def-dynamic-acl` adds a 20-point weekday maintenance window to the 80 points for the reflexive policy, web replies and unsolicited traffic denial. Each scheduled ping runs in a separate grading copy. The grader changes only R1's clock and checks the matching ACL entry as well as the result. A missing link cannot substitute for an ACL denial.
+
+The probes check the minute before opening, 08:00, the last minute before closing, 09:00, 08:30 on each day of the week and Wednesday noon. Explicitly listing all five weekdays earns the same score as using `weekdays`. The test suite checks the original router state after grading and includes early and late boundaries, a daily schedule and a Monday-only schedule.
 
 ## SEC-04 wired admission — 2026-12-18
 

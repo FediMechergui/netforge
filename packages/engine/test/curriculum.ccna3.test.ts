@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import type { Course, Lesson } from '../src/contracts/curriculum.js';
 import { labLessonMap, lessonsOf } from '../src/contracts/curriculum.js';
 import { LATEST_DEFAULTS_PROFILE } from '../src/contracts/catalog.js';
-import { COURSES, courseById, lessonById } from '../src/curriculum/index.js';
+import { COURSES, courseById, lessonById, practiceLinks, NETWORK_DEFENSE_OBJECTIVES, SECURITY_OPERATIONS_OBJECTIVES, ENARSI_OBJECTIVES } from '../src/curriculum/index.js';
 import { CCNA1_MODULES } from '../src/curriculum/ccna1/lessons.js';
 import { CCNA2_MODULES } from '../src/curriculum/ccna2/lessons.js';
 import { CCNA3_MODULES } from '../src/curriculum/ccna3/lessons.js';
@@ -168,7 +168,7 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.ospf.12', 'ccna3-04', 'lab', 'ccna3-ospf-single-area'],
   ['CCNA3.ospf.13', 'ccna3-06', 'lab', 'ccna3-ospf-default-route'],
   ['CCNA3.ospf.14', 'ccna3-08', 'lab', 'ccna3-ospf-multi-area'],
-  ['CCNA3.ospf.15', 'ccna3-08', 'untaught:P5'],
+  ['CCNA3.ospf.15', 'ccna3-08', 'lab', 'enarsi-ospf-nssa'],
   ['CCNA3.ospf.16', 'ccna3-07', 'lab', 'ccna3-troubleshoot-ospf'],
   // EIGRP: tables 10L; successor, FS, feasibility 10L; metric and K values 10L and 33L; adjacencies 33L; stub,
   // summarisation, unequal-cost 10 (P5, C2)
@@ -176,7 +176,7 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.eigrp.2', 'ccna3-10', 'lab', 'ccna3-eigrp-feasible-successor'],
   ['CCNA3.eigrp.3', 'ccna3-10', 'lab', 'ccna3-eigrp-feasible-successor'],
   ['CCNA3.eigrp.4', 'ccna3-33', 'lab', 'ccna3-troubleshoot-eigrp'],
-  ['CCNA3.eigrp.5', 'ccna3-10', 'untaught:P5'],
+  ['CCNA3.eigrp.5', 'ccna3-10', 'lab', 'enarsi-eigrp-policy'],
   // ACLs: standard and extended 15L/16L; numbered and named 15L; wildcard 14 (S9); established 16L; placement 15/16
   // (the advisor, S23); counters 17L; logging 17L; vty ACL 15L (S13); IPv6 17 (S11); time-based 17 (P4)
   ['CCNA3.acl.1', 'ccna3-15', 'lab', 'ccna3-acl-standard'],
@@ -189,15 +189,15 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.acl.8', 'ccna3-17', 'lab', 'ccna3-acl-edit-verify'],
   ['CCNA3.acl.9', 'ccna3-15', 'lab', 'ccna3-acl-standard'],
   ['CCNA3.acl.10', 'ccna3-17', 'lab', 'ccna3-acl-edit-verify'],
-  ['CCNA3.acl.11', 'ccna3-17', 'untaught:P4'],
+  ['CCNA3.acl.11', 'ccna3-17', 'lab', 'def-dynamic-acl'],
   // Security concepts: CIA, threat, vulnerability, exploit 11; attack taxonomy 12; defence in depth 13; AAA 13 (local
   // users 19L; server AAA P4); 802.1X 13 (P4)
   ['CCNA3.security.1', 'ccna3-11', 'theory'],
   ['CCNA3.security.2', 'ccna3-12', 'theory'],
   ['CCNA3.security.3', 'ccna3-13', 'theory'],
   ['CCNA3.security.4', 'ccna3-19', 'lab', 'ccna3-secure-device-access'],
-  ['CCNA3.security.5', 'ccna3-13', 'untaught:P4'],
-  ['CCNA3.security.6', 'ccna3-13', 'untaught:P4'],
+  ['CCNA3.security.5', 'ccna3-13', 'lab', 'def-aaa'],
+  ['CCNA3.security.6', 'ccna3-13', 'lab', 'def-nac'],
   // Hardening: SSH only 19L; unused ports 19L; DHCP snooping 20L; DAI 20L; IP source guard 20 (S15); storm control 20
   // (S16); BPDU guard ccna2-16; native VLAN and nonegotiate ccna2-24 (practised in the CCNA 2 port-security lab)
   ['CCNA3.hardening.1', 'ccna3-19', 'lab', 'ccna3-secure-device-access'],
@@ -230,9 +230,9 @@ const TRACE_11_4: readonly (readonly [id: string, lesson: string, handsOn: Objec
   ['CCNA3.management.3', 'ccna3-29', 'lab', 'ccna3-time-and-logs'],
   ['CCNA3.management.4', 'ccna3-30', 'lab', 'ccna3-watch-the-network'],
   ['CCNA3.management.5', 'ccna3-30', 'lab', 'ccna3-watch-the-network'],
-  ['CCNA3.management.6', 'ccna3-30', 'untaught:P4'],
+  ['CCNA3.management.6', 'ccna3-30', 'lab', 'soc-router-export'],
   ['CCNA3.management.7', 'ccna3-30', 'lab', 'ccna3-watch-the-network'],
-  ['CCNA3.management.8', 'ccna3-30', 'untaught:P4'],
+  ['CCNA3.management.8', 'ccna3-30', 'lab', 'def-rspan'],
   ['CCNA3.management.9', 'ccna3-31', 'lab', 'ccna3-backup-and-upgrade'],
   ['CCNA3.management.10', 'ccna3-31', 'lab', 'ccna3-backup-and-upgrade'],
   // Automation: data formats 37 and 38L; REST 38L; RESTCONF and YANG 38L; the YANG browser (S28); NETCONF 38 (C21);
@@ -422,6 +422,21 @@ describe('CCNA 3 objectives as data (§11.4)', () => {
       const lab = o.lab as string;
       if (lab.startsWith('ccna3-')) {
         expect(approvedLabs.has(lab), `${o.id}: ${lab} is not a lab of the approved plan`).toBe(true);
+      } else if (o.advancedObjectives) {
+        const scenario = SCENARIOS.find(s => s.name === lab);
+        expect(scenario, lab).toBeDefined();
+        const advanced = [...NETWORK_DEFENSE_OBJECTIVES,...SECURITY_OPERATIONS_OBJECTIVES,...ENARSI_OBJECTIVES];
+        const links = practiceLinks(o.lesson).filter(l => l.lesson.lab === lab);
+        expect(links, o.id).toHaveLength(1);
+        expect(links[0]).toMatchObject({direction:'practice', objective:o.text});
+        const target = links[0]!.lesson;
+        expect(practiceLinks(target.id)).toMatchObject([{direction:'review',lesson:{id:o.lesson}}]);
+        expect(o.advancedObjectives.length).toBeGreaterThan(0);
+        for (const id of o.advancedObjectives) {
+          const goal = advanced.find(row => row.id === id);
+          expect(goal,id).toMatchObject({lesson:target.id,lab});
+          expect(scenario?.tasks?.some(t => t.id === goal?.task),id).toBe(true);
+        }
       } else {
         // a CCNA 2 lab §11.4 traces to: it exists already
         const scenario = SCENARIOS.find((s) => s.name === lab);
@@ -455,7 +470,8 @@ describe('CCNA 3 objectives as data (§11.4)', () => {
     const gaps = CCNA3_OBJECTIVES.filter((o) => o.handsOn !== 'lab');
     expect(gaps.map((o) => o.id)).toEqual(TRACE_11_4.filter(([, , handsOn]) => handsOn !== 'lab').map(([id]) => id));
     const counts = Object.fromEntries(OBJECTIVE_HANDS_ON.map((h) => [h, CCNA3_OBJECTIVES.filter((o) => o.handsOn === h).length]));
-    expect(counts).toEqual({ lab: 59, theory: 13, 'untaught:P4': 6, 'untaught:P5': 3 });
+    expect(counts).toEqual({ lab: 66, theory: 13, 'untaught:P4': 1, 'untaught:P5': 1 });
+    expect(CCNA3_OBJECTIVES.filter(o => o.advancedObjectives)).toHaveLength(7);
     console.warn(
       [
         `coverage-gap (spec §2.8): ${gaps.length} of ${CCNA3_OBJECTIVES.length} CCNA 3 objectives are not practised in a lab of the approved plan`,

@@ -83,6 +83,17 @@ await checkConsoleLabs([
     course: 'P4 · defense', title: 'Allow return traffic for sessions clients opened', settleBeforeConfirmation: true,
     commands: {
       R1: [
+        'time-range CHECKS',
+        'periodic weekdays 08:00 to 09:00',
+        'exit',
+        'ip access-list extended DIAGNOSTICS',
+        'permit icmp host 10.80.0.10 host 10.80.0.1 time-range CHECKS',
+        'deny icmp host 10.80.0.10 host 10.80.0.1',
+        'permit ip any any',
+        'exit',
+        'interface GigabitEthernet0/0',
+        'ip access-group DIAGNOSTICS in',
+        'exit',
         'ip reflexive-list timeout 60',
         'ip access-list extended OUTBOUND',
         'permit tcp any any reflect TCPFLOWS timeout 30',

@@ -13,19 +13,13 @@
  * of that lab's reference solution (`sim/scenarios/ccna3/{acl,hardening,wan}.ts`).
  *
  * Content decisions (§8.5, §11.1, §11.3, §11.4, §12 R2):
- * - Lessons 11-13 are concepts only (spec §11.6): NetForge has no attack tools, and the bodies say so. Lesson 13 says
- *   what is simulated (local accounts, the RSA key, CHAP's real MD5) and what is not (the firewall and sensor models'
- *   policies, 802.1X, AAA servers; the SSH and IPsec cryptography is simulated, D14, D27).
+ * - Lessons 11-13 introduce defensive concepts (spec §11.6). Lesson 13 links to Network Defense exercises
+ *   on remote administration and wired port access. SSH and IPsec cryptography is simulated (D14, D27).
  * - Each lesson with a lab names it by the title the Labs tab shows, in bold (the convention the commands test pins for
  *   modules 1-4). Lesson 14 is theory with the [S9] wildcard view; lesson 18 has no lab of its own and points at
  *   lesson 34's lab by its title, as §11.1 says; NAT64 is theory only.
- * - Lesson 17 teaches IPv6 lists ([S11], later:P3c) and time-based lists (untaught:P4) as theory and prints none of
- *   their commands, which the P3a grammar does not have. Lesson 20 does the same for IP source guard and storm control
- *   ([S15], [S16]). Lesson 21 says the provider network is one cloud (no MPLS or metro Ethernet, [S22] not approved).
- * - Lesson 19 says the SSH cryptography is simulated (§11.3), that the exec timeout is stored but never enforced and
- *   that there is no login lockout (the vty daemon's own notes), that a switch answers remote logins only once a P3
- *   line wakes its transport (D14, D22), and that a vty session opened directly on the device takes the login rule of
- *   the first line vty section that sets one (R2 (28), ruling R62 (e)).
+ * - Lesson 17 introduces IPv6 lists and links to the weekday diagnostic window in Network Defense.
+ * - Lesson 19 distinguishes AAA idle expiry from the failure window for new logins.
  * - The listed deviations a learner can notice are named where they show: the access-class reset (lesson 15), the
  *   NAT list without counters and the missing ICMP after translation (lesson 18), the fixed 5-minute log summary (17),
  *   no option 82 and the binding port match (20), and PPP's direct-cable rule, deterministic numbers and 10 s retry (22).
@@ -158,7 +152,7 @@ export const CCNA3_THEORY_B: LessonTheoryMap = {
     '',
     '- On an **NF-2911**, `username admin secret Lock-Down19` stores only a one-way value, and `crypto key generate rsa modulus 1024` creates the key pair SSH uses (lesson 19).',
     '- CHAP on a PPP link computes a real MD5 hash (lesson 22). The SSH and IPsec cryptography is simulated: the headers are real, and the protected payload is shown decoded under a banner.',
-    '- The firewall and sensor models of the **Security** palette, such as the **NF-FW-5506**, route and receive like any router or host for now: their policies, 802.1X and AAA servers are not simulated.',
+    '- In Network defense, use RADIUS to check an administrator over SSH, then try a wired 802.1X policy. Notice what happens to a silent visitor, a device with a rejected identity and an approved device that fails its next check.',
   ),
 
   'ccna3-14-how-an-acl-decides': md(
@@ -325,7 +319,9 @@ export const CCNA3_THEORY_B: LessonTheoryMap = {
     '',
     '**Logging.** `log` at the end of an entry reports what it matches. The first packet of a flow is logged at once, at severity 6 (informational), naming the list, entry, protocol, addresses and ports; after that comes one summary line per flow every 5 minutes, not a line per packet. `show logging` lists the messages.',
     '',
-    '**IPv6 lists.** Use `ipv6 access-list SERVERS6-IN` and bind it with `ipv6 traffic-filter SERVERS6-IN in`. Hidden permits for neighbour discovery precede the implicit deny. An explicit `deny ipv6 any any` comes before those permits and breaks discovery; remove it and test again with a fresh neighbour cache. Time-based lists remain theory.',
+    '**IPv6 lists.** Use `ipv6 access-list SERVERS6-IN` and bind it with `ipv6 traffic-filter SERVERS6-IN in`. An explicit `deny ipv6 any any` precedes the hidden neighbour discovery permits and breaks discovery. Remove it and retest with an empty neighbour cache.',
+    '',
+    '**Scheduled access.** The router skips inactive entries. In Network defense, pair a weekday permit with a matching deny and test the gateway as the window closes.',
     '',
     '## What trips people up',
     '',
@@ -421,7 +417,7 @@ export const CCNA3_THEORY_B: LessonTheoryMap = {
     '- The lab here, **SSH-only management with a vty access list**, has R1, an **NF-2911**, and SW1, an **NF-C2960**. Telnet to R1 from PC2 first and open the capture: the password crosses in clear.',
     '- After the change, `ssh -l admin 192.168.10.1` from PC1 logs in; `show users`, `show ssh` and `show ip ssh` on R1 describe the session.',
     '- The SSH cryptography is simulated: the headers are real, and the protected payload is shown decoded under a banner in NetScope and the packet inspector.',
-    '- NetForge stores the exec timeout but never ends an idle session, has no login lockout, and keeps the RSA key as a line of the configuration. A switch answers remote logins only once a transport line or a key is configured on it.',
+    '- With AAA enabled, the configured remote line timeout closes idle sessions. The Enterprise Core lab also shows how a quiet period after failed logins can protect a router while a designated recovery desk keeps access.',
     '- Logins over the network follow the settings of the remote line they land on, but a vty session NetForge opens directly on the device, with no connection behind it, takes its login rule from the first line vty section that sets one.',
   ),
 

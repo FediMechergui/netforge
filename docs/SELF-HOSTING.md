@@ -51,6 +51,8 @@ The example seed is repeatable and refuses production mode. It does not reset ex
 
 ## Verify course grading
 
+Use `node apps/platform/scripts/verify-course-grades.mjs def-dynamic-acl` to check the weekday diagnostic window. The walkthrough removes the outbound binding, then restores it and uses a daily schedule. The daily schedule should lose only the 20 points for the time window. The browser script `apps/web/test/browser/advanced-practice.mjs` checks both directions of the CCNA 3 practice links.
+
 Run `node apps/platform/scripts/verify-course-grades.mjs def-nac` after building the grader. Expect 0 before configuration, 100 with all three port policies and 80 after removing guest access from the visitor port. The grader rechecks access after a posture change and a directory outage in separate simulations. Use `apps/web/test/browser/def-nac.mjs` against the school URL to check the console, keyboard filter, downloaded evidence and return to service. The lab uses disposable simulated identities. Keep real school credentials out of the simulator.
 
 After building the grader, run `node apps/platform/scripts/verify-course-grades.mjs encor-wireless`. Expect 15 points for the existing central path, 100 after the branch fix and 40 if both WLANs switch locally. The school grader repeats a controller link failure and recovery on isolated copies. Run `apps/web/test/browser/encor-wireless.mjs` against the school web URL to exercise the switch console, WLAN editor and AP overview.

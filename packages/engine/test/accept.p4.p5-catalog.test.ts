@@ -86,6 +86,34 @@ describe('P4 and P5 publishing inventory', () => {
 });
 
 describe('Network Defense publication regressions', () => {
+  it('tests every day and both clock boundaries without changing the live router or its counters', () => {
+    const doc = parseLabDocument(labDocumentOf(defDynamicAcl));
+    const sim = createSimulation({ seed: doc.meta.seed });
+    sim.loadTopology(doc.topology);
+    sim.runToIdle();
+    expect(sim.configure('r1', doc.solution!.R1!).ok).toBe(true);
+    sim.runToIdle();
+    const grade = () => {
+      const before = sim.snapshot();
+      const result = evaluateLab(sim, { ...defDynamicAcl, tasks: doc.tasks });
+      expect(sim.snapshot()).toEqual(before);
+      return result;
+    };
+    expect(grade().score).toBe(100);
+    for (const hours of ['daily 08:00 to 09:00', 'monday 08:00 to 09:00',
+      'weekdays 07:59 to 09:00', 'weekdays 08:00 to 08:59', 'weekdays 08:01 to 09:00', 'weekdays 08:00 to 09:01']) {
+      expect(sim.configure('r1', ['no time-range CHECKS', 'time-range CHECKS', 'periodic ' + hours, 'exit']).ok).toBe(true);
+      sim.runToIdle();
+      const result = grade();
+      expect(result.score, hours).toBe(80);
+      expect(result.results.filter(row => !row.pass).map(row => row.task), hours).toEqual(['diagnostic-window']);
+    }
+    expect(sim.configure('r1', ['no time-range CHECKS', 'time-range CHECKS',
+      'periodic monday tuesday wednesday thursday friday 08:00 to 09:00', 'exit']).ok).toBe(true);
+    sim.runToIdle();
+    expect(grade().score).toBe(100);
+  }, 45_000);
+
   for (const [lab, actions] of [[defManagement, SECURE_ACCESS_LOGINS], [defSensors, MONITORING_LAB_ACTIONS]] as const) {
     it(lab.name + ' requires the learner’s runtime evidence after configuration', () => {
       const document = parseLabDocument(labDocumentOf(lab));
