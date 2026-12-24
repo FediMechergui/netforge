@@ -74,7 +74,7 @@ export interface WorkerLabs {
   maybeCheck(sim: Simulation, events: readonly TraceEvent[], wallNow: number): LabStatus | null;
 }
 
-/** Cheap change test: the score and the pass flags are what the panel shows. */
+/** A request can start reaching the server even when the task still fails. */
 function sameStatus(a: LabStatus | undefined, b: LabStatus): boolean {
   return (
     a !== undefined &&
@@ -82,7 +82,11 @@ function sameStatus(a: LabStatus | undefined, b: LabStatus): boolean {
     a.score === b.score &&
     a.total === b.total &&
     a.results.length === b.results.length &&
-    a.results.every((r, i) => r.pass === b.results[i]?.pass && r.task === b.results[i]?.task)
+    a.results.every((r, i) => {
+      const next = b.results[i];
+      return r.pass === next?.pass && r.task === next.task
+        && r.assertions.every((item, j) => item.trial?.outcome === next.assertions[j]?.trial?.outcome);
+    })
   );
 }
 

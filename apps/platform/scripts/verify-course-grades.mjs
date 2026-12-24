@@ -26,6 +26,7 @@ const module = await build({
       "export { recordOverlay } from './test/fixtures/overlay.ts';",
       "export { recordAvailability } from './test/fixtures/availability.ts';",
       "export { AAA_LOGINS } from './test/fixtures/aaa.ts';",
+      "export { responseCommands } from './test/fixtures/defense-capstone.ts';",
       "export { SECURE_ACCESS_LOGINS } from './src/sim/scenarios/ccna3/hardening.ts';",
       "export { MONITORING_LAB_ACTIONS } from './src/sim/scenarios/ccna3/mgmt.ts';",
       "export { reviewCases } from './src/security/retest-cases.ts';",
@@ -98,6 +99,10 @@ function solve(sim, name, solution, steps, mistake) {
       solution = { ...solution, R1: solution.R1.slice(0, -2) };
     }
     for (const [label, lines] of Object.entries(solution)) configure(label, lines);
+    if (name === 'def-capstone' && !sim.rangeState('responder')?.scopeAccepted) {
+      accept('responder');
+      submit(engine.responseCommands, 'operator', 'ops', 'responder');
+    }
     const actions = steps ?? { 'def-aaa': engine.AAA_LOGINS, 'def-management': engine.SECURE_ACCESS_LOGINS,
       'def-sensors': engine.MONITORING_LAB_ACTIONS, 'encor-assurance': engine.ASSURANCE_ACTIVITY,
       'encor-security': engine.SECURITY_ACTIVITY }[name];
@@ -201,6 +206,10 @@ function solve(sim, name, solution, steps, mistake) {
 // Apply one plausible regression to each solution. Require exactly the intended
 // missed tasks and compare every task's points after the school replays the journal.
 const afterSolution = {
+  'def-capstone': {
+    commands: { EDGE: ['zone-pair security READERS', 'sensor signature 10 block method GET path /loans/import tag any', 'exit'] },
+    missed: ['review', 'continuity'],
+  },
   'def-pvlan': {
     commands: { SW1: ['interface FastEthernet0/1', 'switchport private-vlan host-association 100 102', 'exit'] },
     missed: ['attachments', 'lateral-isolation'],
@@ -418,6 +427,11 @@ async function verify(lab) {
     assert.equal(result.score, local.score);
     const tasks = grade => grade.results.map(({ task, pass, points }) => ({ task, pass, points }));
     assert.deepEqual(tasks(result), tasks(local));
+    if (lab.name === 'def-capstone') {
+      const trials = grade => grade.results.flatMap(task => task.assertions.flatMap(a => a.trial ? [a.trial] : []));
+      assert.equal(trials(result).length, 8);
+      assert.deepEqual(trials(result), trials(local));
+    }
     scores.push(result.score);
   }
   console.log(lab.name, scores.join(' → '));

@@ -1,6 +1,29 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
+  'network-defense-capstone': [
+    '## What would convince you to reopen?',
+    '',
+    'The library reports two problems. Staff cannot synchronize their returns and visitors can read pages meant for internal use. A broad block would make every probe disappear. The help desk would still be closed. Decide what to measure before you change either system.',
+    '',
+    'Select Check my work before making changes. The scripted red team on DRILL visits two internal pages and sends one labelled import. Each request that reaches BOOKS gives the red team a point. OPS makes five approved visits. Count the visits that receive the expected page. The blue score also covers endpoint evidence, service recovery and the required firewall decisions.',
+    '',
+    '## Preserve the record before recovery',
+    '',
+    'The blue team controls OPS. The marked file is an inert exercise sample. Keep it for review. In the endpoint terminal, inspect the processes and listeners with `ps` and `netstat`. Note which process owns the audit listener. Its identity must survive the repair.',
+    '',
+    'Use `policy protection on` and add each approved executable with `policy allowlist add PATH` before enabling the list. Run `scan` and check `journalctl` for quarantine. Once the queue is safe, use `systemctl start sync` and check both listeners. A process that starts before containment cannot demonstrate a safe recovery. Restart sync after containment if needed.',
+    '',
+    '## Choose the right control',
+    '',
+    'A restriction on the entire internal section belongs in the ordered application policy. An exception for one labelled import belongs in an inline signature. A sensor in monitor mode can report a match while the request still reaches the server. Put the rule for internal pages ahead of the rule for public loans. Use an alert for the review label so the reviewer receives the page.',
+    '',
+    '## Read the traffic report',
+    '',
+    'Each check starts eight separate network copies. A logged firewall drop and an unchanged server counter prove a block. A counter increase proves arrival. The correct response body and HTTP 200 prove service. If the evidence is missing, check the interfaces, route and web service before changing a rule.',
+    '',
+    'Compare the baseline with the final report. If the red team has zero points, verify that all five ordinary requests still work. If a page is served but a policy check fails, look for a missed alert or an incorrect rule number. Export the report for the next shift.',
+  ].join('\n'),
   'network-defense-nac': [
     '## A live cable and a closed port', '',
     'A visitor plugs into a wall jack. The switch sees a carrier and the adapter can transmit, but who should be allowed to reach payroll? IEEE 802.1X separates the exchange used to decide access from the ordinary traffic that depends on that decision.', '',

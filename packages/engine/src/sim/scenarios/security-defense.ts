@@ -14,6 +14,7 @@ import { securityFoundationsHostBaseline } from './security-foundations.js';
 import { defIps } from './def-ips.js';
 import { defAaa } from './def-aaa.js';
 import { defNac } from './def-nac.js';
+import { defCapstone } from './def-capstone.js';
 import { defApplicationPolicy } from './def-application-policy.js';
 import { defZones } from './def-zones.js';
 import { defRspan } from './def-rspan.js';
@@ -634,4 +635,5 @@ export const NETWORK_DEFENSE_LABS: readonly ScenarioInfo[] = [
   defSensors,
   defRspan,
   defEndpoint,
+  defCapstone,
 ];

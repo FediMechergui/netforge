@@ -91,7 +91,7 @@ import type { DeviceId, LinkId, PduId, PortId } from '../../contracts/ids.js';
 import type { DropReason } from '../../contracts/link.js';
 import type { PortCounters, PortState } from '../../contracts/port.js';
 import type { ProcessRequest } from '../../contracts/process.js';
-import type { LabAssertion, LabFault } from '../../contracts/scenario.js';
+import type { LabAssertion, LabFault, LabTrafficTrial } from '../../contracts/scenario.js';
 import type { RunToIdleOptions, Simulation } from '../../contracts/simulation.js';
 import type { TopologyLink } from '../../contracts/topology.js';
 import { TABLE_DESCRIPTORS, type OspfLsaRow, type TableDescriptor, type TableName, type TableRow, type TransportProbeView } from '../../contracts/tables.js';
@@ -153,6 +153,7 @@ export const LAB_FLOOD_DROP_REASONS: readonly DropReason[] = Object.freeze(['not
 export interface Check {
   pass: boolean;
   detail?: string;
+  trial?: LabTrafficTrial;
   /** @since P3b (optional by meaning) An expression limit requires instructor review, not an incorrect-answer verdict. */
   status?: 'needs-review';
 }

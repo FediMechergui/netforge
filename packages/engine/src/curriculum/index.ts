@@ -132,7 +132,7 @@ const NETWORK_DEFENSE: Course = {
   level: 'P4 · defense',
   title: 'Network defense',
   subtitle: 'Identity, segmentation and resilient controls',
-  description: 'Configure segmentation, IPv6 guards, reflexive access lists, zone policies, application and URL filters, inline prevention, SSH with RADIUS accounting, 802.1X admission and site VPNs. Place local and remote sensors, verify what reaches them, and contain endpoint incidents while keeping approved services running.',
+  description: 'Configure segmentation, IPv6 guards, scheduled and reflexive access lists, zone policies, application filters, inline prevention, SSH with RADIUS accounting, 802.1X admission and site VPNs. In the library capstone, restore a workstation and measure the impact of firewall changes on ordinary visits.',
   status: 'in-progress',
   modules: withContent(NETWORK_DEFENSE_MODULES, NETWORK_DEFENSE_THEORY, {}),
   profile: 'P3',

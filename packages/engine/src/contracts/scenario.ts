@@ -503,6 +503,8 @@ export type LabAssertion = (
   /** Send a real HTTP request in an isolated clone and verify its zone decision and origin-side effect. */
   | {
       kind: 'webRequest';
+      /** Include an observed traffic outcome in the range scoreboard. */
+      workload?: 'red' | 'service';
       from: string;
       server: string;
       firewall: string;
@@ -575,12 +577,22 @@ export interface LabTask extends LabTaskMeta {
   feedbackOnFail?: string;
 }
 
+/** Measured independently of the policy rubric. Contains no request or response bodies. */
+export interface LabTrafficTrial {
+  workload: 'red' | 'service';
+  from: string;
+  server: string;
+  path: string;
+  tag?: string;
+  outcome: 'served' | 'reached' | 'blocked' | 'unverified';
+}
+
 export interface LabCheckResult {
   task: string;
   pass: boolean;
   points: number;
   /** Assertion `status` @since P3b (optional by meaning): evidence or interpreter limits require review. */
-  assertions: { index: number; pass: boolean; detail?: string; status?: 'needs-review' | 'not-gradable-headless' }[];
+  assertions: { index: number; pass: boolean; detail?: string; status?: 'needs-review' | 'not-gradable-headless'; trial?: LabTrafficTrial }[];
   /** @since P3b (optional by meaning) Evidence or evaluation limits require review; absent preserves existing results. */
   status?: 'needs-review' | 'not-gradable-headless';
   /**

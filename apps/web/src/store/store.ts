@@ -36,6 +36,7 @@ import { selectionKey } from '@netforge/engine/contracts';
 import { inflightKey } from '@netforge/engine/web';
 import { DEFAULT_SIM_FILTERS, type EngineBatch, type SnapshotDelta } from '../bridge/protocol';
 import { effectiveCableMedia } from '../app/cable/cable-compat';
+import { trafficSummary } from '../labs/traffic';
 import { attachPersistence, loadPersistedUi, RECENT_LIMIT, savePersistedUi, persistedSliceOf } from './persist';
 import {
   DESKTOP_WINDOW_LIMIT,
@@ -761,6 +762,11 @@ export const useStore = create<Store>()(
     setLab(p) {
       set((s) => {
         s.lab = castDraft({ ...get().lab, ...p });
+        if (p.status && p.status.lab !== s.lab.trafficBaseline?.lab) {
+          const summary = trafficSummary(p.status);
+          if (summary) s.lab.trafficBaseline = summary;
+          else delete s.lab.trafficBaseline;
+        }
       });
     },
 
@@ -849,6 +855,7 @@ function applyP1Fields(s: Draft<Store>, batch: EngineBatch): void {
   if (batch.captureHeads !== undefined) s.netscope.heads = { ...s.netscope.heads, ...batch.captureHeads };
   if (batch.lab !== undefined) {
     s.lab.status = castDraft(batch.lab);
+    if (s.lab.trafficBaseline?.lab !== batch.lab?.lab) delete s.lab.trafficBaseline;
     // `null` is the worker saying no lab is active any more: the panel must stop showing the old one.
     if (batch.lab === null) {
       s.lab.active = null;

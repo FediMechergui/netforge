@@ -308,7 +308,7 @@ interface CallClone {
 
 /** A check result as a fresh plain object (the memo never shares one with a caller). */
 function copyCheck(r: Check): Check {
-  return r.detail === undefined ? { pass: r.pass } : { pass: r.pass, detail: r.detail };
+  return { ...r, ...(r.trial && { trial: { ...r.trial } }) };
 }
 
 /**
@@ -444,7 +444,8 @@ export const evaluateLab: EvaluateLab = (sim: Simulation, lab: ScenarioInfo): La
     }
     const assertions = task.assertions.map((a, index) => {
       const r = runCheck({ sim, host }, a);
-      return {...(r.detail === undefined ? { index, pass: r.pass } : { index, pass: r.pass, detail: r.detail }),...(r.status?{status:r.status}:{})};
+      return { index, pass: r.pass, ...(r.detail !== undefined && { detail: r.detail }),
+        ...(r.status && { status: r.status }), ...(r.trial && { trial: r.trial }) };
     });
     const pass = assertions.every((r) => r.pass);
     total += task.points;

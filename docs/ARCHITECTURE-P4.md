@@ -236,7 +236,15 @@ The Control review pane uses the same sandboxed endpoint commands as the classro
 
 The catalog test parses the P4 and P5 inventory rows and compares them with published lesson links. Each graded task must resolve to a course objective. The school importer now accepts the IPv6 guard and dynamic ACL documents using the simulated process name in the expression view. The guard probe waits five simulated seconds for address configuration. The private VLAN checks now require the intended port associations and unresolved neighbor addresses on isolated client pairs, alongside successful service and same-community traffic.
 
-After adding the weekday diagnostic window, objective totals are 40 in Security Foundations, 57 in Security Operations, 65 in Network Defense and 60 in Ethical Assessment. Three Network Defense exercise IDs and the remaining feature and release tests are pending.
+After the weekday diagnostic window and library capstone, objective totals are 40 in Security Foundations, 57 in Security Operations, 71 in Network Defense and 60 in Ethical Assessment. Network Defense still needs remote access and file transfer. The remaining feature and release tests are open.
+
+## SEC-02 library branch capstone — 2026-12-24
+
+In `def-capstone` the responder accepts a bounded OPS exercise. The workstation keeps the original audit process and listener, preserves a quarantined training item and starts synchronization after containment. The two local listeners are checked independently of the BOOKS web service. The exercise uses a fixed simulated DRILL workload. It does not assign a second learner or execute host commands.
+
+Each of the three restricted and five routine requests runs on a fresh copy of the network. A red point means a server request arrived, even when the reply failed. A verified block needs a logged firewall drop and an unchanged server counter. An outage cannot earn credit as a block. The blue score checks six tasks, including workstation recovery, page restrictions, prevention and service quality. The review label requires an alert and the help page must stay available.
+
+The Labs panel keeps the first explicit check through dock changes and clears it when the world is replaced. Export includes the first and latest observations for discussion. School grading replays the journal, compares the eight outcomes with the simulator and withholds private paths and labels from assessment feedback.
 
 ## SEC-05 scheduled diagnostics — 2026-12-24
 

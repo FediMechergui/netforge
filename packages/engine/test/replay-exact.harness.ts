@@ -63,6 +63,7 @@ import { recordProvider } from './fixtures/provider.js';
 import { recordOverlay } from './fixtures/overlay.js';
 import { recordAvailability } from './fixtures/availability.js';
 import { AAA_LOGINS } from './fixtures/aaa.js';
+import { branchAction, responseCommands } from './fixtures/defense-capstone.js';
 import type { DeviceId, LinkId, SessionId } from '../src/contracts/ids.js';
 import type { JournalOp, SimJournal } from '../src/contracts/journal.js';
 import type { ScenarioInfo } from '../src/contracts/scenario.js';
@@ -523,6 +524,12 @@ export function replayAdvancedCase(sc: ScenarioInfo): void {
     expect(result.lines.filter(line => !line.ok), name).toEqual([]);
   }
   if (sc.name === 'encor-provider-labels') recordProvider(a => record(() => sim.securityCommand(a)));
+  if (sc.name === 'def-capstone') {
+    for (const command of responseCommands) {
+      expect(record(() => sim.securityCommand(branchAction(command))).ok).toBe(true);
+      expect(sim.rangeState('responder')?.actions.at(-1)?.status).toBe('succeeded');
+    }
+  }
   if (sc.name === 'encor-overlay-model' || sc.name === 'encor-fabric-model')
     recordOverlay(sc.name === 'encor-overlay-model' ? 'overlay' : 'fabric', a => record(() => sim.securityCommand(a)));
   if (sc.name === 'encor-availability-model') recordAvailability(a => record(() => sim.securityCommand(a)));

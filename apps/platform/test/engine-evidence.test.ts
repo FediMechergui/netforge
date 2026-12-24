@@ -6,12 +6,23 @@ import { parseLabDocument } from '../../../packages/engine/src/io/lab-schema.js'
 import { replayEvidence,parseEvidence } from '../src/engine/evidence.ts';
 import { engineOperation,validateContent } from '../src/engine/operations.ts';
 import { contentFixture } from './content-fixture.ts';
+import { learnerFeedback } from '../src/assessment-feedback.ts';
 import {endpointFixture} from '../../../packages/engine/test/security.endpoint-fixture.js';
 import { ETHICAL_ASSESSMENT_LABS } from '../../../packages/engine/src/sim/scenarios/ethical-assessment.js';
 import { socEvidence } from '../../../packages/engine/src/sim/scenarios/soc-evidence.js';
 import { incidentLabs } from '../../../packages/engine/src/sim/scenarios/soc-incidents.js';
 import controls from '../../../packages/engine/test/fixtures/control-reviews.json';
 import shifts from '../../../packages/engine/test/fixtures/soc-shifts.json';
+
+it('keeps private traffic checks out of learner feedback',()=>{
+  const doc=labDocumentOf(ccna3TimeAndLogs);
+  const result=learnerFeedback({score:0,total:15,results:[{task:doc.tasks[0]!.id,pass:false,points:0,
+    assertions:[{index:0,pass:false,detail:'hidden evidence',trial:{
+      from:'DESK',server:'SERVER',workload:'red',path:'/hidden',tag:'test',outcome:'served',
+    }}]}]},doc);
+  expect(result.results[0]!.assertions[0]).toMatchObject({pass:false,index:0});
+  expect(JSON.stringify(result)).not.toMatch(/hidden|trial/);
+});
 
 function recording(doc:LabDocument){
   const world=createSimulation({seed:doc.meta.seed});world.loadTopology(doc.topology);

@@ -360,6 +360,7 @@ export async function checkLabNow(): Promise<void> {
   s.toast(LAB_CHECK_ANNOUNCEMENT);
   try {
     const status = await engine.checkLab();
+    if (status?.results.some(row => row.assertions.some(a => a.trial))) store.getState().setLab({ status });
     if (status === null) store.getState().toast('No lab is loaded; open one from the Labs tab.', 'warn');
     else store.getState().toast(`Lab check: ${status.score} of ${status.total} points.`);
   } catch (err) {

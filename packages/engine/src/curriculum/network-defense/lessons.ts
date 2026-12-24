@@ -165,4 +165,15 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
       },
     ],
   },
+  {
+    id: 'network-defense-final',
+    title: 'Defense capstone',
+    summary: 'Recover a branch service, contain an incident and measure what still reaches the server.',
+    lessons: [{
+      id: 'network-defense-capstone',
+      title: 'Reopen the library returns desk',
+      outcome: 'Restore returns processing and keep ordinary visits working while stopping three scripted requests.',
+      theory: '', lab: 'def-capstone', estimatedMinutes: 40, topic: 'Defense capstone',
+    }],
+  },
 ];

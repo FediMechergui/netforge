@@ -360,4 +360,15 @@ export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
     prerequisites: ['P4.ND.endpoint-prevention'],
     fidelity: 'simulated',
   },
+  ...([
+    ['isolate', 'Contain the original queue item within the assigned response scope.', 'P4.ND.endpoint-containment'],
+    ['recover', 'Restore synchronization after containment while preserving the audit listener.', 'P4.ND.capstone.isolate'],
+    ['private', 'Protect internal records and their descendants ahead of a general read rule.', 'P4.ND.application.profile'],
+    ['prevent', 'Verify that the marked import stops at the firewall and never reaches the origin.', 'P4.ND.ips.mode'],
+    ['review', 'Preserve an approved review visit and record its inline alert.', 'P4.ND.capstone.prevent'],
+    ['continuity', 'Measure the approved pages and detect false positives after a policy repair.', 'P4.ND.capstone.private'],
+  ] as const).map(([task, text, prior]): NetworkDefenseObjective => ({
+    id: 'P4.ND.capstone.' + task, text, task, course: 'network-security', lab: 'def-capstone',
+    lesson: 'network-defense-capstone', prerequisites: [prior], fidelity: 'simulated',
+  })),
 ];

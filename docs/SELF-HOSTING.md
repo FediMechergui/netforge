@@ -83,6 +83,8 @@ Run `node apps/platform/scripts/verify-course-grades.mjs def-aaa` to exercise SS
 
 Run `node apps/platform/scripts/verify-course-grades.mjs encor-availability-model` to replay the five availability decisions in the isolated grader. The initial report earns 0 points. The complete report earns 100. Moving the grace-period observation to before the incident reduces the score to 80. Keep the simulation journal for grading. The downloadable comparison report is intended for discussion.
 
+Run `node apps/platform/scripts/verify-course-grades.mjs def-capstone` to verify the library incident. Expect 0 at entry, 100 after recovery and 70 for an overly broad sensor rule. The check compares eight traffic outcomes for each submission. Save the input journal for grading. Students can also export the first and latest traffic results for discussion.
+
 Run `node apps/platform/scripts/verify-course-grades.mjs def-ips` to check the sensor lab. The starting monitor earns 0 points. The tuned inline policy earns 100. A rule that blocks every visitor to the queue earns 65 because it interrupts reviews and routine work. The grader generates inert HTTP training labels only inside the simulated network.
 
 Run `node apps/platform/scripts/verify-course-grades.mjs def-application-policy` to verify the two-server publishing exercise. Expect 0 points on entry, 100 after the repair and 80 after moving the draft denial below the broader permission. The test requires a running origin for every denial. The simulated HTTP client never uses the school network to retrieve a lab page.

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from './http.ts';
+import type { LabTrafficTrial } from '../../../packages/engine/src/contracts/scenario.js';
 
 const date=z.string().datetime({offset:true}).nullable().default(null);
 const assignmentFields=z.object({
@@ -28,7 +29,7 @@ export const gradeReviewSchema=z.object({reason:z.string().trim().min(8).max(400
 }).strict();
 export const regradeSchema=z.object({labRevisionId:uuidSchema.optional(),reason:z.string().trim().min(8).max(4000)}).strict();
 
-export interface GradeTask {task:string;pass:boolean;points:number;assertions:{index:number;pass:boolean;detail?:string;status?:string}[];status?:string;misconception?:string}
+export interface GradeTask {task:string;pass:boolean;points:number;assertions:{index:number;pass:boolean;detail?:string;status?:string;trial?:LabTrafficTrial}[];status?:string;misconception?:string}
 export interface AutomaticGrade {score:number;total:number;results:GradeTask[];notGradableHeadless?:number;review?:boolean;evidence?:unknown}
 export interface ScoreResult {automaticPoints:number;manualPoints:number;totalPoints:number;hintPenalty:number;attemptPenalty:number;latePenalty:number;timeBonus:number;percent:number|null;needsReview:boolean}
 /** pg returns Date objects; parsing their display string would discard milliseconds. */

@@ -47,6 +47,7 @@ import type {
   TraceFilter,
 } from '@netforge/engine';
 import type { EngineBatch, InitResult, PlaybackMode, ReviewInfo, StopInfo } from '../bridge/protocol';
+import type { TrafficSummary } from '../labs/traffic';
 
 export type Tool = 'select' | 'cable' | 'add-device' | 'pan';
 /** Dock tabs; `netscope`, `sim-events` and `labs` @since P1 (one registry: apps/web/src/dock/registry.ts). */
@@ -272,6 +273,8 @@ export interface LearnUiState {
 export interface LabUiState {
   active: ScenarioMeta | null;
   status: LabStatus | null;
+  /** First explicit traffic check in this world. Automatic checks can run before the network settles. */
+  trafficBaseline?: TrafficSummary;
   browserOpen: boolean;
   /**
    * @since P2 (optional by meaning) absent = no check running (W6 fix, §9.2 items 22c and 25a). True while a lab check

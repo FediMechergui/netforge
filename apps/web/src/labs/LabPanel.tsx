@@ -28,6 +28,7 @@ import { errorText } from '../desktop/shared';
 import { useStore } from '../store/store';
 import type { LabUiState } from '../store/types';
 import { LAB_CHECK_ANNOUNCEMENT, LabBrowser, LabWorkingNote, useWorkElapsed, type LabWork } from './LabBrowser';
+import { TrafficReport } from './TrafficReport';
 import { MD_CODE_LANG_LABEL, inlineText, parseMarkdown, type ConceptLinkTool, type MdBlock, type MdInline } from './markdown';
 
 /** Labs whose workspace is the interactive concept itself. */
@@ -292,6 +293,7 @@ export function LabPanel() {
       ) : (
         <div className="dock-scroll">
           <p className="dim">{active.description}</p>
+          {status && <TrafficReport key={status.lab} status={status} baseline={state.trafficBaseline} />}
           {labExplorer(active.concept) && workspace !== 'concept' && (
             <button className="btn" type="button" onClick={() => setView?.('concept', active.concept)}>Open {labExplorer(active.concept)}</button>
           )}

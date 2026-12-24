@@ -8,7 +8,12 @@ import { z } from 'zod';
 import type { AutomaticGrade } from './assessment-schema.ts';
 
 const MAX_RESULT_BYTES=2*1024*1024;
-const assertion=z.object({index:z.number().int().min(0).max(199),pass:z.boolean(),detail:z.string().max(10000).optional(),status:z.enum(['needs-review','not-gradable-headless']).optional()}).strict();
+const trial=z.object({
+  workload:z.enum(['red','service']),from:z.string().min(1).max(64),server:z.string().min(1).max(64),
+  path:z.string().max(256).regex(/^\/[A-Za-z0-9._~/-]*$/),tag:z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
+  outcome:z.enum(['served','reached','blocked','unverified']),
+}).strict();
+const assertion=z.object({index:z.number().int().min(0).max(199),pass:z.boolean(),detail:z.string().max(10000).optional(),status:z.enum(['needs-review','not-gradable-headless']).optional(),trial:trial.optional()}).strict();
 const gradeSchema=z.object({lab:z.string().max(1000).optional(),checkedAt:z.number().finite().optional(),score:z.number().finite().min(0).max(100_000),total:z.number().finite().min(0).max(100_000),
   results:z.array(z.object({task:z.string().max(1000),pass:z.boolean(),points:z.number().finite().min(0).max(1000),assertions:z.array(assertion).max(200),status:z.enum(['needs-review','not-gradable-headless']).optional(),misconception:z.string().max(1024).optional()}).strict()).max(100),
   notGradableHeadless:z.number().finite().min(0).max(100_000).optional(),review:z.boolean().optional(),evidence:z.unknown().optional(),

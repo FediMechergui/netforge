@@ -797,6 +797,7 @@ function buildLabSchemas() {
   const sensorTag = line.min(1).max(32).regex(/^[A-Za-z0-9_-]+$/).optional();
   const webRequest = obj({
     kind: z.literal('webRequest'),
+    workload: z.enum(['red', 'service']).optional(),
     from: device, server: device, firewall: device,
     method: z.enum(['GET', 'POST']),
     path: line.min(1).max(256).regex(/^\/[A-Za-z0-9._~/-]*$/),
