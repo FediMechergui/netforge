@@ -455,16 +455,24 @@ export function checkCaptureIpfixTransport(sim: Simulation, host: CloneHost, a: 
       if (Number(collectorState['collectedMessages'] ?? 0) < 2) return fail('The remote collector did not receive both IPFIX template and data messages over simulated UDP.');
       const records = stateRows(collectorState['records']);
       const templates = stateRows(collectorState['templates']);
-      const sampledTemplate = templates.find((row) => row['observationDomainId'] === a.observationDomainId && row['templateId'] === 260);
-      if (sampledTemplate === undefined || !stateRows(sampledTemplate['fields']).some((field) => field['name'] === 'samplingInterval')) {
-        return fail('The remote collector did not learn sampled IPv4/TCP template 260 with the samplingInterval information element.');
-      }
       if (records.length < minRecords || Number(collectorState['collectedRecords'] ?? 0) < minRecords) {
-        return fail(`The remote collector retained ${records.length} decoded records; at least ${minRecords} are required.`);
+        return fail(`The remote collector retained ${records.length} decoded records. At least ${minRecords} are required.`);
       }
-      const request = records.find((row) => row['source'] === source && row['destination'] === target && row['destinationPort'] === port && row['protocol'] === 6);
-      const response = records.find((row) => row['source'] === target && row['destination'] === source && row['sourcePort'] === port && row['protocol'] === 6);
-      if (request === undefined || response === undefined) return fail('The remote collector did not decode both directions of the captured TCP exchange.');
+      // Verified time adds two fields to the sampled IPv4 template. Match both directions of one conversation.
+      const exchange = records.filter(row => row['observationDomainId'] === a.observationDomainId &&
+        row['protocol'] === 6 && (row['templateId'] === 260 || row['templateId'] === 268));
+      const request = exchange.find(row => row['source'] === source && row['destination'] === target && row['destinationPort'] === port);
+      const response = exchange.find(row => row['source'] === target && row['destination'] === source && row['sourcePort'] === port &&
+        row['destinationPort'] === request?.['sourcePort'] && row['exporterAddress'] === request?.['exporterAddress']);
+      if (!request || !response) return fail('The remote collector did not decode both directions of the captured TCP exchange.');
+      for (const row of [request,response]) {
+        const template = templates.find(t => t['observationDomainId'] === a.observationDomainId && t['templateId'] === row['templateId']);
+        const fields = stateRows(template?.['fields']).map(f => f['name']);
+        if (!fields.includes('samplingInterval')) return fail('The sampled IPv4 template must include samplingInterval.');
+        if (row['templateId'] === 268 && (!fields.includes('flowStartMilliseconds') || !fields.includes('flowEndMilliseconds') ||
+            !Number.isSafeInteger(row['flowStartMilliseconds']) || !Number.isSafeInteger(row['flowEndMilliseconds']) ||
+            Number(row['flowEndMilliseconds']) < Number(row['flowStartMilliseconds']))) return fail('Invalid flow timestamps on the collector.');
+      }
       if (request['samplingInterval'] !== a.sampleInterval || response['samplingInterval'] !== a.sampleInterval) {
         return fail(`The decoded forward and reverse records must both carry samplingInterval ${a.sampleInterval}.`);
       }
@@ -473,7 +481,7 @@ export function checkCaptureIpfixTransport(sim: Simulation, host: CloneHost, a: 
       }
       return {
         pass: true,
-        detail: `Captured the authorized HTTP response, exported ${exportedRecords} sampled flow records over simulated UDP from ${a.exporterDevice}, and decoded ${records.length} at ${a.collectorDevice}. The collector learned IPv4/TCP template 260 with samplingInterval ${a.sampleInterval}, observation domain ${a.observationDomainId}, and both exchange directions; no payload was exported.`,
+        detail: `Captured the authorized HTTP response, exported ${exportedRecords} sampled flow records over simulated UDP from ${a.exporterDevice}, and decoded ${records.length} at ${a.collectorDevice}. The collector learned IPv4/TCP template ${request['templateId']} with samplingInterval ${a.sampleInterval}, observation domain ${a.observationDomainId}, and both exchange directions. No payload was exported.`,
       };
     } finally {
       clone.stopCapture(capture);

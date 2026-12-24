@@ -135,4 +135,14 @@ export const ENARSI_OBJECTIVES: readonly EnarsiObjective[] = [
     course: 'enarsi', lesson: 'enarsi-track', lab: 'enarsi-track', task: 'policy', prerequisites: ['P5.ENARSI.track.withdraw'], fidelity: 'simulated' },
   { id: 'P5.ENARSI.track.recover', text: 'Demonstrate delayed recovery of both the policy and routing table after a single outage.',
     course: 'enarsi', lesson: 'enarsi-track', lab: 'enarsi-track', task: 'recover', prerequisites: ['P5.ENARSI.track.policy'], fidelity: 'simulated' },
+  ...([
+    ['operator','Verify the operator privilege and both accounting events after restoring the primary directory.'],
+    ['reject','Distinguish an explicit rejection from fallback when access is interrupted.'],
+    ['time','Authenticate the selected reference and test withdrawal without losing data forwarding.'],
+    ['reports','Diagnose a mismatched collector port and prove that both traffic directions arrive.'],
+    ['voice','Recover voice priority under contention while preserving bulk delivery.'],
+  ] as const).map(([task,text]):EnarsiObjective=>({
+    id:'P5.ENARSI.services.'+task, text, course:'enarsi', lesson:'enarsi-services', lab:'enarsi-services', task,
+    prerequisites:task==='reject'?['P5.ENARSI.services.operator']:task==='reports'?['P5.ENARSI.services.time']:[], fidelity:'simulated',
+  })),
 ];

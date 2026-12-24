@@ -108,6 +108,14 @@ Every protocol lab must reject at least one plausible wrong answer that preserve
 
 ## Current implementation evidence
 
+### ENT-10 and ENT-12 evening support desk — 2026-12-24
+
+`enarsi-services` starts with working IP reachability across a 128 kb/s serial link. The new router has the wrong RADIUS client value. A retired local account can still log in when the directory does not reply. The grader checks the accepted operator session, start and stop accounting, and an explicit rejection from the reachable directory. Removing trust in key 17 must stop clock selection while the branch continues to forward packets.
+
+R2 loads `ipfix collector` on UDP 4739 at startup. An HTTP request and its reply produce sampled records in domain 5311. A clock with verified time adds two timestamp fields (template 268). Without a selected clock the original template 260 still works. Grading matches the two directions by address, port and exporter, checks the sample interval, and validates timestamp order when present.
+
+The original queue drops 47 of 499 call packets in the ten-second test. The repaired policy delivers voice within 100 ms with no drops while bulk traffic continues. Removing the serial output policy costs 25 points. Removing the return monitor or time trust independently costs 20 points each. A bad directory key costs 35 points. These are outcomes for the fixed seed and traffic pattern in the exercise.
+
 ### ENT-09 branch wireless — 2026-12-18
 
 `encor-wireless` puts two personal WPA2 profiles on a dual-band lightweight AP. The learner configures an 802.1Q trunk and selects the forwarding mode per WLAN. The distinction between controller-connected and standalone local service follows the [Cisco FlexConnect branch deployment guide](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/technical-reference/cat-9800-flexconnect-branch-deployment-guide-og.pdf) and [Cisco guidance on local authentication](https://www.cisco.com/c/en/us/support/docs/wireless/wireless-lan-controller-software/226597-configure-local-authentication-on.html).

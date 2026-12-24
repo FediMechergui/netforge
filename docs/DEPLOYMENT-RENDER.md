@@ -47,6 +47,7 @@ node apps/web/test/browser/encor-wireless.mjs
 node apps/web/test/browser/encor-config-archive.mjs
 node apps/web/test/browser/encor-availability.mjs
 node apps/web/test/browser/enarsi-evidence.mjs
+node apps/web/test/browser/enarsi-services.mjs
 node apps/web/test/browser/control-review.mjs
 ```
 

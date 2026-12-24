@@ -206,6 +206,7 @@ function solve(sim, name, solution, steps, mistake) {
 // Apply one plausible regression to each solution. Require exactly the intended
 // missed tasks and compare every task's points after the school replays the journal.
 const afterSolution = {
+  'enarsi-services': { commands: { R1: ['interface Serial0/0/0','no service-policy output VOICE-FIRST','exit'] }, missed: ['voice'] },
   'def-remote-vpn': {
     commands: { PORTAL: ['vpn user temp demo8 active'] },
     missed: ['revocation'],

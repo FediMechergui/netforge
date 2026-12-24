@@ -86,6 +86,15 @@ export const ENARSI_MODULES: readonly CourseModule[] = [
     }],
   },
   {
+    id: 'enarsi-infrastructure-services', title: 'Infrastructure services',
+    summary: 'Follow a branch incident across access, time, reporting and queueing.',
+    lessons: [{
+      id: 'enarsi-services', title: 'Repair the evening support desk',
+      outcome: 'Recover central operator privileges, reject a retired login, authenticate time, restore the remote flow collector and meet a voice deadline under load.',
+      theory: '', lab: 'enarsi-services', estimatedMinutes: 40, topic: 'Infrastructure services',
+    }],
+  },
+  {
     id: 'enarsi-troubleshooting', title: 'Forwarding diagnostics',
     summary: 'Compare live decisions before and after a repair and explain each result with a packet path.',
     lessons: [{

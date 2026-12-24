@@ -1,6 +1,29 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const ENARSI_THEORY: LessonTheoryMap = {
+  'enarsi-services': [
+    '## The call that a ping missed', '',
+    'The evening shift reports four symptoms after a branch router replacement. A retired account still works. The clock drifts. The collector has no new reports. Calls break up whenever staff transfer files. A ping reaches the far desk, so where should you start?',
+    '',
+    'Start with the cause of each observation. A single ping tells you little about a directory reply, a signed time sample, a pair of flow records or the worst delay on a congested link.',
+    '',
+    '## Recover a central decision', '',
+    'Run `show aaa servers` on R1. The directory at 10.0.0.2 knows helper as an operator. The branch still has a local copy with higher privilege. A server timeout can trigger fallback. A central rejection must stop the login. Compare the shared training value on R1 with Desk53 and restore it using `radius-server host 10.0.0.2 key Desk53`.',
+    '',
+    'Test Read53 and Retired53 separately. The first session should have operator privileges. Check for its start and stop records on R2. The retired value must now produce an explicit rejection. Keep SSH as the sole remote transport.',
+    '',
+    '## Align the evidence', '',
+    'The replacement kept time key 17 but lost the trust and peer bindings. Enter `ntp trusted-key 17` and `ntp server 10.0.0.2 key 17`. Run to idle and inspect `show ntp status`. R1 should be one level farther from the reference than R2. The grader temporarily removes trust to verify that synchronization stops and routing continues.',
+    '',
+    'Run `show ipfix exporter` on R1. SHIFT sends to 4740. The collector on R2 listens on 4739. Copy the old exporter command from the configuration, prefix it with `no`, then recreate it with the correct port. Keep observation domain 5311. On each of GigabitEthernet0/0 and Serial0/0/0 enter `ip flow monitor LINE input`. One sees requests and the other sees replies.',
+    '',
+    'Open `http://10.0.0.2/desk` from PC-V. Give the idle timer time to export. In `show ipfix collector` on R2, match the client port and reversed endpoints. The monitor samples one packet in two. The flow template can include start and end times once the exporter trusts its clock.',
+    '',
+    '## Restore the voice queue', '',
+    'The serial clock limits the line to 128 kb/s. The router also needs the correct bandwidth value to admit a 32 kb/s priority queue. The queue consumes a quarter of that reference bandwidth. The policy can only recognize voice after the entrance policy marks it.',
+    '',
+    'On GigabitEthernet0/0 use `service-policy input MARK`. On Serial0/0/0 use `bandwidth 128` and `service-policy output VOICE-FIRST`. Inspect `show policy-map interface Serial0/0/0`. The grader offers 50 voice packets per second alongside a 200 kb/s bulk flow. It checks loss, maximum voice delay and continuing delivery for file traffic.',
+  ].join('\n'),
   'enarsi-evidence': [
     '## Start with a question the router can answer', '',
     'A branch loses access to a print server after maintenance. The uplink is up, the gateway answers and the server works from headquarters. A ping from the router might use a different source and skip the input policy that branch traffic encounters. Pick the actual client, server and direction. Mark where the request should enter the router and the link on which it should leave.',

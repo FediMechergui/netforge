@@ -124,8 +124,8 @@ export function readIpfixRuntimeConfig(root: ConfigNode): IpfixRuntimeConfig {
       config.interfaceMonitors.set(line.context[0][1] ?? '', t[3]);
       continue;
     }
-    if (line.context.length === 0 && t[0] === 'ipfix' && t[1] === 'collector' && t.length === 4 && t[2] === 'port') {
-      const port = validPort(t[3]);
+    if (line.context.length === 0 && t[0] === 'ipfix' && t[1] === 'collector') {
+      const port = t.length === 2 ? IPFIX_UDP_PORT : t.length === 4 && t[2] === 'port' ? validPort(t[3]) : undefined;
       if (port !== undefined) config.collectorPort = port;
     }
   }
