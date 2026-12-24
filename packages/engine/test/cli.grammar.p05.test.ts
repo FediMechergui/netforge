@@ -244,7 +244,7 @@ describe('host shell', () => {
     expect(ok(laptop, 'adapter wl0 down').args).toEqual({ iface: 'Wlan0', state: 'down' });
     // ARCHITECTURE-P3 §9.2 W2 items 21 and 21b: the host shell gains `flow`, `rest` and the [S13] `ssh` and `telnet`
     expect(tokens(laptop, '')).toEqual([
-      'adapter', 'arp', 'dot1x', 'exit', 'flow', 'ftp', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert', 'wifi',
+      'adapter', 'arp', 'dot1x', 'exit', 'flow', 'ftp', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert', 'vpn', 'wifi',
     ]);
     expect(tokens(laptop, 'show ')).toEqual(['arp', 'history', 'hosts', 'interfaces', 'ip', 'ipv6', 'running-config', 'version', 'wireless']);
     expect(tokens(laptop, 'wifi ')).toEqual(['connect', 'disconnect', 'list']);
@@ -255,7 +255,7 @@ describe('host shell', () => {
     // ARCHITECTURE-P3 §9.2 W2 item 21 (:63): `flow`, `rest` and the [S13] `ssh` and `telnet` join it
     const pc = on('pc.nfpc', 'user-exec');
     expect(tokens(pc, '')).toEqual([
-      'adapter', 'arp', 'dot1x', 'exit', 'flow', 'ftp', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert',
+      'adapter', 'arp', 'dot1x', 'exit', 'flow', 'ftp', 'ip', 'ipconfig', 'ipv6', 'ipv6config', 'netstat', 'no', 'nslookup', 'ping', 'rest', 'show', 'ssh', 'telnet', 'tracert', 'vpn',
     ]);
     expect(fail(pc, 'wifi list')).toMatchObject({ kind: 'unrecognized', error: { column: 0 } });
     expect(ok(pc, 'adapter GigabitEthernet0 up').args).toEqual({ iface: 'GigabitEthernet0', state: 'up' });
