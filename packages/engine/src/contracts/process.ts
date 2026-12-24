@@ -178,7 +178,13 @@ export interface StateView {
  * requests MUST use a namespaced `ext.<name>` kind so they never swallow the
  * built-in discriminants.
  */
+export type PortalCommand =
+  | {op:'connect'; gateway:string; user:string; code:string}
+  | {op:'get'; host:string; path:string}
+  | {op:'disconnect'};
+
 export type ProcessRequest =
+  | ({kind:'vpn.command';token:string;session?:SessionId} & PortalCommand)
   /**
    * ipv4 → arp: frame `pdu` (an IPv4 packet) for `nextHop` and send it out `iface`; resolve first if needed.
    * P0: no ethernet layer → `ctx.encapsulate(ethernet)`; ethernet outer → MacRewrite mutations.

@@ -814,6 +814,13 @@ function buildLabSchemas() {
     ...notes,
   });
   const transferFile = line.min(1).max(255).regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/);
+  const vpnName = line.min(1).max(48).regex(/^[a-zA-Z0-9_.-]+$/);
+  const vpnAccess = obj({
+    kind:z.literal('vpnAccess'),from:device,gateway:device,server:device,user:vpnName,code:vpnName,
+    path:line.max(96).regex(/^\/[a-zA-Z0-9_/-]*$/),expect:z.enum(['private','denied','direct','revoked']),
+    former:obj({user:vpnName,code:vpnName}).optional(),privateServer:device.optional(),
+    responseContains:line.min(1).max(512).optional(),...notes,
+  });
   const ftpTransfer = obj({
     kind: z.literal('ftpTransfer'),
     from: device, server: device,
@@ -878,7 +885,7 @@ function buildLabSchemas() {
     minRecords: integer(2, 1024).optional(),
     ...notes,
   });
-  const kinds = { ...statics, connectivity, convergence, packetSeen, webRequest, ftpTransfer, captureStream, captureFlow, captureIpfix, captureIpfixTransport };
+  const kinds = { ...statics, connectivity, convergence, packetSeen, webRequest, ftpTransfer, vpnAccess, captureStream, captureFlow, captureIpfix, captureIpfixTransport };
   const KINDS = Object.keys(kinds).join(', ');
   const assertion = z.discriminatedUnion(
     'kind',
@@ -910,6 +917,7 @@ function buildLabSchemas() {
       kinds.packetSeen,
       kinds.webRequest,
       kinds.ftpTransfer,
+      kinds.vpnAccess,
       kinds.captureStream,
       kinds.captureFlow,
       kinds.captureIpfix,
@@ -1174,6 +1182,15 @@ function checkReferences(doc: LabDocument, ctx: z.RefinementCtx): void {
         }
         break;
       }
+      case 'vpnAccess':
+        named(a.from,[...path,'from']);
+        named(a.gateway,[...path,'gateway']);
+        named(a.server,[...path,'server']);
+        if (a.privateServer) named(a.privateServer,[...path,'privateServer']);
+        if (a.expect === 'direct' && !a.privateServer) add([...path,'privateServer'],'the direct check needs a private destination');
+        if (a.expect === 'revoked' && (!a.former || a.former.user === a.user)) add([...path,'former'],'use a second account for revocation');
+        if (new Set([a.from,a.gateway,a.server]).size !== 3) add([...path,'from'],'use distinct endpoints for a web VPN');
+        break;
       case 'ftpTransfer':
         named(a.from, [...path, 'from']);
         named(a.server, [...path, 'server']);

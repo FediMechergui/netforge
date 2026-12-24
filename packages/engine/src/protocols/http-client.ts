@@ -76,6 +76,8 @@ import { normalizeIp } from '../core/addr6.js';
 import { parseJson, type DataNode } from '../automation/data/json.js';
 import { httpCodec, httpHeader, parseHttpMessage, type HttpMessage } from '../pdu/codecs/http.js';
 
+import {RemoteBrowser} from './remote-access/client.js';
+
 const NAME = 'http-client';
 const CAT = 'http';
 /** The owner of an `http.request` made by the host-shell `rest` job (text goes to its session). */
@@ -302,6 +304,7 @@ export function formatHttpResponseText(m: Pick<HttpMessage, 'startLine' | 'heade
 }
 
 export function createHttpClient(): Process {
+  const remote = new RemoteBrowser();
   const tabs = new Map<string, Tab>();
   const ring: DebugEvent[] = [];
   let fetches = 0;
@@ -662,19 +665,20 @@ export function createHttpClient(): Process {
   return {
     name: NAME,
 
-    init(): Action[] {
-      return [];
+    init(ctx): Action[] {
+      return remote.sync(ctx);
     },
 
     onPdu(_ctx, pdu, port): Action[] {
       return [{ type: 'drop', pdu, reason: 'unsupported-protocol', detail: 'http-client takes its bytes from tcp sockets', port }];
     },
 
-    onConfig(): Action[] {
-      return [];
+    onConfig(ctx,delta): Action[] {
+      return delta.line[0] === 'vpn' ? remote.sync(ctx) : [];
     },
 
     onTimer(ctx, key): Action[] {
+      if (key === 'vpn:command') return remote.timeout();
       if (key.startsWith('request:')) {
         const c = calls.get(key.slice('request:'.length));
         return c === undefined || !apiActive(c) ? [] : callTimeout(ctx, c);
@@ -687,6 +691,8 @@ export function createHttpClient(): Process {
     },
 
     onEvent(ctx, ev: ProcessEvent): Action[] {
+      const portal = remote.event(ev);
+      if (portal) return portal;
       if (ev.kind === 'dns.result') {
         const call = ev.token.startsWith('api:') ? calls.get(ev.token.slice('api:'.length)) : undefined;
         if (call !== undefined && call.phase === 'resolving') {
@@ -737,6 +743,8 @@ export function createHttpClient(): Process {
     },
 
     onRequest(ctx, req: ProcessRequest): Action[] {
+      const portal = remote.request(req);
+      if (portal) return portal;
       if (req.kind === 'http.fetch') return start(ctx, req);
       if (req.kind === 'http.request') return startCall(ctx, req);
       const t =
@@ -770,7 +778,7 @@ export function createHttpClient(): Process {
       }
       // P3: the API members appear only once a request was made, so P1/P2 StateViews keep their bytes
       const api = apiRequests > 0 ? { requests: callsView(), apiRequests } : {};
-      return { process: NAME, state: { tabs: view, fetches, completed, failed, ...api } };
+      return { process: NAME, state: { tabs: view, fetches, completed, failed, ...api, ...remote.snapshot() } };
     },
 
     debugEvents(): readonly DebugEvent[] {

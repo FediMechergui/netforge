@@ -533,6 +533,11 @@ export type LabAssertion = (
       /** Pin a short reference file when the lesson requires an exact source. */
       expectedText?: string;
     }
+  | {
+      kind:'vpnAccess'; from:string; gateway:string; server:string; user:string; code:string; path:string;
+      expect:'private'|'denied'|'direct'|'revoked'; former?:{user:string;code:string};
+      responseContains?:string; privateServer?:string;
+    }
   /** Capture a real simulated HTTP exchange and check the sequence-aware stream reconstruction. */
   | {
       kind: 'captureStream';

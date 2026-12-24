@@ -1,6 +1,7 @@
 import { ACL_DYNAMIC_GRAMMAR, ACL_DYNAMIC_HANDLERS } from './acl-dynamic.js';
 import { TELEMETRY_GRAMMAR, TELEMETRY_HANDLERS } from './telemetry.js';
 import { FTP_GRAMMAR, FTP_HANDLERS } from './ftp.js';
+import { VPN_GRAMMAR, VPN_HANDLERS } from './vpn.js';
 import { PPPOE_GRAMMAR, PPPOE_HANDLERS } from './pppoe.js';
 import { AAA_GRAMMAR, AAA_HANDLERS } from './aaa.js';
 import { CONTROL_GRAMMAR, CONTROL_HANDLERS } from './control-plane.js';
@@ -371,6 +372,7 @@ export const HANDLERS = Object.freeze({
   ...RSPAN_HANDLERS,
   ...FTP_HANDLERS,
   ...PPPOE_HANDLERS,
+  ...VPN_HANDLERS,
   ...PATH_HANDLERS,
 });
 
@@ -388,6 +390,7 @@ export const P4_GRAMMAR_FRAGMENTS = Object.freeze({
   rspan: RSPAN_GRAMMAR,
   ftp: FTP_GRAMMAR,
   pppoe: PPPOE_GRAMMAR,
+  vpn: VPN_GRAMMAR,
 });
 export const P4_GRAMMAR:readonly CommandSpec[]=Object.freeze(Object.values(P4_GRAMMAR_FRAGMENTS).flat());
 

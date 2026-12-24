@@ -188,6 +188,7 @@ import { applyReplacement } from '../device/recovery.js';
 import type { LinkModelImpl } from '../link/link.js';
 import { PROCESS_FACTORIES } from '../protocols/index.js';
 import { ftpRequestProblem } from '../protocols/ftp-client.js';
+import { commandProblem } from '../protocols/remote-access/client.js';
 import { createCliRuntime } from '../cli/runtime.js';
 import {
   MAX_METRES_PER_UNIT,
@@ -280,6 +281,7 @@ export const HOST_APP_PROCESS: Readonly<Record<HostAppRequest['app'], ProcessNam
   'http.get': 'http-client',
   'http.request': 'http-client',
   'ftp.transfer': 'ftp-client',
+  'vpn.command': 'http-client',
   'wifi.scan': 'wlan-client',
   'dhcp.renew': 'dhcp-client',
   'dhcp.release': 'dhcp-client',
@@ -1280,6 +1282,14 @@ export function createSimulation(opts: SimulationOptions): Simulation {
     const token = `r_${requestCounter + 1}`;
     let body: ProcessRequest;
     switch (req.app) {
+      case 'vpn.command': {
+        const problem = commandProblem(req);
+        if (problem) throw new Error(problem);
+        if (req.op === 'connect') body = {kind:'vpn.command',token,op:req.op,gateway:req.gateway,user:req.user,code:req.code};
+        else if (req.op === 'get') body = {kind:'vpn.command',token,op:req.op,host:req.host,path:req.path};
+        else body = {kind:'vpn.command',token,op:'disconnect'};
+        break;
+      }
       case 'ftp.transfer': {
         const problem = ftpRequestProblem(req);
         if (problem) throw new Error(problem);

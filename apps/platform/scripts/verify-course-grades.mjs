@@ -206,6 +206,10 @@ function solve(sim, name, solution, steps, mistake) {
 // Apply one plausible regression to each solution. Require exactly the intended
 // missed tasks and compare every task's points after the school replays the journal.
 const afterSolution = {
+  'def-remote-vpn': {
+    commands: { PORTAL: ['vpn user temp demo8 active'] },
+    missed: ['revocation'],
+  },
   'def-service-transfer': {
     commands: { FILES: ['ftp-user reader sample7 write'] },
     missed: ['restrict'],

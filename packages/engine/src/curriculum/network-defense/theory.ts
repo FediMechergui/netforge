@@ -1,6 +1,33 @@
 import type { LessonTheoryMap } from '../../contracts/curriculum.js';
 
 export const NETWORK_DEFENSE_THEORY: LessonTheoryMap = {
+  'network-defense-remote-vpn': [
+    '## One laptop, two paths',
+    '',
+    'Mei volunteers at the library on Saturdays. Anyone may read the opening hours. Only the loan desk may see the holds queue. Both pages load in a browser, but a packet leaving the laptop should have a different destination for each.',
+    '',
+    'For the opening hours, HOME sends a request to DAYS. For the holds queue, HOME talks to PORTAL over a simulated TLS connection on TCP 443. PORTAL asks RECORDS for the approved page over the internal network and returns the result to HOME. The second request has a different source address. EDGE permits PORTAL to reach RECORDS and blocks direct visits from HOME.',
+    '',
+    'This is a web portal model of remote-access SSL VPN. Split routing applies to pages opened with the VPN client. Other applications keep their own routes. The simulated certificate has a name, an issuer and a status. The simulator marks the outer data as protected so you can compare packet paths. It does not perform a real certificate exchange or encrypt your training codes. Use only the disposable values in the exercise.',
+    '',
+    '## Check the destination before signing in',
+    '',
+    'A volunteer has left an old trust setting on HOME. Compare the approved name and issuer in the shift instructions with `vpn status`. On HOME use `vpn trust remote.library branch-ca`. A mismatched name or issuer stops the exchange before the client sends the login. An expired or revoked certificate also stops it.',
+    '',
+    'Set one rule per destination with `vpn route 10.83.4.12 tunnel` and `vpn route 192.0.2.15 direct`. The private destination must stay closed if the session ends. The public calendar must keep working. Missing rules leave a page unavailable.',
+    '',
+    '## Authorize the page',
+    '',
+    'On PORTAL use `vpn publish 10.83.4.12 /holds allow` and `vpn publish 10.83.4.12 /staff deny`. The portal checks the exact address and path. Signing in establishes who the caller is. Each page still needs a separate decision.',
+    '',
+    'On HOME enter `vpn connect 192.0.2.10 mei demo7`. Run to idle. Use `vpn get 10.83.4.12 /holds` and then `vpn get 10.83.4.12 /staff`. Compare the two requests in the event list. Only the first should produce a request from PORTAL to RECORDS. A 403 shows the second request reached a decision. A timeout leaves that question open.',
+    '',
+    '## Revoke an open session',
+    '',
+    'Enter `vpn disconnect` on HOME and sign in with `vpn connect 192.0.2.10 temp demo8`. Check that PORTAL lists the session. Enter `vpn user temp demo8 revoked` on PORTAL. Run to idle. Check `vpn status` on HOME. The old connection should have closed. A second attempt with the same details should also fail.',
+    '',
+    'Try `vpn get 192.0.2.15 /hours` while signed out. Which device sent the request? Compare the source with the request that reached RECORDS. A correct handover leaves public hours available, prevents a private request from going out directly and allows Mei to reconnect.',
+  ].join('\n'),
   'network-defense-service-transfer': [
     '## A small reply can hide a broken path',
     '',

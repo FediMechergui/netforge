@@ -20,6 +20,7 @@ import type { DeviceId, DeviceSnapshot, HttpTabPhase, TopologyDeviceUi } from '@
 import { engine } from '../../bridge/client';
 import { DeviceGone, deviceBusyReason, errorText, processState, useDeviceById } from '../shared.js';
 import type { DesktopAppProps } from '../shared.js';
+import { RemoteBrowser } from './RemoteBrowser.js';
 
 /** Address a new browser window offers (the name the service labs publish). */
 export const DEFAULT_BROWSER_URL = 'http://www.lab.nf/';
@@ -203,6 +204,7 @@ export function BrowserApp({ deviceId }: DesktopAppProps) {
 
 function BrowserPanel({ device }: { device: DeviceSnapshot }) {
   const uid = useId();
+  const [portal,setPortal] = useState(false);
   const stored = device.ui?.desktop;
   const [url, setUrl] = useState(stored?.browserUrl ?? DEFAULT_BROWSER_URL);
   const [token, setToken] = useState<string | null>(null);
@@ -231,6 +233,11 @@ function BrowserPanel({ device }: { device: DeviceSnapshot }) {
 
   return (
     <div className="desk-app">
+      <div className="vpn-browser-switch" role="group" aria-label="Browser mode">
+        <button className="btn" aria-pressed={!portal} onClick={()=>setPortal(false)}>Web</button>
+        <button className="btn" aria-pressed={portal} onClick={()=>setPortal(true)}>Web VPN</button>
+      </div>
+      {portal ? <RemoteBrowser device={device}/> : <>
       <form
         className="desk-form"
         aria-labelledby={`${uid}-title`}
@@ -287,6 +294,7 @@ function BrowserPanel({ device }: { device: DeviceSnapshot }) {
           </ul>
         </section>
       )}
+      </>}
     </div>
   );
 }

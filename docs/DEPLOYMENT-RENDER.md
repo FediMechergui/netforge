@@ -35,6 +35,7 @@ node apps/web/test/browser/def-nac.mjs
 node apps/web/test/browser/def-capstone.mjs
 node apps/web/test/browser/ftp.mjs
 node apps/web/test/browser/def-service-transfer.mjs
+node apps/web/test/browser/def-remote-vpn.mjs
 node apps/web/test/browser/enarsi-policy.mjs
 node apps/web/test/browser/encor-ospf.mjs
 node apps/web/test/browser/path-control.mjs

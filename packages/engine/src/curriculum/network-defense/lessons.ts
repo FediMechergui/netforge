@@ -166,6 +166,17 @@ export const NETWORK_DEFENSE_MODULES: readonly CourseModule[] = [
     ],
   },
   {
+    id: 'network-defense-remote',
+    title: 'Remote access',
+    summary: 'Decide which web requests belong inside a staff session and when that access must end.',
+    lessons: [{
+      id: 'network-defense-remote-vpn',
+      title: 'Which library pages belong on the VPN?',
+      outcome: 'Verify the portal identity, separate public and private web routes, restrict a staff page and end a live session when a temporary assignment finishes.',
+      theory: '', lab: 'def-remote-vpn', estimatedMinutes: 30, topic: 'Remote access',
+    }],
+  },
+  {
     id: 'network-defense-broadband',
     title: 'Access and file transfer',
     summary: 'Follow a broadband connection from discovery to a complete file transfer.',

@@ -71,6 +71,7 @@ const KINDS: { readonly [K in LabAssertion['kind']]: true } = {
   packetSeen: true,
   webRequest: true,
   ftpTransfer: true,
+  vpnAccess: true,
   captureStream: true,
   captureFlow: true,
   captureIpfix: true,

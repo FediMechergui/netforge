@@ -361,6 +361,16 @@ export const NETWORK_DEFENSE_OBJECTIVES: readonly NetworkDefenseObjective[] = [
     fidelity: 'simulated',
   },
   ...([
+    ['trust', 'Verify the portal name, issuer and current certificate status before providing a training identity.', 'P4.ND.vpn.security-association'],
+    ['access', 'Trace an approved web request across the remote session and its internal relay.', 'P4.ND.remote.trust'],
+    ['policy', 'Refuse the supervisor page without forwarding a request to the origin.', 'P4.ND.remote.access'],
+    ['revocation', 'End a live assignment and reject the same account on a fresh connection.', 'P4.ND.remote.access'],
+    ['split', 'Preserve a direct public route while keeping private pages off the local path after disconnect.', 'P4.ND.remote.access'],
+  ] as const).map(([task, text, prior]): NetworkDefenseObjective => ({
+    id: 'P4.ND.remote.' + task, text, task, course: 'network-security', lab: 'def-remote-vpn',
+    lesson: 'network-defense-remote-vpn', prerequisites: [prior], fidelity: 'simulated',
+  })),
+  ...([
     ['session', 'Establish a PPPoE session and confirm PAP and IPCP on its peer.', 'P4.ND.aaa.access'],
     ['service', 'Replace anonymous file access with an authenticated reader account.', 'P4.ND.management.local'],
     ['download', 'Calculate the segment limit from the access MTU and transfer a complete register.', 'P4.ND.transfer.session'],

@@ -1,0 +1,15 @@
+.vpn-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.vpn-panel :is(form,.vpn-line,.vpn-path), .vpn-browser-switch { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.vpn-panel form { align-items: end; }
+.vpn-panel :is(label,.input) { min-width: 0; width: 100%; }
+.vpn-panel label { flex: 1 1 122px; display: grid; gap: 4px; }
+.vpn-panel .btn, .vpn-browser-switch .btn { max-width: 100%; height: auto; min-height: 27px; white-space: normal; overflow-wrap: anywhere; }
+.vpn-panel [aria-pressed="true"], .vpn-browser-switch [aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.vpn-panel [data-online="true"] { color: var(--accent); }
+.vpn-panel .vpn-line:first-child { justify-content: space-between; }
+.vpn-panel summary { cursor: pointer; }
+.vpn-panel details > :is(p,form) { margin-block: 8px; }
+.vpn-panel :is(.vpn-path,.vpn-outcome:not(:empty)) { margin: 0; padding: 9px; background: var(--bg-2); border-inline-start: 2px solid var(--accent); }
+.vpn-panel .vpn-path { list-style: none; font-family: var(--font-mono, monospace); }
+.vpn-path li + li::before { content: '→'; margin-inline-end: 8px; color: var(--accent); }
+.vpn-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin: 6px 0 0; }

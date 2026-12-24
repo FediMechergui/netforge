@@ -4920,7 +4920,8 @@
       "show",
       "ssh",
       "telnet",
-      "tracert"
+      "tracert",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -5579,7 +5580,8 @@
       "show",
       "ssh",
       "telnet",
-      "tracert"
+      "tracert",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -6737,6 +6739,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7417,7 +7420,8 @@
       "show",
       "ssh",
       "telnet",
-      "tracert"
+      "tracert",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -7451,6 +7455,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7486,6 +7491,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7530,7 +7536,8 @@
       "ssh",
       "telnet",
       "tracert",
-      "type"
+      "type",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -7572,7 +7579,8 @@
       "ssh",
       "telnet",
       "tracert",
-      "type"
+      "type",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -7614,7 +7622,8 @@
       "ssh",
       "telnet",
       "tracert",
-      "type"
+      "type",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -7648,6 +7657,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7683,6 +7693,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7718,6 +7729,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7753,7 +7765,8 @@
       "ssh",
       "telnet",
       "tracert",
-      "voice"
+      "voice",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -7787,6 +7800,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7822,6 +7836,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7856,7 +7871,8 @@
       "show",
       "ssh",
       "telnet",
-      "tracert"
+      "tracert",
+      "vpn"
     ],
     "user-exec show": [
       "arp",
@@ -7890,6 +7906,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7925,6 +7942,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [
@@ -7960,6 +7978,7 @@
       "ssh",
       "telnet",
       "tracert",
+      "vpn",
       "wifi"
     ],
     "user-exec show": [

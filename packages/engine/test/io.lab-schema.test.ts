@@ -397,6 +397,8 @@ const EVERY_KIND: { readonly [K in Kind]: Required<Extract<LabAssertion, { kind:
     sensor: {decision: 'alert', sequence: 12, tag: 'review'},
     application: 'web-read', sequence: 20, expect: 'permit', responseContains: 'Catalog', feedback: 'f', misconception: 'm',
   },
+  vpnAccess: {kind:'vpnAccess',from:'PC1',gateway:'R1',server:'R2',user:'mei',code:'demo7',path:'/holds',expect:'private',responseContains:'Ready',
+    former:{user:'temp',code:'demo8'},privateServer:'R2',feedback:'f',misconception:'m'},
   ftpTransfer: {
     kind: 'ftpTransfer', from: 'PC1', server:'R1', via:{device:'R2',dialer:'Dialer1',reconnect:true},
     user:'reader',password:'practice',remote:'register.txt',local:'copy.txt',expect:'download',minBytes:4,expectedText:'A\r\nB',
@@ -478,9 +480,9 @@ function everyKindDoc(): LabDocument {
 }
 
 describe('every assertion kind of §2.10, each with every member', () => {
-  it('lists all 32 kinds', () => {
+  it('lists all 33 kinds', () => {
     // Later roadmap additions include capture reassembly, flow summaries and bounded IPFIX collection.
-    expect(Object.keys(EVERY_KIND)).toHaveLength(32);
+    expect(Object.keys(EVERY_KIND)).toHaveLength(33);
   });
 
   it('passes the schema unchanged, through JSON, and through scenarioOf', () => {
@@ -539,7 +541,7 @@ function errorsAfter(edit: (d: Json) => void): string[] {
 }
 
 const KIND_LIST =
-  'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen, webRequest, ftpTransfer, captureStream, captureFlow, captureIpfix, captureIpfixTransport';
+  'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision, service, path, traffic, connectivity, convergence, packetSeen, webRequest, ftpTransfer, vpnAccess, captureStream, captureFlow, captureIpfix, captureIpfixTransport';
 /** The kinds a follow-up check (`connectivity.then`) may be: no connectivity and no clone kind (W5 fix #26). */
 const FOLLOW_UP_KIND_LIST = 'expression, config, port, table, process, link, counter, traceSeen, vlan, switchport, stp, etherchannel, portSecurity, route, nat, fhrp, neighbor, fact, acl, aclDecision';
 const FOLLOW_UP_REFUSAL = `must be one of ${FOLLOW_UP_KIND_LIST} (a follow-up check reads state in the same clone, so it cannot be a connectivity, service, path or traffic check)`;
@@ -636,7 +638,7 @@ describe('wrong documents are refused with readable messages', () => {
   });
 
   it('refuses a follow-up check that pings again, and a grader fault that is not exactly one fault', () => {
-    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen, webRequest, ftpTransfer, captureStream, captureFlow, captureIpfix, captureIpfixTransport', '')).toBe(FOLLOW_UP_KIND_LIST);
+    expect(KIND_LIST.replace(', service, path, traffic, connectivity, convergence, packetSeen, webRequest, ftpTransfer, vpnAccess, captureStream, captureFlow, captureIpfix, captureIpfixTransport', '')).toBe(FOLLOW_UP_KIND_LIST);
     expect(errorsAfter((d) => (d.tasks[1].assertions[0].then = [{ kind: 'connectivity', from: 'PC1', to: 'R1', expect: 'success' }]))).toEqual([
       `tasks[1].assertions[0].then[0].kind: ${FOLLOW_UP_REFUSAL}`,
     ]);

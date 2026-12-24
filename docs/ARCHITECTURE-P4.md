@@ -246,6 +246,14 @@ The desktop client and host console share the same TCP and file storage implemen
 
 The supported scope is flat file names, directory listings and UTF-8 files up to 128 KiB transferred in image mode. The server shares its simulated drive with TFTP. Turn off the latter to require authentication. Use disposable accounts because the transfer bytes, saved configurations and input journal can include credentials. The packet summary omits the PASS argument. There are no operating-system files or network connections involved in the exercise.
 
+## SEC-08 remote web access — 2026-12-24
+
+The `def-remote-vpn` lab adds a web portal to the simulated server and a Web VPN mode to the workstation browser. The web client checks the configured portal name, issuer and status before sending a disposable identity. Expired and revoked certificate fixtures fail before sign-in. This is a teaching model of SSL VPN for web applications. It uses simulated TLS markers on TCP 443 and explicit IPv4 host routes for these page requests. It provides no real encryption or operating-system tunnel. DNS, arbitrary applications and the ordinary browser keep their existing behavior.
+
+The internal HTTP request originates on PORTAL after a successful sign-in and an exact page authorization. The edge ACL rejects direct workstation access to RECORDS. Revoking an account closes its live sessions. Changing the identity closes all sessions. Each connection expires after ten minutes of simulated time. Short login and request deadlines, a maximum of 16 connections, bounded records and a 4 KiB response limit keep the exchange finite. Saved configurations retain the rules and training identities. Reopening a topology does not restore a live connection.
+
+The grader verifies the originating device in packet traces, a protected request, successful private and direct responses, a portal refusal before relay, the signed-out path and an active revocation in an isolated copy. The production preview and school browser both completed the keyboard walkthrough at 320 pixels. The school grader matched 0 at entry, 100 after repair and 80 for an active former account. All 56 required cybersecurity lab IDs are now registered. The broader feature and release gates remain open.
+
 ## SEC-11 broadband access — 2026-12-24
 
 The `def-service-transfer` exercise joins two LANs over a simulated Ethernet subscriber circuit. The branch Dialer and provider Virtual-Access interfaces discover each other using the [RFC 2516 discovery and session formats](https://www.rfc-editor.org/rfc/rfc2516). PPP negotiates the link, authenticates the subscriber and opens IPCP. The provider allocates an IPv4 address from a local pool. Closing the session releases its peer route. The exercise uses PAP and disposable credentials.

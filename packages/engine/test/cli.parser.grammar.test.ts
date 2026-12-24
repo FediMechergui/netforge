@@ -170,6 +170,7 @@ const EXPECTED_IDS = [
   'dot1x.user', 'dot1x.login', 'dot1x.logoff', 'dot1x.posture',
   'ftp.service', 'ftp.account', 'ftp.transfer',
   'pppoe.pool', 'pppoe.peer', 'pppoe.service', 'pppoe.bind', 'pppoe.client', 'pppoe.dialer', 'pppoe.address', 'pppoe.show', 'pppoe.reset',
+  'vpn.identity', 'vpn.trust', 'vpn.user', 'vpn.route', 'vpn.publish', 'vpn.state', 'vpn.command', 'vpn.status',
   'config.control-plane', 'control-plane.input', 'show.policy-map-control-plane', 'login.block-for', 'login.quiet-mode', 'show.login',
 ];
 
@@ -217,7 +218,7 @@ describe('HANDLERS', () => {
       'ospf', 'acl-p3', 'hardening', 'qos', 'discovery', 'time', 'api', 'ssh',
       'eigrp', 'wan', 'crypto', 'qos-queueing', 'logging', 'remote', 'devhost',
       // ARCHITECTURE-P3C §7 W0: one empty fragment per W3a builder area
-      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'control-plane', 'rspan', 'ftp', 'pppoe', 'path-control',
+      'ospf6', 'acl6', 'hardening-p3c', 'files', 'snmp', 'monitor', 'ip-fragments', 'ipv6-guard', 'nd-inspection', 'zones', 'private-vlan', 'acl-dynamic', 'telemetry', 'aaa', 'control-plane', 'rspan', 'ftp', 'pppoe', 'vpn', 'path-control',
     ]);
   });
 });

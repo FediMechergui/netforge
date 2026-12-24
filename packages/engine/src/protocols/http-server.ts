@@ -31,6 +31,8 @@ import type { ProcessEvent, SocketId } from '../contracts/transport.js';
 import { configTextLinesOf } from '../cli/config-text.js';
 import { httpCodec, httpReasonPhrase, parseHttpMessage } from '../pdu/codecs/http.js';
 
+import {Portal} from './remote-access/portal.js';
+
 const NAME = 'http-server';
 const CAT = 'http';
 const DEBUG_RING = 256;
@@ -108,6 +110,7 @@ interface Child {
 }
 
 export function createHttpServer(): Process {
+  const portal = new Portal();
   const children = new Map<SocketId, Child>();
   const ring: DebugEvent[] = [];
   let cfg: HttpServerConfig = { enabled: false, pages: new Map() };
@@ -179,7 +182,7 @@ export function createHttpServer(): Process {
     name: NAME,
 
     init(ctx): Action[] {
-      return sync(ctx);
+      return [...sync(ctx),...portal.sync(ctx)];
     },
 
     onPdu(_ctx, pdu, port): Action[] {
@@ -187,10 +190,12 @@ export function createHttpServer(): Process {
     },
 
     onConfig(ctx, delta): Action[] {
+      if (delta.line[0] === 'vpn' || (delta.line[0] === 'service' && delta.line[1] === 'vpn')) return portal.sync(ctx);
       return delta.context.length === 0 && delta.line[0] === 'ip' && delta.line[1] === 'http' ? sync(ctx) : [];
     },
 
     onTimer(ctx, key): Action[] {
+      if (key.startsWith('vpn:')) return portal.timer(key);
       if (!key.startsWith('head:')) return [];
       const child = children.get(key.slice('head:'.length));
       if (child === undefined || child.answered) return [];
@@ -198,6 +203,8 @@ export function createHttpServer(): Process {
     },
 
     onEvent(ctx, ev: ProcessEvent): Action[] {
+      const remote = portal.event(ev);
+      if (remote) return remote;
       switch (ev.kind) {
         case 'sock.accepted': {
           if (ev.listener !== SOCKET4 && ev.listener !== SOCKET6) return [];
@@ -238,6 +245,7 @@ export function createHttpServer(): Process {
         process: NAME,
         state: {
           enabled: open,
+          ...portal.snapshot(),
           pages: [...cfg.pages].map(([path, text]) => ({ path, bytes: UTF8.encode(text).length })),
           open: [...children.keys()],
           requests,

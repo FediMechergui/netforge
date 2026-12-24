@@ -4,6 +4,7 @@ import { zoneHandlers } from './zones.js';
 import { ndInspectionHandlers } from './nd-inspection.js';
 import { telemetryHandlers } from './telemetry.js';
 import { ftpHandlers } from './ftp.js';
+import { vpnHandlers } from './vpn.js';
 import { pppoeHandlers } from './pppoe.js';
 import { aaaHandlers } from './aaa.js';
 import { controlHandlers } from './control-plane.js';
@@ -159,6 +160,7 @@ export const HANDLER_REGISTRY: Record<string, CommandHandler> = {
   ...zoneHandlers,
   ...telemetryHandlers,
   ...ftpHandlers,
+  ...vpnHandlers,
   ...pppoeHandlers,
   ...aaaHandlers,
   ...controlHandlers,
